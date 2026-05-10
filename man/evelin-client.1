@@ -1,0 +1,92 @@
+.Dd May 2026
+.Dt EVELIN-CLIENT 1
+.Os
+.Sh NAME
+.Nm evelin-client
+.Nd evelin post-quantum client
+.Sh SYNOPSIS
+.Nm
+.Op [OPTIONS] --config <CONFIG> [COMMAND]
+.Sh DESCRIPTION
+Evelin client (post-quantum)
+.Pp
+evelin-client is part of the evelin v1.4.0 post-quantum secure communication suite.
+It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for
+digital signatures, both at NIST security level 5.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It  
+--addr <ADDR> Override server_addr from config
+.It  
+--connect-timeout <CONNECT_TIMEOUT> Connection timeout, in seconds
+.It  
+--proxy-command <PROXY_COMMAND> External proxy command — equivalent of OpenSSH's `ProxyCommand`. The given shell command is launched and its stdin/stdout become the transport for the Evelin handshake. Use this for HTTP CONNECT proxies, jumphosts via SSH, corporate-network tunneling tools, or anything else that gives you a byte-pipe to the server.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev EVELIN_LIB
+Override library path for SDK consumers.
+.It Ev RUST_LOG
+Standard tracing-subscriber filter.
+.El
+.Sh SECURITY
+evelin uses post-quantum cryptography (ML-KEM-1024 + ML-DSA-87).
+Identity files are read-only by owner; the daemon refuses to
+start if mode is broader than 0600. See evelin.conf(5) for
+the operator security model.
+.Sh SEE ALSO
+.Xr evelin-agent 1 ,
+.Xr evelin-keygen 1 ,
+.Xr evelin-keyscan 1 ,
+.Xr evelin-multisig-verify 1 ,
+.Xr evelin-server 8 ,
+.Xr evelin.conf 5
+.Sh STANDARDS
+FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
+.Sh HISTORY
+Protocol v1 first appeared in evelin 1.0.0.
+.Pp
+.Bl -tag -width Ds
+.It v2.5 (2026-05-10)
+Filecopy at full link rate.  Record-layer default frame cap
+raised to 1 MiB on both sender and receiver, finally fixing
+the v2.3 throughput regression.  Live progress bar in
+.Nm ev cp .
+.It v2.4 (2026-05-10)
+Filecopy async-hash sprint.  SHA-256 update runs on a
+.Xr tokio 7
+blocking thread while the consumer task awaits the wire write,
+overlapping hash CPU with network I/O.  Pipelined reads on
+uploads via a producer/consumer mpsc channel
+.Pq depth 4 .
+splice(2) closed as NO-GO
+.Pq cannot help across AEAD boundary .
+.It v2.3 (2026-05-10)
+Filecopy throughput sprint.  Per-Data-message payload cap raised
+from 14 KiB to 1020 KiB.  Per-transfer file-size cap raised from
+16 GiB to effectively unlimited (u64::MAX).  Progress logging
+added every 16 MiB or 2 seconds during transfers.
+.It v2.2 (2026-05-10)
+.Cm shell.login_user
+config option for spawning shell sessions as a different user
+.Pq typically root
+via the
+.Xr su 1
+wrapper.  Prominent startup banner with version and boot time.
+.It v2.1 (2026-05-10)
+SECURITY POSTURE startup log.  Channel-window default raised
+1 MiB to 16 MiB; pipeline depth 1 to 16; BIG_FRAME 256 KiB to
+1 MiB; rate limits relaxed.
+.It v2.0 (2026-05-10)
+Landlock auto-skip when shell enabled, fixing the NoNewPrivs
+incompatibility.
+.It v1.x
+See
+.Pa CHANGELOG.md
+.El
+.Sh AUTHORS
+.An SecurityOps Aq Mt sac@securityops.co
+.Sh BUGS
+Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .

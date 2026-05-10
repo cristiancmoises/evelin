@@ -1,0 +1,238 @@
+(*
+ * SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+ *
+ * Evelin handshake protocol — ProVerif model.
+ *
+ * Verifies:
+ *   - secrecy of session keys
+ *   - one-way authentication of server to client
+ *   - one-way authentication of client to server
+ *   - injective agreement (no replays of completed sessions)
+ *
+ * Verification command (requires ProVerif ≥ 2.05):
+ *   proverif evelin.pv
+ *
+ * Expected output: each query "RESULT ... is true."
+ *
+ * Modeling notes:
+ *   - The KEM is modeled as an abstract CCA-secure KEM with
+ *     destructor kem_decap(kem_encap(m, ek), dk) = m.
+ *   - The signature scheme is the standard ProVerif builtin.
+ *   - The KDF is a one-way function with no equational theory.
+ *)
+
+(* === Cryptographic primitives === *)
+
+free c: channel.
+
+(* KEM *)
+type kem_sk.
+type kem_pk_t.
+type kem_ct_t.
+
+fun kem_pk(kem_sk): kem_pk_t.
+fun kem_encap(bitstring, kem_pk_t): kem_ct_t.
+reduc forall m: bitstring, sk: kem_sk;
+      kem_decap(kem_encap(m, kem_pk(sk)), sk) = m.
+
+(* Signatures *)
+type sig_sk.
+type sig_pk_t.
+type sig_t.
+
+fun spk(sig_sk): sig_pk_t.
+fun sign(bitstring, sig_sk): sig_t.
+reduc forall m: bitstring, sk: sig_sk;
+      check(sign(m, sk), m, spk(sk)) = true.
+
+(* KDF *)
+fun kdf(bitstring, bitstring): bitstring.
+
+(* Domain-separation tags *)
+free tag_c2s: bitstring.
+free tag_s2c: bitstring.
+
+(* === Events === *)
+
+event ClientStart(sig_pk_t, sig_pk_t).        (* C, S *)
+event ClientFinish(sig_pk_t, sig_pk_t, bitstring, bitstring, bitstring).  (* C, S, partial_tx, sk_c2s, sk_s2c *)
+event ServerAccept(sig_pk_t, sig_pk_t, bitstring, bitstring, bitstring).  (* C, S, partial_tx, sk_c2s, sk_s2c *)
+event ServerSent(sig_pk_t, sig_pk_t).         (* C, S *)
+
+(* === Queries ===
+
+   Secrecy queries use the satisfiability form:
+       event(E) && attacker(k).
+   ProVerif RESULT "is false." means there is no trace where the
+   event fires and the attacker holds k — i.e., k is secret.
+
+   Authentication queries use the implication form:
+       event(end) ==> event(begin).
+   RESULT "is true." means whenever end fires, begin fired before.
+*)
+
+(* Q1a: secrecy of c2s key from the client's perspective.
+        Expected: RESULT is false.  *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
+    event(ClientFinish(c, s, tx, k1, k2)) && attacker(k1).
+
+(* Q1b: secrecy of s2c key from the client's perspective.
+        Expected: RESULT is false.  *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
+    event(ClientFinish(c, s, tx, k1, k2)) && attacker(k2).
+
+(* Q2: server authentication. If the client finishes believing
+   it's talking to S, then S did indeed run the protocol.
+   Expected: RESULT is true. *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
+    event(ClientFinish(c, s, tx, k1, k2)) ==> event(ServerSent(c, s)).
+
+(* Q3: client authentication. If the server accepts, then
+   the named client actually started a session.
+   Expected: RESULT is true. *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
+    event(ServerAccept(c, s, tx, k1, k2)) ==> event(ClientStart(c, s)).
+
+(* Q4: injective server authentication — no replay attacks.
+        Expected: RESULT is true. *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
+    inj-event(ClientFinish(c, s, tx, k1, k2)) ==> inj-event(ServerSent(c, s)).
+
+(* Q5: injective client authentication.
+        Expected: RESULT is true. *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
+    inj-event(ServerAccept(c, s, tx, k1, k2)) ==> inj-event(ClientStart(c, s)).
+
+(* Q6: secrecy of c2s key from the server's perspective.
+        Expected: RESULT is false. *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
+    event(ServerAccept(c, s, tx, k1, k2)) && attacker(k1).
+
+(* Q7: secrecy of s2c key from the server's perspective.
+        Expected: RESULT is false. *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
+    event(ServerAccept(c, s, tx, k1, k2)) && attacker(k2).
+
+(* Q8a: agreement on the c2s key. When both client and server
+        events fire for the same (c,s), they agree on k1.
+        (This avoids conflating liveness — ServerAccept may not
+        fire if FINISH is dropped — with key agreement.)
+        Expected: RESULT is false (no trace with different k1, k1p). *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring,
+      k1: bitstring, k2: bitstring,
+      k1p: bitstring, k2p: bitstring;
+    event(ClientFinish(c, s, tx, k1, k2))
+      && event(ServerAccept(c, s, tx, k1p, k2p))
+      && (k1 <> k1p).
+
+(* Q8b: agreement on the s2c key.
+        Expected: RESULT is false. *)
+query c: sig_pk_t, s: sig_pk_t, tx: bitstring,
+      k1: bitstring, k2: bitstring,
+      k1p: bitstring, k2p: bitstring;
+    event(ClientFinish(c, s, tx, k1, k2))
+      && event(ServerAccept(c, s, tx, k1p, k2p))
+      && (k2 <> k2p).
+
+(* === Protocol === *)
+
+let Client(ltkC: sig_sk, pkC: sig_pk_t, pkS_expected: sig_pk_t) =
+    new kdk: kem_sk;
+    let ek = kem_pk(kdk) in
+    new nonceC: bitstring;
+    let hc_body = (ek, pkC, nonceC) in
+    event ClientStart(pkC, pkS_expected);
+
+    out(c, (ek, pkC, nonceC));
+
+    in(c, (pkS_in: sig_pk_t, kem_ct_in: kem_ct_t, nonceS_in: bitstring, sig_S: sig_t));
+
+    (* Pin: only accept the expected server identity. *)
+    if pkS_in = pkS_expected then
+
+    let hs_body_unsigned = (pkS_in, kem_ct_in, nonceS_in) in
+    let partial_tx = (hc_body, hs_body_unsigned) in
+
+    if check(sig_S, partial_tx, pkS_in) = true then
+
+    let ss = kem_decap(kem_ct_in, kdk) in
+    let finish_tx = (hc_body, hs_body_unsigned, tag_c2s) in (* labelled "FINISH" *)
+    let sig_C = sign(finish_tx, ltkC) in
+
+    let sk_c2s = kdf(ss, (tag_c2s, hc_body, hs_body_unsigned, sig_C)) in
+    let sk_s2c = kdf(ss, (tag_s2c, hc_body, hs_body_unsigned, sig_C)) in
+
+    out(c, sig_C);
+    event ClientFinish(pkC, pkS_in, partial_tx, sk_c2s, sk_s2c).
+
+let Server(ltkS: sig_sk, pkS: sig_pk_t, pkC_expected: sig_pk_t) =
+    in(c, (ek_in: kem_pk_t, pkC_in: sig_pk_t, nonceC_in: bitstring));
+
+    (* Authorize: only accept known client identity. *)
+    if pkC_in = pkC_expected then
+
+    let hc_body = (ek_in, pkC_in, nonceC_in) in
+    new m: bitstring;
+    let kem_ct = kem_encap(m, ek_in) in
+    new nonceS: bitstring;
+    let hs_body_unsigned = (pkS, kem_ct, nonceS) in
+    let partial_tx = (hc_body, hs_body_unsigned) in
+    let sig_S = sign(partial_tx, ltkS) in
+
+    event ServerSent(pkC_in, pkS);
+    out(c, (pkS, kem_ct, nonceS, sig_S));
+
+    in(c, sig_C_in: sig_t);
+
+    let finish_tx = (hc_body, hs_body_unsigned, tag_c2s) in
+    if check(sig_C_in, finish_tx, pkC_in) = true then
+
+    let ss = m in
+    let sk_c2s = kdf(ss, (tag_c2s, hc_body, hs_body_unsigned, sig_C_in)) in
+    let sk_s2c = kdf(ss, (tag_s2c, hc_body, hs_body_unsigned, sig_C_in)) in
+
+    event ServerAccept(pkC_in, pkS, partial_tx, sk_c2s, sk_s2c).
+
+(* Top-level: pre-distribute the public keys (modeling the
+   authorized-keys + server-fingerprint pinning) and run an
+   unbounded number of sessions in parallel. *)
+process
+    new ltkC: sig_sk;
+    new ltkS: sig_sk;
+    let pkC = spk(ltkC) in
+    let pkS = spk(ltkS) in
+    out(c, pkC); out(c, pkS);
+    (
+        ! Client(ltkC, pkC, pkS)
+      | ! Server(ltkS, pkS, pkC)
+    )
+
+(* ============================================================
+   v0.2 additions — RATCHET, AGENT-FORWARD, FILECOPY-INTEGRITY
+
+   The Tamarin model in `evelin.spthy` covers these in detail.
+   ProVerif coverage of the new channel types is deferred to
+   v0.3 — the current file proves the handshake correctness,
+   which is what the new channel types build on.
+
+   Specifically these are the lemmas we want to prove and the
+   ProVerif equivalents:
+
+   1. v02_ratchet_forward_secrecy
+      ProVerif equivalent: query secrecy of pre-ratchet key
+      after compromise of post-ratchet key. Modeled as HKDF
+      being one-way.
+
+   2. v02_agent_binding
+      ProVerif equivalent: injective correspondence between
+      ChannelOpen(c, s, sid) and AgentSign(c, s, sid).
+
+   3. v02_filecopy_content_integrity
+      ProVerif equivalent: if SenderSha = ReceiverSha and the
+      AEAD did not fail, the byte streams agree.
+
+   These claims do not invalidate any v0.1 proofs; the ratchet
+   operates on already-derived AEAD keys and the channel layer
+   sits above a verified record layer. The full model is
+   tracked in v0.3.
+*)

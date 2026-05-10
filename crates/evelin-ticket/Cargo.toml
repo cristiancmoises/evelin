@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+[package]
+name        = "evelin-ticket"
+version.workspace    = true
+edition.workspace    = true
+rust-version.workspace = true
+license.workspace    = true
+authors.workspace    = true
+repository.workspace = true
+description = "Session-resumption ticket sealing/opening for evelin v1.6+. XChaCha20-Poly1305 over evelin_ext::TicketPlaintext, with rotation-tolerant decryption."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+evelin-ext = { path = "../evelin-ext" }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+zeroize.workspace = true
+getrandom.workspace = true
+
+[dev-dependencies]
+hex.workspace = true

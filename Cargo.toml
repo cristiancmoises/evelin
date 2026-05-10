@@ -1,0 +1,107 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/evelin-core",
+    "crates/evelin-crypto",
+    "crates/evelin-handshake",
+    "crates/evelin-record",
+    "crates/evelin-config",
+    "crates/evelin-keys",
+    "crates/evelin-channel",
+    "crates/evelin-session",
+    "crates/evelin-hsm",
+    "crates/evelin-server",
+    "crates/evelin-client",
+    "crates/evelin-agent",
+    "crates/evelin-capi",
+    "crates/evelin-ext",
+    "crates/evelin-ticket",
+    "crates/evelin-metrics",
+    "crates/evelin-platform",
+    "crates/evelin-loom-tests",
+]
+
+[workspace.package]
+version = "2.5.0"
+edition = "2024"
+rust-version = "1.85"
+license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+authors = ["SecurityOps <sac@securityops.co>"]
+repository = "https://github.com/cristiancmoises/evelin"
+homepage = "https://securityops.co/evelin"
+readme = "README.md"
+
+# Workspace-wide lint configuration. We add new lints
+# carefully — Clippy is allowed to break our build (CI runs
+# `-D warnings`), so changes here need test runs and review.
+# `doc_lazy_continuation` is a Clippy 1.95+ lint that flags
+# any doc paragraph not separated from a previous paragraph
+# by a blank line — even when the indentation is correct.
+# It's a stylistic preference, not a correctness issue, and
+# the noise outweighs the value for a project with 50+ doc
+# blocks. If a future Clippy version changes the lint logic
+# we'll revisit.
+[workspace.lints.clippy]
+doc_lazy_continuation = "allow"
+doc_overindented_list_items = "allow"
+
+[workspace.dependencies]
+# === Post-quantum primitives (NIST level 5) ===
+ml-kem = { version = "0.3", default-features = false, features = ["zeroize"] }
+ml-dsa = { version = "0.1.0-rc.9", default-features = false, features = ["rand_core"] }
+
+# === Symmetric / hashing / KDF ===
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+sha2 = { version = "0.10", default-features = false }
+hmac = { version = "0.12", default-features = false }
+hkdf = { version = "0.12", default-features = false }
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
+
+# === RNG / utilities ===
+# Aligned with the version pinned by ml-kem 0.3 and ml-dsa 0.1.0-rc.9.
+rand_core = { version = "0.10" }
+getrandom = { version = "0.4", features = ["std", "sys_rng"] }
+zeroize = { version = "1.8", features = ["derive"] }
+subtle = "2.6"
+hex = "0.4"
+
+# === I/O ===
+tokio = { version = "1.42", features = ["rt-multi-thread", "net", "io-util", "io-std", "macros", "signal", "time", "sync"] }
+bytes = "1.9"
+
+# === Serialization ===
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+
+# === CLI ===
+clap = { version = "4.5", features = ["derive"] }
+
+# === Error / logging ===
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# === Testing ===
+proptest = "1.5"
+
+# === Internal crates ===
+evelin-core = { path = "crates/evelin-core" }
+evelin-crypto = { path = "crates/evelin-crypto" }
+evelin-handshake = { path = "crates/evelin-handshake" }
+evelin-record = { path = "crates/evelin-record" }
+evelin-config = { path = "crates/evelin-config" }
+evelin-keys = { path = "crates/evelin-keys" }
+evelin-channel = { path = "crates/evelin-channel" }
+evelin-session = { path = "crates/evelin-session" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.release-debug]
+inherits = "release"
+debug = true
+strip = "none"

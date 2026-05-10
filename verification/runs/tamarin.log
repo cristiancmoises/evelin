@@ -1,0 +1,614 @@
+maude tool: 'maude'
+ checking version: WARNING:
+
+ 'maude --version' returned unsupported version '3.2'
+ Please install one of the following versions of Maude: 2.7.1, 3.0, 3.1, 3.2.1, 3.2.2, 3.3, 3.3.1, 3.4, 3.5
+
+Detailed results from testing 'maude'
+ command: maude --version
+ stdin:   
+ stdout:  3.2
+
+ stderr:  
+ checking installation: OK.
+[Theory EvelinHandshake] Theory loaded
+[Theory EvelinHandshake] Theory translated
+[Theory EvelinHandshake] Derivation checks started
+[Theory EvelinHandshake] Derivation checks ended
+[Theory EvelinHandshake] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+theory EvelinHandshake begin
+
+// Function signature and definition of the equational theory E
+
+functions: adec/2, aenc/2, fst/1, kdf/1, pair/2, pk/1, sign/2, snd/1,
+           true/0, verify/3
+equations:
+    adec(aenc(x.1, pk(x.2)), x.2) = x.1,
+    fst(<x.1, x.2>) = x.1,
+    snd(<x.1, x.2>) = x.2,
+    verify(sign(x.1, x.2), x.1, pk(x.2)) = true
+
+
+
+
+
+
+
+
+
+rule (modulo E) Register_Identity:
+   [ Fr( ~ltk ) ]
+  --[ Once( $A ) ]->
+   [ !Ltk( $A, ~ltk ), !Pk( $A, pk(~ltk) ), Out( pk(~ltk) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Reveal_Ltk:
+   [ !Ltk( $A, ltk ) ] --[ Reveal( $A ) ]-> [ Out( ltk ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) C_Send_Hello:
+   [ !Ltk( $C, ltkC ), Fr( ~ekC ), Fr( ~nC ) ]
+  --[ C_Started( $C, pk(~ekC) ) ]->
+   [
+   Out( <'HC', pk(~ekC), pk(ltkC), ~nC> ),
+   St_C1( $C, ltkC, ~ekC, pk(~ekC), ~nC )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) C_Recv_Hello_Send_Finish:
+   [
+   St_C1( $C, ltkC, ekC, ek, nC ), In( <'HS', pk(ltkS), ct, nS, sigS> ),
+   !Pk( $S, pk(ltkS) )
+   ]
+  --[
+  C_Finished( $C, $S,
+              kdf(<adec(ct, ekC), <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, 
+                   sigS>)
+  ),
+  C_Eq( verify(sigS,
+               <'SHELLO', <'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, pk(ltkS)),
+        true
+  )
+  ]->
+   [
+   Out( <'CFIN', 
+         sign(<'CFIN', <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, sigS>,
+              ltkC)
+        >
+   ),
+   !ClientSession( $C, $S,
+                   kdf(<adec(ct, ekC), <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, 
+                        sigS>)
+   )
+   ]
+
+  /*
+  rule (modulo AC) C_Recv_Hello_Send_Finish:
+     [
+     St_C1( $C, ltkC, ekC, ek, nC ), In( <'HS', pk(ltkS), ct, nS, sigS> ),
+     !Pk( $S, pk(ltkS) )
+     ]
+    --[
+    C_Finished( $C, $S,
+                kdf(<z, <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, sigS>)
+    ),
+    C_Eq( z.1, true )
+    ]->
+     [
+     Out( <'CFIN', 
+           sign(<'CFIN', <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, sigS>,
+                ltkC)
+          >
+     ),
+     !ClientSession( $C, $S,
+                     kdf(<z, <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, sigS>)
+     )
+     ]
+    variants (modulo AC)
+    1. ct    = ct.23
+       ek    = ek.24
+       ekC   = ekC.25
+       ltkC  = ltkC.26
+       ltkS  = ltkS.27
+       nC    = nC.28
+       nS    = nS.29
+       sigS  = sign(<'SHELLO', <'HC', ek.24, pk(ltkC.26), nC.28>, 'HS', 
+                     pk(ltkS.27), ct.23, nS.29>,
+                    ltkS.27)
+       z     = adec(ct.23, ekC.25)
+       z.1   = true
+    
+    2. ct    = ct.24
+       ek    = ek.25
+       ekC   = ekC.26
+       ltkC  = ltkC.27
+       ltkS  = ltkS.28
+       nC    = nC.29
+       nS    = nS.30
+       sigS  = sigS.31
+       z     = adec(ct.24, ekC.26)
+       z.1   = verify(sigS.31,
+                      <'SHELLO', <'HC', ek.25, pk(ltkC.27), nC.29>, 'HS', pk(ltkS.28), ct.24, 
+                       nS.30>,
+                      pk(ltkS.28))
+    
+    3. ct    = aenc(z.37, pk(ekC.28))
+       ek    = ek.27
+       ekC   = ekC.28
+       ltkC  = ltkC.29
+       ltkS  = ltkS.30
+       nC    = nC.31
+       nS    = nS.32
+       sigS  = sigS.33
+       z     = z.37
+       z.1   = verify(sigS.33,
+                      <'SHELLO', <'HC', ek.27, pk(ltkC.29), nC.31>, 'HS', pk(ltkS.30), 
+                       aenc(z.37, pk(ekC.28)), nS.32>,
+                      pk(ltkS.30))
+    
+    4. ct    = aenc(z.37, pk(ekC.28))
+       ek    = ek.27
+       ekC   = ekC.28
+       ltkC  = ltkC.29
+       ltkS  = ltkS.30
+       nC    = nC.31
+       nS    = nS.32
+       sigS  = sign(<'SHELLO', <'HC', ek.27, pk(ltkC.29), nC.31>, 'HS', 
+                     pk(ltkS.30), aenc(z.37, pk(ekC.28)), nS.32>,
+                    ltkS.30)
+       z     = z.37
+       z.1   = true
+  */
+
+rule (modulo E) S_Recv_Hello_Send_Hello:
+   [
+   !Ltk( $S, ltkS ), In( <'HC', ek, pk(ltkC), nC> ), !Pk( $C, pk(ltkC) ),
+   Fr( ~ss ), Fr( ~nS )
+   ]
+  --[ S_Started( $S, $C ) ]->
+   [
+   Out( <'HS', pk(ltkS), aenc(~ss, ek), ~nS, 
+         sign(<'SHELLO', <'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), aenc(~ss, ek), 
+               ~nS>,
+              ltkS)
+        >
+   ),
+   St_S1( $S, $C, ltkS, ltkC, ~ss, ek, aenc(~ss, ek), ~nS, nC )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) S_Recv_Finish:
+   [ St_S1( $S, $C, ltkS, ltkC, ss, ek, ct, nS, nC ), In( <'CFIN', sigC> ) ]
+  --[
+  S_Finished( $S, $C,
+              kdf(<ss, <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, 
+                   sign(<'SHELLO', <'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, ltkS)
+                  >)
+  ),
+  S_Eq( verify(sigC,
+               <'CFIN', <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, 
+                sign(<'SHELLO', <'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, ltkS)
+               >,
+               pk(ltkC)),
+        true
+  )
+  ]->
+   [
+   !ServerSession( $S, $C,
+                   kdf(<ss, <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, 
+                        sign(<'SHELLO', <'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, ltkS)
+                       >)
+   )
+   ]
+
+  /*
+  rule (modulo AC) S_Recv_Finish:
+     [ St_S1( $S, $C, ltkS, ltkC, ss, ek, ct, nS, nC ), In( <'CFIN', sigC> ) ]
+    --[
+    S_Finished( $S, $C,
+                kdf(<ss, <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, 
+                     sign(<'SHELLO', <'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, ltkS)
+                    >)
+    ),
+    S_Eq( z, true )
+    ]->
+     [
+     !ServerSession( $S, $C,
+                     kdf(<ss, <<'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, 
+                          sign(<'SHELLO', <'HC', ek, pk(ltkC), nC>, 'HS', pk(ltkS), ct, nS>, ltkS)
+                         >)
+     )
+     ]
+    variants (modulo AC)
+    1. ct    = ct.22
+       ek    = ek.23
+       ltkC  = ltkC.24
+       ltkS  = ltkS.25
+       nC    = nC.26
+       nS    = nS.27
+       sigC  = sign(<'CFIN', 
+                     <<'HC', ek.23, pk(ltkC.24), nC.26>, 'HS', pk(ltkS.25), ct.22, nS.27>, 
+                     sign(<'SHELLO', <'HC', ek.23, pk(ltkC.24), nC.26>, 'HS', pk(ltkS.25), 
+                           ct.22, nS.27>,
+                          ltkS.25)
+                    >,
+                    ltkC.24)
+       z     = true
+    
+    2. ct    = ct.23
+       ek    = ek.24
+       ltkC  = ltkC.25
+       ltkS  = ltkS.26
+       nC    = nC.27
+       nS    = nS.28
+       sigC  = sigC.29
+       z     = verify(sigC.29,
+                      <'CFIN', 
+                       <<'HC', ek.24, pk(ltkC.25), nC.27>, 'HS', pk(ltkS.26), ct.23, nS.28>, 
+                       sign(<'SHELLO', <'HC', ek.24, pk(ltkC.25), nC.27>, 'HS', pk(ltkS.26), 
+                             ct.23, nS.28>,
+                            ltkS.26)
+                      >,
+                      pk(ltkC.25))
+  */
+
+restriction Once:
+  "∀ A #i #j. ((Once( A ) @ #i) ∧ (Once( A ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+restriction VerifyTrueClient:
+  "∀ x #i. (C_Eq( x, true ) @ #i) ⇒ (x = true)"
+  // safety formula
+
+restriction VerifyTrueServer:
+  "∀ x #i. (S_Eq( x, true ) @ #i) ⇒ (x = true)"
+  // safety formula
+
+lemma exec:
+  exists-trace
+  "∃ C S k #i #j.
+    (C_Finished( C, S, k ) @ #i) ∧ (S_Finished( S, C, k ) @ #j)"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ C S k #i #j.
+  (C_Finished( C, S, k ) @ #i) ∧ (S_Finished( S, C, k ) @ #j)"
+*/
+simplify
+solve( St_C1( $C, ltkC, ekC, ek, nC ) ▶₀ #i )
+  case C_Send_Hello
+  solve( !Pk( $S, pk(ltkS) ) ▶₂ #i )
+    case Register_Identity
+    solve( St_S1( $S, $C, ~ltk.1, ~ltk, z, pk(~ekC), ct, nS, ~nC ) ▶₀ #j )
+      case S_Recv_Hello_Send_Hello
+      solve( !KU( ~nC ) @ #vk.18 )
+        case C_Send_Hello
+        solve( !KU( ~nS ) @ #vk.8 )
+          case S_Recv_Hello_Send_Hello
+          solve( !KU( sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', 
+                            pk(~ltk.1), aenc(~ss, pk(~ekC)), ~nS>,
+                           ~ltk.1)
+                 ) @ #vk.12 )
+            case S_Recv_Hello_Send_Hello
+            solve( !KU( sign(<'CFIN', 
+                              <<'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), aenc(~ss, pk(~ekC)), 
+                               ~nS>, 
+                              sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), 
+                                    aenc(~ss, pk(~ekC)), ~nS>,
+                                   ~ltk.1)
+                             >,
+                             ~ltk)
+                   ) @ #vk.15 )
+              case C_Recv_Hello_Send_Finish
+              solve( !KU( pk(~ltk.1) ) @ #vk.12 )
+                case C_Send_Hello
+                solve( !KU( pk(~ekC) ) @ #vk.17 )
+                  case C_Send_Hello
+                  solve( !KU( pk(~ltk) ) @ #vk.18 )
+                    case C_Send_Hello
+                    solve( !KU( aenc(~ss, pk(~ekC)) ) @ #vk.16 )
+                      case S_Recv_Hello_Send_Hello
+                      SOLVED // trace found
+                    qed
+                  qed
+                qed
+              qed
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma secret_session_key:
+  all-traces
+  "∀ C S k #i.
+    (C_Finished( C, S, k ) @ #i) ⇒
+    (((¬(∃ #j. K( k ) @ #j)) ∨ (∃ #r. (Reveal( C ) @ #r) ∧ (#r < #i))) ∨
+     (∃ #r. (Reveal( S ) @ #r) ∧ (#r < #i)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C S k #i.
+  (C_Finished( C, S, k ) @ #i)
+ ∧
+  (∃ #j. (K( k ) @ #j)) ∧
+  (∀ #r. (Reveal( C ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ #r. (Reveal( S ) @ #r) ⇒ ¬(#r < #i))"
+*/
+simplify
+solve( St_C1( $C, ltkC, ekC, ek, nC ) ▶₀ #i )
+  case C_Send_Hello
+  solve( !Pk( $S, pk(ltkS) ) ▶₂ #i )
+    case Register_Identity
+    solve( splitEqs(0) )
+      case split_case_1
+      solve( !KU( kdf(<adec(ct, ~ekC), 
+                       <<'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), ct, nS>, 
+                       sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), ct, nS
+                            >,
+                            ~ltk.1)
+                      >)
+             ) @ #vk.9 )
+        case c_kdf
+        solve( !KU( adec(ct, ~ekC) ) @ #vk.15 )
+          case c_adec
+          by solve( !KU( ~ekC ) @ #vk.24 )
+        qed
+      qed
+    next
+      case split_case_2
+      solve( !KU( kdf(<z, 
+                       <<'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), aenc(z, pk(~ekC)), nS
+                       >, 
+                       sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), 
+                             aenc(z, pk(~ekC)), nS>,
+                            ~ltk.1)
+                      >)
+             ) @ #vk.9 )
+        case c_kdf
+        solve( !KU( sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', 
+                          pk(~ltk.1), aenc(z, pk(~ekC)), nS>,
+                         ~ltk.1)
+               ) @ #vk.12 )
+          case S_Recv_Hello_Send_Hello
+          solve( !KU( ~ss ) @ #vk.16 )
+            case S_Recv_Hello_Send_Hello
+            by solve( !KU( ~ekC ) @ #vk.24 )
+          qed
+        next
+          case c_sign
+          solve( !KU( ~ltk.1 ) @ #vk.25 )
+            case Reveal_Ltk
+            by contradiction /* from formulas */
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma agreement_server:
+  all-traces
+  "∀ S C k #i.
+    (S_Finished( S, C, k ) @ #i) ⇒
+    ((∃ ek #j. (C_Started( C, ek ) @ #j) ∧ (#j < #i)) ∨
+     (∃ #r. Reveal( C ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ S C k #i.
+  (S_Finished( S, C, k ) @ #i)
+ ∧
+  (∀ ek #j. (C_Started( C, ek ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #r. (Reveal( C ) @ #r) ⇒ ⊥)"
+*/
+simplify
+solve( St_S1( $S, $C, ltkS, ltkC, ss, ek, ct, nS, nC ) ▶₀ #i )
+  case S_Recv_Hello_Send_Hello
+  solve( !KU( sign(<'CFIN', 
+                    <<'HC', ek, pk(~ltk.1), nC>, 'HS', pk(~ltk), aenc(~ss, ek), ~nS>, 
+                    sign(<'SHELLO', <'HC', ek, pk(~ltk.1), nC>, 'HS', pk(~ltk), 
+                          aenc(~ss, ek), ~nS>,
+                         ~ltk)
+                   >,
+                   ~ltk.1)
+         ) @ #vk.2 )
+    case C_Recv_Hello_Send_Finish
+    by contradiction /* from formulas */
+  next
+    case c_sign
+    solve( !KU( ~ltk.1 ) @ #vk.12 )
+      case Reveal_Ltk
+      by contradiction /* from formulas */
+    qed
+  qed
+qed
+
+lemma agreement_client:
+  all-traces
+  "∀ C S k #i.
+    (C_Finished( C, S, k ) @ #i) ⇒
+    ((∃ #j. (S_Started( S, C ) @ #j) ∧ (#j < #i)) ∨
+     (∃ #r. Reveal( S ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C S k #i.
+  (C_Finished( C, S, k ) @ #i)
+ ∧
+  (∀ #j. (S_Started( S, C ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #r. (Reveal( S ) @ #r) ⇒ ⊥)"
+*/
+simplify
+solve( St_C1( $C, ltkC, ekC, ek, nC ) ▶₀ #i )
+  case C_Send_Hello
+  solve( !Pk( $S, pk(ltkS) ) ▶₂ #i )
+    case Register_Identity
+    solve( splitEqs(0) )
+      case split_case_1
+      solve( !KU( sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', 
+                        pk(~ltk.1), ct, nS>,
+                       ~ltk.1)
+             ) @ #vk.8 )
+        case S_Recv_Hello_Send_Hello
+        by contradiction /* non-normal terms */
+      next
+        case c_sign
+        solve( !KU( ~ltk.1 ) @ #vk.13 )
+          case Reveal_Ltk
+          by contradiction /* from formulas */
+        qed
+      qed
+    next
+      case split_case_2
+      solve( !KU( sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', 
+                        pk(~ltk.1), aenc(z, pk(~ekC)), nS>,
+                       ~ltk.1)
+             ) @ #vk.8 )
+        case S_Recv_Hello_Send_Hello
+        by contradiction /* from formulas */
+      next
+        case c_sign
+        solve( !KU( ~ltk.1 ) @ #vk.13 )
+          case Reveal_Ltk
+          by contradiction /* from formulas */
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma perfect_forward_secrecy:
+  all-traces
+  "∀ C S k #i.
+    (((C_Finished( C, S, k ) @ #i) ∧
+      (∀ #r. (Reveal( C ) @ #r) ⇒ (#i < #r))) ∧
+     (∀ #r. (Reveal( S ) @ #r) ⇒ (#i < #r))) ⇒
+    (¬(∃ #j. K( k ) @ #j))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C S k #i.
+  (C_Finished( C, S, k ) @ #i)
+ ∧
+  (∀ #r. (Reveal( C ) @ #r) ⇒ #i < #r) ∧
+  (∀ #r. (Reveal( S ) @ #r) ⇒ #i < #r) ∧
+  (∃ #j. (K( k ) @ #j))"
+*/
+simplify
+solve( St_C1( $C, ltkC, ekC, ek, nC ) ▶₀ #i )
+  case C_Send_Hello
+  solve( !Pk( $S, pk(ltkS) ) ▶₂ #i )
+    case Register_Identity
+    solve( splitEqs(0) )
+      case split_case_1
+      solve( !KU( kdf(<adec(ct, ~ekC), 
+                       <<'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), ct, nS>, 
+                       sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), ct, nS
+                            >,
+                            ~ltk.1)
+                      >)
+             ) @ #vk.9 )
+        case c_kdf
+        solve( !KU( adec(ct, ~ekC) ) @ #vk.15 )
+          case c_adec
+          by solve( !KU( ~ekC ) @ #vk.24 )
+        qed
+      qed
+    next
+      case split_case_2
+      solve( !KU( kdf(<z, 
+                       <<'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), aenc(z, pk(~ekC)), nS
+                       >, 
+                       sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', pk(~ltk.1), 
+                             aenc(z, pk(~ekC)), nS>,
+                            ~ltk.1)
+                      >)
+             ) @ #vk.9 )
+        case c_kdf
+        solve( !KU( sign(<'SHELLO', <'HC', pk(~ekC), pk(~ltk), ~nC>, 'HS', 
+                          pk(~ltk.1), aenc(z, pk(~ekC)), nS>,
+                         ~ltk.1)
+               ) @ #vk.12 )
+          case S_Recv_Hello_Send_Hello
+          solve( !KU( ~ss ) @ #vk.16 )
+            case S_Recv_Hello_Send_Hello
+            by solve( !KU( ~ekC ) @ #vk.24 )
+          qed
+        next
+          case c_sign
+          solve( !KU( ~ltk.1 ) @ #vk.25 )
+            case Reveal_Ltk
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/*
+WARNING: the following wellformedness checks failed!
+
+Message Derivation Checks
+=========================
+
+  The variables of the following rule(s) are not derivable from their premises, you may be performing unintended pattern matching.
+
+Rule C_Recv_Hello_Send_Finish: 
+Failed to derive Variable(s): ltkS
+
+Rule S_Recv_Hello_Send_Hello: 
+Failed to derive Variable(s): ltkC
+*/
+
+/*
+Generated from:
+Tamarin version 1.10.0
+Maude version 3.2 (unsupported)
+Git revision: cb62c305f8c8b8c1e664152aa33c95b7b8d5ef32, branch: master
+Compiled at: 2024-10-30 11:11:02.432289291 UTC
+*/
+
+end
+
+==============================================================================
+summary of summaries:
+
+analyzed: verification/tamarin/evelin.spthy
+
+  processing time: 2.49s
+  
+  WARNING: 1 wellformedness check failed!
+           The analysis results might be wrong!
+  
+  exec (exists-trace): verified (13 steps)
+  secret_session_key (all-traces): verified (13 steps)
+  agreement_server (all-traces): verified (6 steps)
+  agreement_client (all-traces): verified (12 steps)
+  perfect_forward_secrecy (all-traces): verified (13 steps)
+
+==============================================================================

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+[package]
+name        = "evelin-ext"
+version.workspace    = true
+edition.workspace    = true
+rust-version.workspace = true
+license.workspace    = true
+authors.workspace    = true
+repository.workspace = true
+description = "Pure-data wire primitives for v1.5+ extension negotiation and session-resumption tickets. No I/O, no crypto — these are split into their own crate so the fuzz harness and formal models can depend on them without pulling in evelin-server."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[dev-dependencies]

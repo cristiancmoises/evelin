@@ -1,0 +1,56 @@
+[package]
+name = "evelin-agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Evelin agent: holds unlocked identity keys in memory, signs over a Unix socket"
+
+[[bin]]
+name = "evelin-agent"
+path = "src/main.rs"
+
+[dependencies]
+evelin-core.workspace = true
+evelin-crypto.workspace = true
+evelin-keys.workspace = true
+
+clap.workspace = true
+tokio = { workspace = true, features = ["sync", "macros", "io-util", "net", "rt-multi-thread", "signal"] }
+thiserror.workspace = true
+hex.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[package.metadata.deb]
+name = "evelin-agent"
+maintainer = "SecurityOps <sac@securityops.co>"
+copyright = "2025 SecurityOps. AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+license-file = ["../../LICENSE-AGPL-3.0", "0"]
+extended-description = """\
+Evelin agent: holds unlocked identity keys in memory and \
+responds to SIGN requests over a Unix socket. Analogous to ssh-agent."""
+depends = "$auto"
+section = "net"
+priority = "optional"
+assets = [
+  ["target/release/evelin-agent", "usr/bin/", "755"],
+  ["../../packaging/systemd/evelin-agent.service", "lib/systemd/user/evelin-agent.service", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "evelin-agent"
+license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+summary = "Evelin agent daemon (post-quantum identity-key holder)"
+assets = [
+  { source = "target/release/evelin-agent", dest = "/usr/bin/evelin-agent", mode = "755" },
+  { source = "packaging/systemd/evelin-agent.service", dest = "/usr/lib/systemd/user/evelin-agent.service", mode = "644" },
+]
+
+[lints]
+workspace = true

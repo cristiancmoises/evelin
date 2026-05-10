@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+#
+# Evelin server configuration — example shipped with the
+# distribution package. Copy this to /etc/evelin/server.toml
+# and edit before starting the service.
+#
+# Generate the identity key first:
+#   sudo evelin-keygen --out /etc/evelin/identity.key
+#   sudo chmod 600 /etc/evelin/identity.key
+#   sudo chown evelin:evelin /etc/evelin/identity.key
+
+bind = "0.0.0.0:2200"
+identity_key = "/etc/evelin/identity.key"
+authorized_keys = "/etc/evelin/authorized_keys"
+
+[limits]
+max_connections = 100
+
+# Exact-match command allow-list. Empty = all exec denied.
+[exec]
+allow = []
+
+# host:port allow-list for client `-L` forwards.
+[forward]
+allow = []
+wildcards = false
+
+# host:port allow-list for client `-R` reverse-forwards.
+[reverse_forward]
+allow = []
+
+[filecopy]
+roots = ["/srv/uploads"]
+allow_upload = true
+allow_download = false
+
+# Off by default. Set true to allow clients to use `-A`.
+[agent_forward]
+enable = false
+
+# Off by default. Requires the binary to be built with
+# --features pty-shell.
+[shell]
+enable = false
+command = "/bin/sh"
+args = []
+
+[logging]
+format = "json"
+level = "info"
+
+# seccomp-bpf syscall filter (Linux only).
+#
+# Off by default for safety on first deploy. Recommended path
+# to production hardening:
+#
+#   1. Run with `mode = "off"` until the server's workload is
+#      stable.
+#   2. Switch to `mode = "log"`. Forbidden syscalls succeed but
+#      emit audit-log entries (`dmesg | grep audit` or
+#      `journalctl -k | grep SECCOMP`). Watch for spurious hits
+#      caused by something the deny-list misjudged.
+#   3. After a clean log-mode run for a representative period,
+#      switch to `mode = "kill"`. Any denied syscall now
+#      terminates the process group with SIGSYS.
+#
+# The deny-list (in crates/evelin-server/src/seccomp.rs) blocks
+# syscalls a network daemon never legitimately uses: mount,
+# umount2, pivot_root, ptrace, kexec_*, bpf, add_key, keyctl,
+# process_vm_readv/writev, perf_event_open, etc.
+[seccomp]
+mode = "off"

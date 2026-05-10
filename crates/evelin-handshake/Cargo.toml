@@ -1,0 +1,25 @@
+[package]
+name = "evelin-handshake"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Evelin handshake state machine"
+
+[dependencies]
+evelin-core.workspace = true
+evelin-crypto.workspace = true
+
+rand_core.workspace = true
+zeroize.workspace = true
+thiserror.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+evelin-record.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "macros"] }
+
+[lints]
+workspace = true

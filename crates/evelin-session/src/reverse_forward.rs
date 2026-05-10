@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+//
+//! Reverse port forwarding (SSH `-R`).
+//!
+//! Wire model:
+//!
+//!   1. Client opens `reverse-forward@evelin.securityops.co`
+//!      with `(bind_host, bind_port)` in the open params.
+//!   2. Server checks its `ReverseForwardPolicy`. If it
+//!      permits, the server binds a `TcpListener` on the
+//!      requested address and accepts the channel.
+//!   3. The channel stays open as a *control* channel for the
+//!      lifetime of the listener. EOF/Close on this channel
+//!      tears the listener down.
+//!   4. For every TCP connection accepted on the bound port,
+//!      the server opens a fresh `forwarded-tcpip` channel
+//!      *toward the client*, carrying the original peer info.
+//!      The client's inbound dispatcher is responsible for
+//!      bridging the channel to a local TCP destination of
+//!      its choice.
+//!
+//! Wire format of the open-params blob:
+//!
+//! ```text
+//!     u32  bind_host_len  (BE)
+//!     u8[] bind_host      (UTF-8)
+//!     u16  bind_port      (BE)
+//! ```
+
+use evelin_channel::params::ForwardedTcpip;
+use evelin_channel::{ChannelHandle, Mux, MuxError};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+/// Channel-type string. Keep stable.
+pub const REVERSE_FORWARD_CHANNEL_TYPE: &str = "reverse-forward@evelin.securityops.co";
+
+#[derive(Debug, thiserror::Error)]
+pub enum ReverseForwardError {
+    #[error("malformed reverse-forward params")]
+    BadParams,
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("mux: {0}")]
+    Mux(#[from] MuxError),
+    #[error("policy: {0}")]
+    Policy(String),
+}
+
+pub fn encode_bind(host: &str, port: u16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + host.len() + 2);
+    out.extend_from_slice(&(host.len() as u32).to_be_bytes());
+    out.extend_from_slice(host.as_bytes());
+    out.extend_from_slice(&port.to_be_bytes());
+    out
+}
+
+pub fn decode_bind(buf: &[u8]) -> Result<(String, u16), ReverseForwardError> {
+    if buf.len() < 4 {
+        return Err(ReverseForwardError::BadParams);
+    }
+    let n = u32::from_be_bytes(buf[..4].try_into().unwrap()) as usize;
+    if n > 1024 {
+        return Err(ReverseForwardError::BadParams);
+    }
+    if buf.len() < 4 + n + 2 {
+        return Err(ReverseForwardError::BadParams);
+    }
+    let host = std::str::from_utf8(&buf[4..4 + n])
+        .map_err(|_| ReverseForwardError::BadParams)?
+        .to_string();
+    let port = u16::from_be_bytes(buf[4 + n..4 + n + 2].try_into().unwrap());
+    Ok((host, port))
+}
+
+/// Server-side policy for which bind addresses a client is
+/// allowed to request a reverse-forward listener on. Empty
+/// list means reverse forwards are denied.
+#[derive(Debug, Clone, Default)]
+pub struct ReverseForwardPolicy {
+    /// `(bind_host, bind_port)` pairs. `bind_host = "*"` means
+    /// the literal string `"0.0.0.0"` is acceptable; otherwise
+    /// the bind host must match exactly.
+    pub allow: Vec<(String, u16)>,
+}
+
+impl ReverseForwardPolicy {
+    pub fn permits(&self, bind_host: &str, bind_port: u16) -> bool {
+        self.allow.iter().any(|(h, p)| {
+            *p == bind_port && (h == bind_host || (h == "*" && bind_host == "0.0.0.0"))
+        })
+    }
+}
+
+/// Server-side: drive a reverse-forward control channel.
+pub async fn run_reverse_forward_server(
+    mux: Mux,
+    mut handle: ChannelHandle,
+    bind_host: String,
+    bind_port: u16,
+    policy: &ReverseForwardPolicy,
+) -> Result<(), ReverseForwardError> {
+    if !policy.permits(&bind_host, bind_port) {
+        let _ = mux.send_close(handle.local_id).await;
+        return Err(ReverseForwardError::Policy(format!(
+            "bind {bind_host}:{bind_port} not on allow list"
+        )));
+    }
+    let listener = match tokio::net::TcpListener::bind((bind_host.as_str(), bind_port)).await {
+        Ok(l) => l,
+        Err(e) => {
+            let _ = mux.send_close(handle.local_id).await;
+            return Err(ReverseForwardError::Io(e));
+        }
+    };
+    if let Ok(b) = listener.local_addr() {
+        tracing::info!(bind = %b, "reverse-forward listener bound");
+    }
+
+    // Accept loop, bounded by the lifetime of the control
+    // channel. EOF or Close on the control channel triggers
+    // shutdown.
+    loop {
+        tokio::select! {
+            biased;
+            _ = &mut handle.closed_rx => {
+                tracing::info!(
+                    bind = %format!("{bind_host}:{bind_port}"),
+                    "client closed reverse-forward control channel"
+                );
+                break;
+            }
+            accept = listener.accept() => {
+                let (sock, peer) = match accept {
+                    Ok(t) => t,
+                    Err(e) => {
+                        tracing::warn!(error = %e, "reverse-forward accept failed");
+                        break;
+                    }
+                };
+                let mux2 = mux.clone();
+                let bh = bind_host.clone();
+                tokio::spawn(async move {
+                    let params = ForwardedTcpip {
+                        bound_host: bh,
+                        bound_port: bind_port,
+                        orig_host: peer.ip().to_string(),
+                        orig_port: peer.port(),
+                    };
+                    let chan = match mux2.open("forwarded-tcpip", params.encode()).await {
+                        Ok(c) => c,
+                        Err(e) => {
+                            tracing::warn!(error = %e, "open forwarded-tcpip failed");
+                            return;
+                        }
+                    };
+                    if let Err(e) = pump_tcp_to_channel(mux2, sock, chan).await {
+                        tracing::warn!(error = %e, "forwarded-tcpip bridge ended");
+                    }
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Client-side: when a `forwarded-tcpip` channel arrives, this
+/// helper connects to the local destination chosen by the
+/// client and bridges bytes both ways.
+pub async fn handle_inbound_forwarded_tcpip_client(
+    mux: Mux,
+    mut handle: ChannelHandle,
+    local_dst_host: String,
+    local_dst_port: u16,
+) -> Result<(), ReverseForwardError> {
+    let mut sock = TcpStream::connect((local_dst_host.as_str(), local_dst_port)).await?;
+    sock.set_nodelay(true).ok();
+
+    let (mut sr, mut sw) = sock.split();
+    let mut buf = vec![0u8; 8192];
+    loop {
+        tokio::select! {
+            n = sr.read(&mut buf) => {
+                let n = n?;
+                if n == 0 {
+                    let _ = mux.send_eof(handle.local_id).await;
+                    break;
+                }
+                mux.send_data(handle.local_id, &buf[..n]).await?;
+            }
+            data = handle.data_rx.recv() => {
+                match data {
+                    Some(c) => { sw.write_all(&c).await?; sw.flush().await?; }
+                    None => break,
+                }
+            }
+        }
+    }
+    let _ = mux.send_close(handle.local_id).await;
+    Ok(())
+}
+
+async fn pump_tcp_to_channel(
+    mux: Mux,
+    mut sock: TcpStream,
+    mut chan: ChannelHandle,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (mut sr, mut sw) = sock.split();
+    let mut buf = vec![0u8; 8192];
+    loop {
+        tokio::select! {
+            n = sr.read(&mut buf) => {
+                let n = n?;
+                if n == 0 {
+                    let _ = mux.send_eof(chan.local_id).await;
+                    break;
+                }
+                mux.send_data(chan.local_id, &buf[..n]).await?;
+            }
+            data = chan.data_rx.recv() => {
+                match data {
+                    Some(c) => { sw.write_all(&c).await?; sw.flush().await?; }
+                    None => break,
+                }
+            }
+        }
+    }
+    let _ = mux.send_close(chan.local_id).await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bind_encode_decode_roundtrip() {
+        let buf = encode_bind("127.0.0.1", 8080);
+        let (h, p) = decode_bind(&buf).unwrap();
+        assert_eq!(h, "127.0.0.1");
+        assert_eq!(p, 8080);
+    }
+
+    #[test]
+    fn policy_denies_by_default() {
+        let p = ReverseForwardPolicy::default();
+        assert!(!p.permits("127.0.0.1", 8080));
+    }
+
+    #[test]
+    fn policy_permits_exact_pair() {
+        let p = ReverseForwardPolicy {
+            allow: vec![("127.0.0.1".into(), 8080)],
+        };
+        assert!(p.permits("127.0.0.1", 8080));
+        assert!(!p.permits("127.0.0.1", 9090));
+        assert!(!p.permits("0.0.0.0", 8080));
+    }
+
+    #[test]
+    fn policy_wildcard_matches_any_iface() {
+        let p = ReverseForwardPolicy {
+            allow: vec![("*".into(), 8080)],
+        };
+        assert!(p.permits("0.0.0.0", 8080));
+    }
+
+    #[test]
+    fn decode_rejects_oversize_host_len() {
+        let mut buf = encode_bind("a", 1);
+        // Tamper the length to claim 5000 bytes of host.
+        buf[..4].copy_from_slice(&5000u32.to_be_bytes());
+        assert!(matches!(
+            decode_bind(&buf),
+            Err(ReverseForwardError::BadParams)
+        ));
+    }
+}

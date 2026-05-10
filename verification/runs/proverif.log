@@ -1,0 +1,229 @@
+Process 0 (that is, the initial process):
+{1}new ltkC: sig_sk;
+{2}new ltkS: sig_sk;
+{3}let pkC: sig_pk_t = spk(ltkC) in
+{4}let pkS: sig_pk_t = spk(ltkS) in
+{5}out(c, pkC);
+{6}out(c, pkS);
+(
+    {7}!
+    {8}let ltkC_1: sig_sk = ltkC in
+    {9}new kdk: kem_sk;
+    {10}let ek: kem_pk_t = kem_pk(kdk) in
+    {11}new nonceC: bitstring;
+    {12}let hc_body: bitstring = (ek,pkC,nonceC) in
+    {13}event ClientStart(pkC,pkS);
+    {14}out(c, (ek,pkC,nonceC));
+    {15}in(c, (pkS_in: sig_pk_t,kem_ct_in: kem_ct_t,nonceS_in: bitstring,sig_S: sig_t));
+    {16}if (pkS_in = pkS) then
+    {17}let hs_body_unsigned: bitstring = (pkS_in,kem_ct_in,nonceS_in) in
+    {18}let partial_tx: bitstring = (hc_body,hs_body_unsigned) in
+    {19}if (check(sig_S,partial_tx,pkS_in) = true) then
+    {20}let ss: bitstring = kem_decap(kem_ct_in,kdk) in
+    {21}let finish_tx: bitstring = (hc_body,hs_body_unsigned,tag_c2s) in
+    {22}let sig_C: sig_t = sign(finish_tx,ltkC_1) in
+    {23}let sk_c2s: bitstring = kdf(ss,(tag_c2s,hc_body,hs_body_unsigned,sig_C)) in
+    {24}let sk_s2c: bitstring = kdf(ss,(tag_s2c,hc_body,hs_body_unsigned,sig_C)) in
+    {25}out(c, sig_C);
+    {26}event ClientFinish(pkC,pkS_in,partial_tx,sk_c2s,sk_s2c)
+) | (
+    {27}!
+    {28}let ltkS_1: sig_sk = ltkS in
+    {29}in(c, (ek_in: kem_pk_t,pkC_in: sig_pk_t,nonceC_in: bitstring));
+    {30}if (pkC_in = pkC) then
+    {31}let hc_body_1: bitstring = (ek_in,pkC_in,nonceC_in) in
+    {32}new m: bitstring;
+    {33}let kem_ct: kem_ct_t = kem_encap(m,ek_in) in
+    {34}new nonceS: bitstring;
+    {35}let hs_body_unsigned_1: bitstring = (pkS,kem_ct,nonceS) in
+    {36}let partial_tx_1: bitstring = (hc_body_1,hs_body_unsigned_1) in
+    {37}let sig_S_1: sig_t = sign(partial_tx_1,ltkS_1) in
+    {38}event ServerSent(pkC_in,pkS);
+    {39}out(c, (pkS,kem_ct,nonceS,sig_S_1));
+    {40}in(c, sig_C_in: sig_t);
+    {41}let finish_tx_1: bitstring = (hc_body_1,hs_body_unsigned_1,tag_c2s) in
+    {42}if (check(sig_C_in,finish_tx_1,pkC_in) = true) then
+    {43}let ss_1: bitstring = m in
+    {44}let sk_c2s_1: bitstring = kdf(ss_1,(tag_c2s,hc_body_1,hs_body_unsigned_1,sig_C_in)) in
+    {45}let sk_s2c_1: bitstring = kdf(ss_1,(tag_s2c,hc_body_1,hs_body_unsigned_1,sig_C_in)) in
+    {46}event ServerAccept(pkC_in,pkS,partial_tx_1,sk_c2s_1,sk_s2c_1)
+)
+
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 76, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 81, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 87, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 93, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 98, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 103, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 108, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 113, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 121, character 7:
+Warning: identifier c rebound.
+File "/home/claude/evelin/verification/proverif/evelin.pv", line 130, character 7:
+Warning: identifier c rebound.
+--  Process 1 (that is, process 0, with let moved downwards):
+{1}new ltkC: sig_sk;
+{2}new ltkS: sig_sk;
+{3}let pkC: sig_pk_t = spk(ltkC) in
+{5}out(c, pkC);
+{4}let pkS: sig_pk_t = spk(ltkS) in
+{6}out(c, pkS);
+(
+    {7}!
+    {9}new kdk: kem_sk;
+    {11}new nonceC: bitstring;
+    {13}event ClientStart(pkC,pkS);
+    {10}let ek: kem_pk_t = kem_pk(kdk) in
+    {14}out(c, (ek,pkC,nonceC));
+    {15}in(c, (pkS_in: sig_pk_t,kem_ct_in: kem_ct_t,nonceS_in: bitstring,sig_S: sig_t));
+    {16}if (pkS_in = pkS) then
+    {17}let hs_body_unsigned: bitstring = (pkS_in,kem_ct_in,nonceS_in) in
+    {12}let hc_body: bitstring = (ek,pkC,nonceC) in
+    {18}let partial_tx: bitstring = (hc_body,hs_body_unsigned) in
+    {19}if (check(sig_S,partial_tx,pkS_in) = true) then
+    {20}let ss: bitstring = kem_decap(kem_ct_in,kdk) in
+    {21}let finish_tx: bitstring = (hc_body,hs_body_unsigned,tag_c2s) in
+    {8}let ltkC_1: sig_sk = ltkC in
+    {22}let sig_C: sig_t = sign(finish_tx,ltkC_1) in
+    {25}out(c, sig_C);
+    {24}let sk_s2c: bitstring = kdf(ss,(tag_s2c,hc_body,hs_body_unsigned,sig_C)) in
+    {23}let sk_c2s: bitstring = kdf(ss,(tag_c2s,hc_body,hs_body_unsigned,sig_C)) in
+    {26}event ClientFinish(pkC,pkS_in,partial_tx,sk_c2s,sk_s2c)
+) | (
+    {27}!
+    {29}in(c, (ek_in: kem_pk_t,pkC_in: sig_pk_t,nonceC_in: bitstring));
+    {30}if (pkC_in = pkC) then
+    {32}new m: bitstring;
+    {34}new nonceS: bitstring;
+    {38}event ServerSent(pkC_in,pkS);
+    {33}let kem_ct: kem_ct_t = kem_encap(m,ek_in) in
+    {35}let hs_body_unsigned_1: bitstring = (pkS,kem_ct,nonceS) in
+    {31}let hc_body_1: bitstring = (ek_in,pkC_in,nonceC_in) in
+    {36}let partial_tx_1: bitstring = (hc_body_1,hs_body_unsigned_1) in
+    {28}let ltkS_1: sig_sk = ltkS in
+    {37}let sig_S_1: sig_t = sign(partial_tx_1,ltkS_1) in
+    {39}out(c, (pkS,kem_ct,nonceS,sig_S_1));
+    {40}in(c, sig_C_in: sig_t);
+    {41}let finish_tx_1: bitstring = (hc_body_1,hs_body_unsigned_1,tag_c2s) in
+    {42}if (check(sig_C_in,finish_tx_1,pkC_in) = true) then
+    {43}let ss_1: bitstring = m in
+    {45}let sk_s2c_1: bitstring = kdf(ss_1,(tag_s2c,hc_body_1,hs_body_unsigned_1,sig_C_in)) in
+    {44}let sk_c2s_1: bitstring = kdf(ss_1,(tag_c2s,hc_body_1,hs_body_unsigned_1,sig_C_in)) in
+    {46}event ServerAccept(pkC_in,pkS,partial_tx_1,sk_c2s_1,sk_s2c_1)
+)
+
+-- Query not (event(ClientFinish(c_1,s,tx,k1,k2)) && attacker(k1)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not (event(ClientFinish(c_1,s,tx,k1,k2)) && attacker(k1))
+RESULT not (event(ClientFinish(c_1,s,tx,k1,k2)) && attacker(k1)) is true.
+-- Query not (event(ClientFinish(c_1,s,tx,k1,k2)) && attacker(k2)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not (event(ClientFinish(c_1,s,tx,k1,k2)) && attacker(k2))
+RESULT not (event(ClientFinish(c_1,s,tx,k1,k2)) && attacker(k2)) is true.
+-- Query event(ClientFinish(c_1,s,tx,k1,k2)) ==> event(ServerSent(c_1,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(ClientFinish(c_1,s,tx,k1,k2)) ==> event(ServerSent(c_1,s))
+goal reachable: b-event(ServerSent(spk(ltkC[]),spk(ltkS[]))) -> event(ClientFinish(spk(ltkC[]),spk(ltkS[]),((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1)),kdf(m_1,(tag_c2s[],(kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[]))),kdf(m_1,(tag_s2c[],(kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[])))))
+Abbreviations:
+kdk_1 = kdk[!1 = @sid]
+nonceC_1 = nonceC[!1 = @sid]
+m_1 = m[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+nonceS_1 = nonceS[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+RESULT event(ClientFinish(c_1,s,tx,k1,k2)) ==> event(ServerSent(c_1,s)) is true.
+-- Query event(ServerAccept(c_1,s,tx,k1,k2)) ==> event(ClientStart(c_1,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(ServerAccept(c_1,s,tx,k1,k2)) ==> event(ClientStart(c_1,s))
+goal reachable: b-event(ClientStart(spk(ltkC[]),spk(ltkS[]))) -> event(ServerAccept(spk(ltkC[]),spk(ltkS[]),((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1)),kdf(m_1,(tag_c2s[],(kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[]))),kdf(m_1,(tag_s2c[],(kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[])))))
+Abbreviations:
+kdk_1 = kdk[!1 = @sid]
+nonceC_1 = nonceC[!1 = @sid]
+m_1 = m[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+nonceS_1 = nonceS[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+RESULT event(ServerAccept(c_1,s,tx,k1,k2)) ==> event(ClientStart(c_1,s)) is true.
+-- Query inj-event(ClientFinish(c_1,s,tx,k1,k2)) ==> inj-event(ServerSent(c_1,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query inj-event(ClientFinish(c_1,s,tx,k1,k2)) ==> inj-event(ServerSent(c_1,s))
+goal reachable: b-inj-event(ServerSent(spk(ltkC[]),spk(ltkS[])),@occ38_1) -> inj-event(ClientFinish(spk(ltkC[]),spk(ltkS[]),((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1)),kdf(m_1,(tag_c2s[],(kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[]))),kdf(m_1,(tag_s2c[],(kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[])))),@occ26_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+kdk_1 = kdk[!1 = @sid]
+nonceC_1 = nonceC[!1 = @sid]
+m_1 = m[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+nonceS_1 = nonceS[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+@occ26_1 = @occ26[sig_S = sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1)),ltkS[]),nonceS_in = nonceS_1,kem_ct_in = kem_encap(m_1,kem_pk(kdk_1)),pkS_in = spk(ltkS[]),!1 = @sid]
+@occ38_1 = @occ38[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+RESULT inj-event(ClientFinish(c_1,s,tx,k1,k2)) ==> inj-event(ServerSent(c_1,s)) is true.
+-- Query inj-event(ServerAccept(c_1,s,tx,k1,k2)) ==> inj-event(ClientStart(c_1,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query inj-event(ServerAccept(c_1,s,tx,k1,k2)) ==> inj-event(ClientStart(c_1,s))
+goal reachable: b-event(@p_act(@occ15_1,(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1,sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1)),ltkS[])))) && b-inj-event(ClientStart(spk(ltkC[]),spk(ltkS[])),@occ13_1) -> inj-event(ServerAccept(spk(ltkC[]),spk(ltkS[]),((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1)),kdf(m_1,(tag_c2s[],(kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[]))),kdf(m_1,(tag_s2c[],(kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[])))),@occ46_1)
+The 1st, 2nd hypotheses occur strictly before the conclusion.
+Abbreviations:
+kdk_1 = kdk[!1 = @sid]
+nonceC_1 = nonceC[!1 = @sid]
+m_1 = m[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+nonceS_1 = nonceS[nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+@occ46_1 = @occ46[sig_C_in = sign(((kem_pk(kdk_1),spk(ltkC[]),nonceC_1),(spk(ltkS[]),kem_encap(m_1,kem_pk(kdk_1)),nonceS_1),tag_c2s[]),ltkC[]),nonceC_in = nonceC_1,pkC_in = spk(ltkC[]),ek_in = kem_pk(kdk_1),!1 = @sid_1]
+@occ15_1 = @occ15[!1 = @sid]
+@occ13_1 = @occ13[!1 = @sid]
+RESULT inj-event(ServerAccept(c_1,s,tx,k1,k2)) ==> inj-event(ClientStart(c_1,s)) is true.
+-- Query not (event(ServerAccept(c_1,s,tx,k1,k2)) && attacker(k1)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not (event(ServerAccept(c_1,s,tx,k1,k2)) && attacker(k1))
+RESULT not (event(ServerAccept(c_1,s,tx,k1,k2)) && attacker(k1)) is true.
+-- Query not (event(ServerAccept(c_1,s,tx,k1,k2)) && attacker(k2)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not (event(ServerAccept(c_1,s,tx,k1,k2)) && attacker(k2))
+RESULT not (event(ServerAccept(c_1,s,tx,k1,k2)) && attacker(k2)) is true.
+-- Query not (event(ClientFinish(c_1,s,tx,k1,k2)) && event(ServerAccept(c_1,s,tx,k1p,k2p)) && k1 ≠ k1p) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not (event(ClientFinish(c_1,s,tx,k1,k2)) && event(ServerAccept(c_1,s,tx,k1p,k2p)) && k1 ≠ k1p)
+RESULT not (event(ClientFinish(c_1,s,tx,k1,k2)) && event(ServerAccept(c_1,s,tx,k1p,k2p)) && k1 ≠ k1p) is true.
+-- Query not (event(ClientFinish(c_1,s,tx,k1,k2)) && event(ServerAccept(c_1,s,tx,k1p,k2p)) && k2 ≠ k2p) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not (event(ClientFinish(c_1,s,tx,k1,k2)) && event(ServerAccept(c_1,s,tx,k1p,k2p)) && k2 ≠ k2p)
+RESULT not (event(ClientFinish(c_1,s,tx,k1,k2)) && event(ServerAccept(c_1,s,tx,k1p,k2p)) && k2 ≠ k2p) is true.
+
+--------------------------------------------------------------
+Verification summary:
+
+Query not (event(ClientFinish(c_1,s,tx,k1,k2)) && attacker(k1)) is true.
+
+Query not (event(ClientFinish(c_1,s,tx,k1,k2)) && attacker(k2)) is true.
+
+Query event(ClientFinish(c_1,s,tx,k1,k2)) ==> event(ServerSent(c_1,s)) is true.
+
+Query event(ServerAccept(c_1,s,tx,k1,k2)) ==> event(ClientStart(c_1,s)) is true.
+
+Query inj-event(ClientFinish(c_1,s,tx,k1,k2)) ==> inj-event(ServerSent(c_1,s)) is true.
+
+Query inj-event(ServerAccept(c_1,s,tx,k1,k2)) ==> inj-event(ClientStart(c_1,s)) is true.
+
+Query not (event(ServerAccept(c_1,s,tx,k1,k2)) && attacker(k1)) is true.
+
+Query not (event(ServerAccept(c_1,s,tx,k1,k2)) && attacker(k2)) is true.
+
+Query not (event(ClientFinish(c_1,s,tx,k1,k2)) && event(ServerAccept(c_1,s,tx,k1p,k2p)) && k1 ≠ k1p) is true.
+
+Query not (event(ClientFinish(c_1,s,tx,k1,k2)) && event(ServerAccept(c_1,s,tx,k1p,k2p)) && k2 ≠ k2p) is true.
+
+--------------------------------------------------------------
+

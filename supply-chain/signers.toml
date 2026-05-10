@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+#
+# Evelin release-signer registry.
+#
+# Releases are signed by m-of-n release signers. The default
+# policy at v0.2 is 2-of-3 (lower than the 3-of-5 sprint-package
+# target because v0.2 is still bootstrapping the signer set).
+# Expansion to 3-of-5 within 12 months is tracked in
+# verification/audit-pass-A.md.
+#
+# Schema:
+#   [policy]
+#     m, n              — required and total signer counts
+#     min_jurisdictions — minimum distinct legal jurisdictions
+#                         that must contribute to any valid m-set
+#
+#   [[signers]]
+#     slot              — stable slot number (1..n); not reused
+#                         when a signer is replaced
+#     name              — human-readable identifier
+#     organization      — for diversity tracking
+#     jurisdiction      — ISO 3166-1 alpha-2 country code
+#     algorithm         — must be "ml-dsa-87"
+#     fingerprint       — hex SHA-256 of the encoded ML-DSA-87
+#                         verifying key (matches the format
+#                         emitted by `evelin-keygen`)
+#     since             — first release this slot was active
+#     status            — "active", "rotated", or "retired"
+
+[policy]
+m = 2
+n = 3
+min_jurisdictions = 2
+
+[[signers]]
+slot         = 1
+name         = "primary"
+organization = "SecurityOps"
+jurisdiction = "XX"  # placeholder — fill in at first real release
+algorithm    = "ml-dsa-87"
+fingerprint  = "0000000000000000000000000000000000000000000000000000000000000001"
+since        = "v0.2.0"
+status       = "active"
+
+[[signers]]
+slot         = 2
+name         = "backup"
+organization = "SecurityOps"
+jurisdiction = "XX"
+algorithm    = "ml-dsa-87"
+fingerprint  = "0000000000000000000000000000000000000000000000000000000000000002"
+since        = "v0.2.0"
+status       = "active"
+
+[[signers]]
+slot         = 3
+name         = "independent"
+organization = "(to be appointed)"
+jurisdiction = "XX"
+algorithm    = "ml-dsa-87"
+fingerprint  = "0000000000000000000000000000000000000000000000000000000000000003"
+since        = "v0.2.0"
+status       = "active"
+
+# v0.2 transition note:
+#   Slots 1-3 are populated with placeholder fingerprints. The
+#   first real release ceremony replaces these with real
+#   fingerprints in a single signed commit, which itself counts
+#   as the first multisig artifact. See
+#   docs/MULTISIG_RELEASE.md for the bootstrapping procedure.

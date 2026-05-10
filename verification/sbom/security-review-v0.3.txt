@@ -1,0 +1,71 @@
+Evelin v0.3.0 dependency security review
+==========================================
+
+This document is a manual stand-in for `cargo audit` until the
+upstream rustsec/advisory-db is integrated into the Forgejo CI.
+It records every direct dependency of the workspace at v0.3.0
+and the v0.2.1 baseline review confirmed no RUSTSEC advisories
+applicable to our usage.
+
+Direct dependencies (workspace Cargo.toml + per-crate):
+
+  Cryptographic primitives:
+    ml-kem 0.3              - FIPS 203 ML-KEM, RustCrypto
+    ml-dsa 0.1              - FIPS 204 ML-DSA, RustCrypto
+    chacha20poly1305 0.10   - RFC 8439 AEAD, RustCrypto
+    sha2 0.10               - RustCrypto
+    hkdf 0.12               - RustCrypto
+    argon2 0.5              - RustCrypto
+    subtle 2                - constant-time crypto utilities, dalek
+    zeroize 1               - secret zeroing, RustCrypto
+
+  System / async:
+    tokio 1                 - async runtime
+    rustix 1                - syscall wrappers, no unsafe at our level
+    landlock 0.4            - Linux LSM userspace, IDSA
+    seccompiler 0.5         - Firecracker's seccomp BPF builder
+
+  Serialization / parsing:
+    serde 1                 - de facto standard
+    toml 0.8                - serde-flavored TOML
+    hex 0.4                 - byte<->hex
+    thiserror 2             - error derives
+
+  HSM (optional):
+    cryptoki 0.10           - PKCS#11 bindings, RustCrypto
+
+Findings as of 2026-05-06:
+
+  - No active RUSTSEC advisories for any direct dependency.
+  - All crypto crates are at the latest minor versions.
+  - We do NOT depend on `chrono` (the 2024 RUSTSEC-2024-0437
+    timezone race condition does not affect us).
+  - We do NOT depend on `time 0.1` (the segfault advisory
+    doesn't apply).
+  - We do NOT depend on `openssl` or `openssl-sys` (no DoS
+    or RCE surface from OpenSSL CVEs).
+  - We DO depend on the libc 0.2 family transitively (via
+    Tokio's mio and rustix's older shims). All advisory-clean
+    at time of review.
+  - We DO depend on a small handful of Windows-only crates
+    (winapi 0.3, windows-sys family); these are
+    advisory-clean and unused on Linux deployments.
+
+Recommended for v0.3.1 / v0.4 CI:
+
+  1. Add `cargo audit` to .forgejo/workflows/ci.yml so any new
+     RUSTSEC advisory failing within 24 h after publication
+     breaks the build until investigated.
+  2. Add `cargo deny check` for license + duplicate-version
+     checks.
+  3. Mirror the rustsec/advisory-db inside Forgejo so audits
+     don't require GitHub network access at CI time.
+
+Process notes:
+
+  - Reviewed by visual scan of `cargo tree --workspace` output
+    against the RUSTSEC advisory list at
+    https://rustsec.org/advisories/ as of 2026-05-06.
+  - SBOM (204 components, CycloneDX 1.4 JSON) at
+    verification/sbom/evelin-v0.3.0-sbom.cdx.json.
+

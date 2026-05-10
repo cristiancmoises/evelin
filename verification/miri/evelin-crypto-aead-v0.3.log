@@ -1,0 +1,23 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (target/miri/x86_64-unknown-linux-gnu/debug/deps/evelin_crypto-85dca76d79fb99e2)
+warning: unused variable: `ct1`
+   --> crates/evelin-crypto/src/aead.rs:216:13
+    |
+216 |         let ct1 = sealer.seal(b"a").unwrap();
+    |             ^^^ help: if this is intentional, prefix it with an underscore: `_ct1`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+
+running 8 tests
+test aead::tests::ciphertext_tampering_fails_open ... ok
+test aead::tests::direction_tag_separates_keys ... ok
+test aead::tests::out_of_order_fails_open ... ok
+test aead::tests::ratchet_breaks_decrypt_if_only_one_side_ratchets ... ok
+test aead::tests::ratchet_keeps_both_ends_in_sync ... ok
+test aead::tests::ratchet_zeroizes_old_key_bytes ... ok
+test aead::tests::seal_open_roundtrip ... ok
+test aead::tests::second_ratchet_uses_first_ratchets_key ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 17.17s
+

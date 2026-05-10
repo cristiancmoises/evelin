@@ -1,0 +1,5 @@
+#2097152	pulse  cov: 60 ft: 62 corp: 12/209b lim: 4096 exec/s: 1048576 rss: 248Mb
+#4194304	pulse  cov: 60 ft: 62 corp: 12/209b lim: 4096 exec/s: 838860 rss: 460Mb
+#8388608	pulse  cov: 60 ft: 62 corp: 12/209b lim: 4096 exec/s: 762600 rss: 535Mb
+#11606018	DONE   cov: 60 ft: 62 corp: 12/209b lim: 4096 exec/s: 725376 rss: 536Mb
+Done 11606018 runs in 16 second(s)

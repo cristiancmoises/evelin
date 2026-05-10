@@ -1,0 +1,156 @@
+[package]
+name = "evelin-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Evelin server binary"
+default-run = "evelin-server"
+
+[[bin]]
+name = "evelin-server"
+path = "src/main.rs"
+
+[[bin]]
+name = "evelin-keygen"
+path = "src/bin/keygen.rs"
+
+[[bin]]
+name = "evelin-multisig-verify"
+path = "src/bin/multisig_verify.rs"
+
+[[bin]]
+name = "evelin-keyscan"
+path = "src/bin/keyscan.rs"
+
+[[bin]]
+name = "evelin-sandbox-probe"
+path = "src/bin/sandbox_probe.rs"
+
+[[bin]]
+name = "evelin-seccomp-probe"
+path = "src/bin/seccomp_probe.rs"
+
+[features]
+# v1.9: pty-shell is now ON by default. Operators who want a
+# minimal exec-only build can disable with --no-default-features.
+default = ["pty-shell"]
+# When enabled, the server can serve real /bin/sh sessions
+# inside a PTY (in addition to the default exec / forward /
+# agent channels). On by default since v1.9.
+pty-shell = ["evelin-session/pty-shell"]
+# v1.9: SAFE_IO_URING profile. Off by default (epoll). Operators
+# opt in via [runtime] io_uring_profile = "safe-accept-only" AND
+# building with this feature.
+io-uring = ["dep:tokio-uring"]
+
+[dependencies]
+evelin-core.workspace = true
+evelin-crypto.workspace = true
+evelin-config.workspace = true
+evelin-keys.workspace = true
+evelin-handshake.workspace = true
+evelin-record.workspace = true
+evelin-channel = { path = "../evelin-channel" }
+evelin-session = { path = "../evelin-session" }
+evelin-ext = { path = "../evelin-ext" }
+evelin-ticket = { path = "../evelin-ticket" }
+
+tokio.workspace = true
+# v1.9: optional io_uring runtime for the SAFE_IO_URING profile.
+# Off by default; pulled in by `--features io-uring`. Linux only.
+tokio-uring = { version = "0.5", optional = true }
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+hex.workspace = true
+thiserror.workspace = true
+# v1.5.0: per-shard locking for the rate limiter and parking_lot
+# for hot uncontended locks. Both are lock-free or near-lock-free
+# under typical load.
+dashmap = "6"
+parking_lot = "0.12"
+getrandom.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+# v1.5.0: socket2 for SO_REUSEPORT support on the multi-acceptor
+# fast path. Tokio's TcpListener wraps a socket but doesn't expose
+# the setsockopt for SO_REUSEPORT, so we build the socket via
+# socket2 then convert.
+socket2 = { version = "0.5", features = ["all"] }
+
+[dev-dependencies]
+hex.workspace = true
+evelin-crypto.workspace = true
+evelin-ext = { path = "../evelin-ext" }
+evelin-ticket = { path = "../evelin-ticket" }
+evelin-record.workspace = true
+evelin-core.workspace = true
+evelin-metrics = { path = "../evelin-metrics" }
+parking_lot = "0.12"
+dashmap = "6"
+sha2 = "0.10"
+tempfile = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4"
+seccompiler = "0.5"
+
+# cargo-deb metadata for `cargo deb -p evelin-server`.
+# Produces a Debian package suitable for Debian 12+, Ubuntu 22.04+.
+[package.metadata.deb]
+name = "evelin-server"
+maintainer = "SecurityOps <sac@securityops.co>"
+copyright = "2025 SecurityOps. AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+license-file = ["../../LICENSE-AGPL-3.0", "0"]
+extended-description = """\
+Evelin is a post-quantum secure tunnel and SSH replacement \
+operating at NIST security level 5 (ML-KEM-1024 + ML-DSA-87). \
+This package provides the server daemon and the keygen tool."""
+depends = "$auto"
+section = "net"
+priority = "optional"
+assets = [
+  ["target/release/evelin-server", "usr/sbin/", "755"],
+  ["target/release/evelin-keygen", "usr/bin/", "755"],
+  ["target/release/evelin-keyscan", "usr/bin/", "755"],
+  ["target/release/evelin-multisig-verify", "usr/bin/", "755"],
+  ["target/release/evelin-sandbox-probe", "usr/bin/", "755"],
+  ["target/release/evelin-seccomp-probe", "usr/bin/", "755"],
+  ["../../packaging/systemd/evelin-server.service", "lib/systemd/system/", "644"],
+  # OpenRC init script removed from .deb assets in v1.8.1: shipping
+  # both a systemd unit AND an /etc/init.d/ script causes a SysV
+  # compatibility warning on systemd-target distros. The OpenRC
+  # script is still in packaging/openrc/ for Alpine / Gentoo
+  # operators to install manually.
+  ["../../packaging/server.example.toml", "etc/evelin/server.example.toml", "640"],
+  ["../../docs/QUICKSTART.md", "usr/share/doc/evelin-server/QUICKSTART.md", "644"],
+  ["../../docs/OPERATOR_RUNBOOK.md", "usr/share/doc/evelin-server/OPERATOR_RUNBOOK.md", "644"],
+  ["../../docs/THREAT_MODEL_0RTT.md", "usr/share/doc/evelin-server/THREAT-MODEL.md", "644"],
+  ["../../docs/PROTOCOL.md", "usr/share/doc/evelin-server/PROTOCOL.md", "644"],
+  ["../../docs/AUDIT-CHECKLIST.md", "usr/share/doc/evelin-server/AUDIT-CHECKLIST.md", "644"],
+  ["../../CHANGELOG.md", "usr/share/doc/evelin-server/CHANGELOG.md", "644"],
+]
+maintainer-scripts = "../../packaging/debian/"
+conf-files = ["/etc/evelin/server.example.toml"]
+
+# cargo-generate-rpm metadata for RHEL/Fedora/Alma/Rocky.
+[package.metadata.generate-rpm]
+name = "evelin-server"
+license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+summary = "Post-quantum secure tunnel server (NIST level 5)"
+assets = [
+  { source = "target/release/evelin-server",          dest = "/usr/sbin/evelin-server",          mode = "755" },
+  { source = "target/release/evelin-keygen",          dest = "/usr/bin/evelin-keygen",           mode = "755" },
+  { source = "target/release/evelin-keyscan",         dest = "/usr/bin/evelin-keyscan",          mode = "755" },
+  { source = "target/release/evelin-multisig-verify", dest = "/usr/bin/evelin-multisig-verify",  mode = "755" },
+  { source = "target/release/evelin-sandbox-probe",   dest = "/usr/bin/evelin-sandbox-probe",    mode = "755" },
+  { source = "packaging/systemd/evelin-server.service", dest = "/usr/lib/systemd/system/evelin-server.service", mode = "644" },
+  { source = "packaging/server.example.toml",         dest = "/etc/evelin/server.example.toml", mode = "640", config = true },
+  { source = "docs/QUICKSTART.md",                    dest = "/usr/share/doc/evelin-server/QUICKSTART.md", mode = "644", doc = true },
+]
+
+[lints]
+workspace = true

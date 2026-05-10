@@ -1,0 +1,22 @@
+#!/sbin/openrc-run
+# Evelin post-quantum tunnel server — OpenRC init script
+
+description="Evelin post-quantum tunnel server"
+description_status="Show server status"
+
+command="/usr/sbin/evelin-server"
+command_args="--config /etc/evelin/server.toml"
+command_user="evelin:evelin"
+command_background="yes"
+pidfile="/run/evelin-server.pid"
+
+depend() {
+    need net
+    after firewall
+}
+
+start_pre() {
+    checkpath --directory --owner evelin:evelin --mode 0750 /etc/evelin
+    checkpath --directory --owner evelin:evelin --mode 0755 /srv/uploads
+    return 0
+}

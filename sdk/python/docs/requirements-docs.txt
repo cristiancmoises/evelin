@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+#
+# Python deps for building the evelin SDK docs.
+# Install with:
+#   pip install -r sdk/python/docs/requirements-docs.txt
+
+sphinx>=7.0
+sphinx-rtd-theme>=2.0

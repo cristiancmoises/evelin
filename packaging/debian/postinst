@@ -1,0 +1,64 @@
+#!/bin/sh
+# postinst — runs after package install/upgrade
+
+set -e
+
+case "$1" in
+    configure)
+        # Create the system user if it doesn't exist.
+        if ! getent passwd evelin >/dev/null 2>&1; then
+            adduser --system --group --home /var/lib/evelin \
+                --shell /usr/sbin/nologin --no-create-home \
+                --gecos "Evelin tunnel server" evelin
+        fi
+
+        # Ensure config dir exists with the right ownership.
+        if [ ! -d /etc/evelin ]; then
+            mkdir -p /etc/evelin
+            chown root:evelin /etc/evelin
+            chmod 750 /etc/evelin
+        fi
+
+        # Stub authorized_keys if absent — operator must populate.
+        if [ ! -f /etc/evelin/authorized_keys ]; then
+            touch /etc/evelin/authorized_keys
+            chown root:evelin /etc/evelin/authorized_keys
+            chmod 640 /etc/evelin/authorized_keys
+        fi
+
+        # Default upload root.
+        if [ ! -d /srv/uploads ]; then
+            mkdir -p /srv/uploads
+            chown evelin:evelin /srv/uploads
+            chmod 755 /srv/uploads
+        fi
+
+        # Reload systemd if present.
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload || true
+        fi
+
+        echo ""
+        echo "evelin-server installed."
+        echo ""
+        echo "Next steps:"
+        echo "  1. sudo evelin-keygen --out /etc/evelin/identity.key"
+        echo "  2. sudo chown evelin:evelin /etc/evelin/identity.key"
+        echo "  3. sudo chmod 600 /etc/evelin/identity.key"
+        echo "  4. cp /etc/evelin/server.example.toml /etc/evelin/server.toml"
+        echo "  5. Edit /etc/evelin/server.toml as appropriate"
+        echo "  6. Add client fingerprints to /etc/evelin/authorized_keys"
+        echo "  7. sudo systemctl enable --now evelin-server"
+        echo ""
+        ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

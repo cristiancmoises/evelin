@@ -1,0 +1,15 @@
+
+running 22 tests
+test aead::tests::ciphertext_tampering_fails_open ... ok
+test aead::tests::direction_tag_separates_keys ... ok
+test aead::tests::out_of_order_fails_open ... ok
+test aead::tests::ratchet_breaks_decrypt_if_only_one_side_ratchets ... ok
+test aead::tests::ratchet_keeps_both_ends_in_sync ... ok
+test aead::tests::ratchet_zeroizes_old_key_bytes ... ok
+test aead::tests::seal_open_roundtrip ... ok
+test aead::tests::second_ratchet_uses_first_ratchets_key ... ok
+test kdf::tests::deterministic_for_same_inputs ... ok
+test kdf::tests::different_directions_yield_different_keys ... ok
+test kdf::tests::different_secrets_yield_different_keys ... ok
+test kdf::tests::different_transcripts_yield_different_keys ... ok
+test kem::tests::implicit_rejection_does_not_match_real ... 

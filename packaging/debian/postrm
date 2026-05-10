@@ -1,0 +1,31 @@
+#!/bin/sh
+# postrm — runs after files are removed
+
+set -e
+
+case "$1" in
+    purge)
+        # Remove the system user on full purge.
+        if getent passwd evelin >/dev/null 2>&1; then
+            deluser --quiet --system evelin || true
+        fi
+        # Note: we do NOT remove /etc/evelin/identity.key or
+        # authorized_keys on purge — those are operator data
+        # and losing them silently would be a footgun.
+        if [ -d /etc/evelin ] && [ -z "$(ls -A /etc/evelin)" ]; then
+            rmdir /etc/evelin || true
+        fi
+        ;;
+    remove|upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+        ;;
+    *)
+        echo "postrm called with unknown argument \`$1'" >&2
+        exit 1
+        ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+
+exit 0

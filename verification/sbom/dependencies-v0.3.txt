@@ -1,0 +1,176 @@
+
+aead v0.5.2
+anstream v1.0.0
+anstyle v1.0.14
+anstyle-parse v1.0.0
+anstyle-query v1.1.5
+anyhow v1.0.102
+argon2 v0.5.3
+base64ct v1.8.3
+bitflags v1.3.2
+bitflags v2.11.1
+blake2 v0.10.6
+block-buffer v0.10.4
+block-buffer v0.12.0
+bytes v1.11.1
+cfg-if v1.0.4
+chacha20 v0.9.1
+chacha20poly1305 v0.10.1
+chacha20poly1305 v0.10.1 (*)
+cipher v0.4.4
+cipher v0.4.4 (*)
+clap v4.6.1
+clap v4.6.1 (*)
+clap_builder v4.6.0
+clap_derive v4.6.1 (proc-macro)
+clap_lex v1.1.0
+cmov v0.5.3
+colorchoice v1.0.5
+cpufeatures v0.2.17
+crypto-common v0.1.7
+crypto-common v0.1.7 (*)
+crypto-common v0.2.1
+crypto-common v0.2.1 (*)
+cryptoki v0.10.0
+cryptoki-sys v0.4.0
+ctutils v0.4.2
+ctutils v0.4.2 (*)
+digest v0.10.7
+digest v0.10.7 (*)
+digest v0.11.3
+digest v0.11.3 (*)
+downcast-rs v1.2.1
+enumflags2 v0.7.12
+enumflags2_derive v0.7.12 (proc-macro)
+equivalent v1.0.2
+errno v0.3.14
+evelin-agent v0.2.1 (/home/claude/evelin/crates/evelin-agent)
+evelin-channel v0.2.1 (/home/claude/evelin/crates/evelin-channel)
+evelin-channel v0.2.1 (/home/claude/evelin/crates/evelin-channel) (*)
+evelin-client v0.2.1 (/home/claude/evelin/crates/evelin-client)
+evelin-config v0.2.1 (/home/claude/evelin/crates/evelin-config)
+evelin-config v0.2.1 (/home/claude/evelin/crates/evelin-config) (*)
+evelin-core v0.2.1 (/home/claude/evelin/crates/evelin-core)
+evelin-core v0.2.1 (/home/claude/evelin/crates/evelin-core) (*)
+evelin-crypto v0.2.1 (/home/claude/evelin/crates/evelin-crypto)
+evelin-crypto v0.2.1 (/home/claude/evelin/crates/evelin-crypto) (*)
+evelin-handshake v0.2.1 (/home/claude/evelin/crates/evelin-handshake)
+evelin-handshake v0.2.1 (/home/claude/evelin/crates/evelin-handshake) (*)
+evelin-hsm v0.2.1 (/home/claude/evelin/crates/evelin-hsm)
+evelin-keys v0.2.1 (/home/claude/evelin/crates/evelin-keys)
+evelin-keys v0.2.1 (/home/claude/evelin/crates/evelin-keys) (*)
+evelin-record v0.2.1 (/home/claude/evelin/crates/evelin-record)
+evelin-record v0.2.1 (/home/claude/evelin/crates/evelin-record) (*)
+evelin-server v0.2.1 (/home/claude/evelin/crates/evelin-server)
+evelin-session v0.2.1 (/home/claude/evelin/crates/evelin-session)
+evelin-session v0.2.1 (/home/claude/evelin/crates/evelin-session) (*)
+filedescriptor v0.8.3
+generic-array v0.14.7
+generic-array v0.14.7 (*)
+getrandom v0.2.17
+getrandom v0.4.2
+getrandom v0.4.2 (*)
+hashbrown v0.17.0
+heck v0.5.0
+hex v0.4.3
+hkdf v0.12.4
+hmac v0.12.1
+hybrid-array v0.4.11
+hybrid-array v0.4.11 (*)
+indexmap v2.14.0
+inout v0.1.4
+is_terminal_polyfill v1.70.2
+itoa v1.0.18
+keccak v0.2.0
+kem v0.3.0
+landlock v0.4.4
+lazy_static v1.5.0
+libc v0.2.186
+libloading v0.8.9
+libloading v0.8.9 (*)
+linux-raw-sys v0.4.15
+log v0.4.29
+matchers v0.2.0
+memchr v2.8.0
+mio v1.2.0
+ml-dsa v0.1.0-rc.9
+ml-kem v0.3.0
+module-lattice v0.2.2
+module-lattice v0.2.2 (*)
+nix v0.28.0
+nu-ansi-term v0.50.3
+num-traits v0.2.19
+once_cell v1.21.4
+opaque-debug v0.3.1
+password-hash v0.5.0
+paste v1.0.15 (proc-macro)
+pin-project-lite v0.2.17
+poly1305 v0.8.0
+portable-pty v0.9.0
+proc-macro2 v1.0.106
+proc-macro2 v1.0.106 (*)
+quote v1.0.45
+quote v1.0.45 (*)
+rand_core v0.10.1
+rand_core v0.6.4
+regex-automata v0.4.14
+regex-automata v0.4.14 (*)
+regex-syntax v0.8.10
+rustix v0.38.44
+rustix v0.38.44 (*)
+seccompiler v0.5.0
+secrecy v0.8.0
+serde v1.0.228
+serde v1.0.228 (*)
+serde_core v1.0.228
+serde_derive v1.0.228 (proc-macro)
+serde_json v1.0.149
+serde_spanned v0.6.9
+serde_spanned v0.6.9 (*)
+serial2 v0.2.36
+sha2 v0.10.9
+sha2 v0.10.9 (*)
+sha3 v0.11.0
+sha3 v0.11.0 (*)
+sharded-slab v0.1.7
+shell-words v1.1.1
+signal-hook-registry v1.4.8
+signature v3.0.0
+smallvec v1.15.1
+socket2 v0.6.3
+strsim v0.11.1
+subtle v2.6.1
+syn v2.0.117
+syn v2.0.117 (*)
+thiserror v1.0.69
+thiserror v2.0.18
+thiserror v2.0.18 (*)
+thiserror-impl v1.0.69 (proc-macro)
+thiserror-impl v2.0.18 (proc-macro)
+thread_local v1.1.9
+tokio v1.52.2
+tokio v1.52.2 (*)
+tokio-macros v2.7.0 (proc-macro)
+toml v0.8.23
+toml_datetime v0.6.11
+toml_datetime v0.6.11 (*)
+toml_edit v0.22.27
+toml_write v0.1.2
+tracing v0.1.44
+tracing v0.1.44 (*)
+tracing-attributes v0.1.31 (proc-macro)
+tracing-core v0.1.36
+tracing-core v0.1.36 (*)
+tracing-log v0.2.0
+tracing-serde v0.2.0
+tracing-subscriber v0.3.23
+tracing-subscriber v0.3.23 (*)
+typenum v1.20.0
+unicode-ident v1.0.24
+universal-hash v0.5.1
+utf8parse v0.2.2
+winnow v0.7.15
+zeroize v1.8.2
+zeroize v1.8.2 (*)
+zeroize_derive v1.4.3 (proc-macro)
+zmij v1.0.21

@@ -1,0 +1,212 @@
+.Dd May 2026
+.Dt EVELIN.CONF 5
+.Os
+.Sh NAME
+.Nm evelin.conf ,
+.Nm server.toml
+.Nd configuration file format for evelin-server(8)
+.Sh SYNOPSIS
+.Pa /etc/evelin/server.toml
+.Sh DESCRIPTION
+The evelin-server daemon reads its configuration from a TOML file
+specified with
+.Fl c .
+This page documents every directive recognized by the v1.4.0 server.
+.Pp
+The file is parsed strictly: unknown keys cause startup failure
+(this is intentional — typos in security-relevant config must
+not silently widen policy). All paths are absolute or relative
+to the daemon's working directory.
+.Sh DIRECTIVES
+.Ss Top-level
+.Bl -tag -width "authorized_keys"
+.It Cm bind Ar host:port
+TCP listen address.  Required.  Bind to
+.Sq 127.0.0.1
+for local-only;
+.Sq 0.0.0.0
+for all interfaces.
+.It Cm identity_key Ar path
+Server long-term ML-DSA-87 identity key file.  Required.
+Mode must be
+.Li 0600
+or stricter.
+.It Cm authorized_keys Ar path
+Path to the per-server allowlist of client identity fingerprints.
+Format documented under
+.Sx authorized_keys
+below.
+.It Cm log_format Ar text|json
+Output format for tracing logs.  Default: text.
+.It Cm log_level Ar trace|debug|info|warn|error
+Log filter; default info.
+.El
+.Ss [limits]
+.Bl -tag -width "max_connections"
+.It Cm max_connections Ar N
+Global cap on concurrent active sessions.  Default: 64.
+.El
+.Ss [exec]
+.Bl -tag -width "allow"
+.It Cm allow Ar [glob, ...]
+Glob patterns of permitted exec commands.  An empty list
+disables exec entirely.  Examples:
+.Sq echo *
+,
+.Sq /usr/bin/uptime
+.El
+.Ss [forward]
+.Bl -tag -width "allow_dst"
+.It Cm allow_dst Ar [host:port, ...]
+Destinations a client may forward TCP to.  Default: empty
+(forwarding disabled).
+.El
+.Ss [filecopy]
+.Bl -tag -width "max_file_size"
+.It Cm enabled Ar bool
+Enable filecopy channel type.  Default: false.
+.It Cm chroot Ar path
+Optional chroot for filecopy operations.
+.It Cm max_file_size Ar bytes
+Reject files exceeding this size.  Default: 1 GiB.
+.El
+.Ss [ratelimit]
+.Bl -tag -width "ban_duration_seconds"
+.It Cm per_ip_cps Ar rate
+Connections per second per peer IP.  Default: 5.
+.It Cm per_ip_max_failures_per_min Ar N
+Failed handshakes triggering a ban.  Default: 10.
+.It Cm ban_duration_seconds Ar secs
+How long a banned IP stays banned.  Default: 300.
+.El
+.Ss [network_acl]
+.Bl -tag -width "deny"
+.It Cm deny Ar [CIDR, ...]
+Deny-listed CIDR blocks.  Strict parser: rejects entries with
+non-zero host bits.  Default: empty.
+.It Cm allow Ar [CIDR, ...]
+Allow-listed CIDR blocks.  When non-empty, peers must match
+or be rejected.  Default: empty (permissive).
+.El
+.Ss [identity_limits]
+.Bl -tag -width "max_sessions_per_identity"
+.It Cm max_sessions_per_identity Ar N
+Concurrent sessions per identity fingerprint.  Default: 8;
+0 disables the cap entirely.
+.El
+.Ss [session_rate]
+.Bl -tag -width "burst_multiplier"
+.It Cm exec_per_sec Ar N
+Token-bucket rate for exec channel-opens.  Default: 10.
+.It Cm filecopy_per_sec Ar N
+Default: 5.
+.It Cm forward_per_sec Ar N
+Default: 20.
+.It Cm burst_multiplier Ar N
+Bucket capacity = rate * burst_multiplier.  Default: 3.
+.El
+.Ss [audit_log]
+.Bl -tag -width "keep_rotated"
+.It Cm path Ar file
+Append-only audit log path.  Empty (default) disables.
+.It Cm max_bytes Ar bytes
+Rotate when the active file exceeds this.  Default: 1 MiB.
+.It Cm keep_rotated Ar N
+Number of rotated files to retain.  Default: 7.
+.It Cm honeypot Ar bool
+When true,
+.Sq handshake_fail
+events log the attacker-presented client fingerprint
+(default: redacted).  Default: false.
+.El
+.Ss authorized_keys
+File format:
+.Bd -literal -offset indent
+# evelin-authorized-keys v1
+<64-hex-char fingerprint>  optional comment
+.Ed
+The first non-blank, non-comment line must be the literal header.
+Each subsequent line is one peer.  File mode must be
+.Li 0600 .
+.Sh EXAMPLES
+A minimal but production-ready server config:
+.Bd -literal -offset indent
+bind            = "0.0.0.0:22000"
+identity_key    = "/etc/evelin/server.key"
+authorized_keys = "/etc/evelin/authorized_keys"
+log_format      = "json"
+log_level       = "info"
+
+[exec]
+allow = ["/usr/bin/uptime", "/usr/bin/hostname"]
+
+[network_acl]
+deny  = ["10.0.0.0/8"]
+allow = ["192.0.2.0/24"]
+
+[audit_log]
+path         = "/var/log/evelin/audit.log"
+max_bytes    = 16777216
+keep_rotated = 30
+honeypot     = false
+.Ed
+.Sh SEE ALSO
+.Xr evelin-server 8 ,
+.Xr evelin-keygen 1 ,
+.Xr evelin-client 1
+.Sh HISTORY
+v1.0.0: bind, identity_key, authorized_keys.
+.Pp
+v1.2.0: ratelimit.
+.Pp
+v1.3.0: network_acl, identity_limits, session_rate, audit_log.
+.Pp
+v1.4.0: no new directives; backward-compatible.
+.Pp
+v1.5.0:
+.Bl -dash -compact
+.It
+.Sy [runtime]
+.Sy worker_threads ,
+.Sy max_blocking_threads .
+.It
+.Sy [reuseport]
+.Sy enabled .
+.El
+.Pp
+v1.6.0:
+.Bl -dash -compact
+.It
+.Sy [resume]
+.Sy enabled ,
+.Sy max_age_secs ,
+.Sy key_rotation_secs ,
+.Sy replay_window_secs .
+.It
+.Sy [runtime]
+.Sy allow_big_frame ,
+.Sy pipeline_depth .
+.It
+.Sy [metrics]
+.Sy enabled ,
+.Sy bind .
+.El
+.Pp
+v1.7.0: no new directives; security hardening sprint.
+.Pp
+v1.8.0:
+.Bl -dash -compact
+.It
+.Sy [resume]
+.Sy max_age_secs
+default lowered from 604800 (7 days) to 172800 (48 hours). Operators
+who need the previous behaviour set it explicitly.
+.It
+.Sy [runtime]
+.Sy io_uring_profile
+reserved for v1.9+; non-"off" values produce a startup error.
+.El
+.Sh AUTHORS
+.An SecurityOps Aq Mt sac@securityops.co
+.Sh BUGS
+Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .

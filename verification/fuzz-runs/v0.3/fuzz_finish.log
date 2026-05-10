@@ -1,0 +1,5 @@
+#2097152	pulse  cov: 21 ft: 22 corp: 1/1b lim: 4096 exec/s: 1048576 rss: 192Mb
+#4194304	pulse  cov: 21 ft: 22 corp: 1/1b lim: 4096 exec/s: 1048576 rss: 349Mb
+#8388608	pulse  cov: 21 ft: 22 corp: 1/1b lim: 4096 exec/s: 932067 rss: 617Mb
+#14475462	DONE   cov: 21 ft: 22 corp: 1/1b lim: 4096 exec/s: 904716 rss: 619Mb
+Done 14475462 runs in 16 second(s)

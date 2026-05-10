@@ -1,0 +1,176 @@
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:80:5
+   |
+80 |     pub const C2S_KEY: &[u8] = b"evelin v1 c2s key";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> /home/claude/evelin/crates/evelin-core/src/lib.rs:10:9
+   |
+10 | #![warn(missing_docs, missing_debug_implementations)]
+   |         ^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:81:5
+   |
+81 |     pub const S2C_KEY: &[u8] = b"evelin v1 s2c key";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:82:5
+   |
+82 |     pub const EXPORTER: &[u8] = b"evelin v1 exporter";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:89:5
+   |
+89 |     pub const HELLO_CLIENT: &[u8] = b"evelin/1/hello-client";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:90:5
+   |
+90 |     pub const HELLO_SERVER: &[u8] = b"evelin/1/hello-server";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:91:5
+   |
+91 |     pub const FINISH: &[u8] = b"evelin/1/finish";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `evelin-core` (lib) generated 6 warnings
+warning: unused import: `Error`
+ --> /home/claude/evelin/crates/evelin-handshake/src/client.rs:5:30
+  |
+5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
+  |                              ^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `Error`
+ --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:5:30
+  |
+5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
+  |                              ^^^^^
+
+warning: field `authorize_client` is never read
+  --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:22:5
+   |
+17 | pub struct ServerHandshake<'a> {
+   |            --------------- field in this struct
+...
+22 |     authorize_client: ClientAuthorizer<'a>,
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `evelin-handshake` (lib) generated 3 warnings (run `cargo fix --lib -p evelin-handshake` to apply 2 suggestions)
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.07s
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:80:5
+   |
+80 |     pub const C2S_KEY: &[u8] = b"evelin v1 c2s key";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> /home/claude/evelin/crates/evelin-core/src/lib.rs:10:9
+   |
+10 | #![warn(missing_docs, missing_debug_implementations)]
+   |         ^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:81:5
+   |
+81 |     pub const S2C_KEY: &[u8] = b"evelin v1 s2c key";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:82:5
+   |
+82 |     pub const EXPORTER: &[u8] = b"evelin v1 exporter";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:89:5
+   |
+89 |     pub const HELLO_CLIENT: &[u8] = b"evelin/1/hello-client";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:90:5
+   |
+90 |     pub const HELLO_SERVER: &[u8] = b"evelin/1/hello-server";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:91:5
+   |
+91 |     pub const FINISH: &[u8] = b"evelin/1/finish";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `evelin-core` (lib) generated 6 warnings
+warning: unused import: `Error`
+ --> /home/claude/evelin/crates/evelin-handshake/src/client.rs:5:30
+  |
+5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
+  |                              ^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `Error`
+ --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:5:30
+  |
+5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
+  |                              ^^^^^
+
+warning: field `authorize_client` is never read
+  --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:22:5
+   |
+17 | pub struct ServerHandshake<'a> {
+   |            --------------- field in this struct
+...
+22 |     authorize_client: ClientAuthorizer<'a>,
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `evelin-handshake` (lib) generated 3 warnings (run `cargo fix --lib -p evelin-handshake` to apply 2 suggestions)
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.07s
+     Running `fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_aead_open -artifact_prefix=/home/claude/evelin/fuzz/artifacts/fuzz_aead_open/ -max_total_time=30 -print_final_stats=1 /home/claude/evelin/fuzz/corpus/fuzz_aead_open`
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 2075859118
+INFO: Loaded 1 modules   (2337 inline 8-bit counters): 2337 [0x557b321235b0, 0x557b32123ed1), 
+INFO: Loaded 1 PC tables (2337 PCs): 2337 [0x557b32123ed8,0x557b3212d0e8), 
+INFO:       31 files found in /home/claude/evelin/fuzz/corpus/fuzz_aead_open
+INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
+INFO: seed corpus: files: 31 min: 16b max: 2129b total: 12916b rss: 43Mb
+#32	INITED cov: 504 ft: 746 corp: 31/12916b exec/s: 0 rss: 43Mb
+#60	NEW    cov: 505 ft: 748 corp: 32/12927b lim: 2129 exec/s: 0 rss: 43Mb L: 11/2129 MS: 3 ChangeASCIIInt-CopyPart-CrossOver-
+#631	REDUCE cov: 505 ft: 748 corp: 32/12924b lim: 2129 exec/s: 0 rss: 43Mb L: 8/2129 MS: 1 EraseBytes-
+#2082	REDUCE cov: 505 ft: 748 corp: 32/12920b lim: 2140 exec/s: 0 rss: 43Mb L: 4/2129 MS: 1 EraseBytes-
+#2094	REDUCE cov: 505 ft: 748 corp: 32/12919b lim: 2140 exec/s: 0 rss: 43Mb L: 3/2129 MS: 2 ChangeByte-EraseBytes-
+#2370	REDUCE cov: 505 ft: 748 corp: 32/12918b lim: 2140 exec/s: 0 rss: 43Mb L: 2/2129 MS: 1 EraseBytes-
+#2966	REDUCE cov: 505 ft: 748 corp: 32/12917b lim: 2140 exec/s: 0 rss: 44Mb L: 1/2129 MS: 1 EraseBytes-
+#20772	REDUCE cov: 505 ft: 748 corp: 32/12914b lim: 2316 exec/s: 0 rss: 68Mb L: 1073/2129 MS: 1 EraseBytes-
+#20873	REDUCE cov: 505 ft: 748 corp: 32/12913b lim: 2316 exec/s: 0 rss: 68Mb L: 1042/2129 MS: 1 EraseBytes-
+#44593	REDUCE cov: 505 ft: 748 corp: 32/12912b lim: 2547 exec/s: 44593 rss: 98Mb L: 2097/2129 MS: 5 ChangeBit-CopyPart-EraseBytes-CrossOver-CopyPart-
+#65207	REDUCE cov: 505 ft: 748 corp: 32/12910b lim: 2745 exec/s: 32603 rss: 124Mb L: 1040/2129 MS: 4 ChangeBit-CopyPart-ShuffleBytes-EraseBytes-
+#65536	pulse  cov: 505 ft: 748 corp: 32/12910b lim: 2745 exec/s: 32768 rss: 124Mb
+#83558	REDUCE cov: 505 ft: 748 corp: 32/12909b lim: 2921 exec/s: 27852 rss: 147Mb L: 592/2129 MS: 1 EraseBytes-
+#131072	pulse  cov: 505 ft: 748 corp: 32/12909b lim: 3383 exec/s: 32768 rss: 208Mb
+#262144	pulse  cov: 505 ft: 748 corp: 32/12909b lim: 4096 exec/s: 37449 rss: 375Mb
+#408227	REDUCE cov: 505 ft: 748 corp: 32/12908b lim: 4096 exec/s: 37111 rss: 411Mb L: 2128/2128 MS: 4 ShuffleBytes-CMP-CrossOver-EraseBytes- DE: "\377\377\377\377\377\377\377\377"-
+#524288	pulse  cov: 505 ft: 748 corp: 32/12908b lim: 4096 exec/s: 40329 rss: 413Mb
+#1048576	pulse  cov: 505 ft: 748 corp: 32/12908b lim: 4096 exec/s: 41943 rss: 414Mb
+#1296652	DONE   cov: 505 ft: 748 corp: 32/12908b lim: 4096 exec/s: 41827 rss: 414Mb
+###### Recommended dictionary. ######
+"\377\377\377\377\377\377\377\377" # Uses: 81199
+###### End of recommended dictionary. ######
+Done 1296652 runs in 31 second(s)
+stat::number_of_executed_units: 1296652
+stat::average_exec_per_sec:     41827
+stat::new_units_added:          12
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              414

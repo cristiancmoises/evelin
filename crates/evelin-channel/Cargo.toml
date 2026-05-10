@@ -1,0 +1,24 @@
+[package]
+name = "evelin-channel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Evelin channel multiplexing layer (sessions, port-forwarding, agent-forwarding)"
+
+[dependencies]
+evelin-core.workspace = true
+evelin-record.workspace = true
+
+tokio = { workspace = true, features = ["sync", "macros", "io-util", "net", "time", "rt"] }
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+evelin-crypto.workspace = true
+
+[lints]
+workspace = true

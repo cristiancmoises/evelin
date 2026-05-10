@@ -1,0 +1,4 @@
+# evelin-authorized-keys v1
+# One non-comment line per authorized peer:
+#   <hex SHA-256 fingerprint>  <comment>
+# 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  alice@workstation

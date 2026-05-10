@@ -1,0 +1,5 @@
+running 2 tests
+test shell_pty_reads_stdout_back_through_master ... ok
+test shell_pty_starts_runs_command_exits_cleanly ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s

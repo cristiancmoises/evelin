@@ -1,0 +1,23 @@
+[package]
+name = "evelin-record"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Evelin record layer: framing over an authenticated AEAD"
+
+[dependencies]
+evelin-core.workspace = true
+evelin-crypto.workspace = true
+
+tokio = { workspace = true, features = ["io-util", "macros", "sync"] }
+# v1.9: parallel AEAD worker pool
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+bytes.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

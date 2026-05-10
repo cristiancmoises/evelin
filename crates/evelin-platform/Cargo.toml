@@ -1,0 +1,35 @@
+[package]
+name = "evelin-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Evelin platform-abstraction layer (sandboxing, IPC, file-beneath operations) — Linux full impl in v1.9, Windows skeleton in v1.9, macOS / BSD stubs."
+
+[dependencies]
+evelin-core.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4"
+seccompiler = "0.5"
+nix = { version = "0.29", features = ["fs", "socket"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# v1.9: skeleton only — windows-rs API set imported; integration
+# pending v1.10 against a Windows test host.
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_JobObjects",
+    "Win32_Security",
+    "Win32_System_Pipes",
+    "Win32_System_ProcessStatus",
+] }
+
+[lints]
+workspace = true

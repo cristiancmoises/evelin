@@ -1,0 +1,5 @@
+#657281	REDUCE cov: 248 ft: 1014 corp: 286/51Kb lim: 2963 exec/s: 43818 rss: 622Mb L: 52/2246 MS: 1 EraseBytes-
+#658967	REDUCE cov: 248 ft: 1014 corp: 286/51Kb lim: 2974 exec/s: 43931 rss: 625Mb L: 1932/2246 MS: 1 EraseBytes-
+#662834	REDUCE cov: 248 ft: 1014 corp: 286/51Kb lim: 3007 exec/s: 44188 rss: 625Mb L: 1759/2246 MS: 2 PersAutoDict-EraseBytes- DE: "y\000\000\000"-
+#663194	DONE   cov: 248 ft: 1014 corp: 286/51Kb lim: 3007 exec/s: 41449 rss: 625Mb
+Done 663194 runs in 16 second(s)

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+[package]
+name        = "evelin-metrics"
+version.workspace    = true
+edition.workspace    = true
+rust-version.workspace = true
+license.workspace    = true
+authors.workspace    = true
+repository.workspace = true
+description = "Prometheus exposition for evelin v1.6+. Atomic counters, gauges, and histograms with a /metrics text-encoder; no external metrics library dep, no new lock contention."
+
+[lib]
+path = "src/lib.rs"

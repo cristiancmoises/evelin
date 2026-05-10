@@ -1,0 +1,5 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+(library
+ (name evelin)
+ (public_name evelin)
+ (libraries ctypes ctypes-foreign))

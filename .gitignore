@@ -1,0 +1,10 @@
+/target
+/Cargo.lock
+*.swp
+*.swo
+.DS_Store
+*.bak
+
+# Local dev artifacts (keys are sensitive)
+*.key
+!examples/*.key

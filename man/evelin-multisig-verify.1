@@ -1,0 +1,55 @@
+.Dd May 2026
+.Dt EVELIN-MULTISIG-VERIFY 1
+.Os
+.Sh NAME
+.Nm evelin-multisig-verify
+.Nd verify a multi-signed evelin release artifact
+.Sh SYNOPSIS
+.Nm
+.Op [OPTIONS] --pubkey <PUBKEY> --message <MESSAGE> --signature <SIGNATURE>
+.Sh DESCRIPTION
+verify a multi-signed evelin release artifact
+.Pp
+evelin-multisig-verify is part of the evelin v1.4.0 post-quantum secure communication suite.
+It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for
+digital signatures, both at NIST security level 5.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It  
+--pubkey <PUBKEY> Path to the raw ML-DSA-87 public key
+.It  
+--message <MESSAGE> Path to the message that was signed
+.It  
+--signature <SIGNATURE> Path to the raw ML-DSA-87 signature
+.It  
+--expected-fingerprint <EXPECTED_FINGERPRINT> If set, reject when the pubkey's SHA-256 fingerprint differs from this hex string Print help Print version
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev EVELIN_LIB
+Override library path for SDK consumers.
+.It Ev RUST_LOG
+Standard tracing-subscriber filter.
+.El
+.Sh SECURITY
+evelin uses post-quantum cryptography (ML-KEM-1024 + ML-DSA-87).
+Identity files are read-only by owner; the daemon refuses to
+start if mode is broader than 0600. See evelin.conf(5) for
+the operator security model.
+.Sh SEE ALSO
+.Xr evelin-agent 1 ,
+.Xr evelin-client 1 ,
+.Xr evelin-keygen 1 ,
+.Xr evelin-keyscan 1 ,
+.Xr evelin-server 8 ,
+.Xr evelin.conf 5
+.Sh STANDARDS
+FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
+.Sh HISTORY
+Protocol v1 first appeared in evelin 1.0.0.
+.Sh AUTHORS
+.An SecurityOps Aq Mt sac@securityops.co
+.Sh BUGS
+Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .

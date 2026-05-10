@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+#
+# Formal-models CI workflow.
+#
+# Runs the Tamarin and ProVerif models on every push and PR.
+# Failure of any lemma or query blocks merge.
+#
+# This is the v1.6 fulfillment of a v1.4 promise: the lemmas existed
+# but were "deferred to operator CI" — meaning we authored the
+# proof obligations but didn't actually verify them in our own
+# pipeline. v1.6 changes that.
+#
+# Total runtime budget: 90 minutes wall (75 Tamarin + 35 ProVerif,
+# parallel). Both jobs upload their full proof traces as artifacts
+# on failure so a developer can investigate locally without
+# reinstalling the verifier.
+
+name: formal-models
+on:
+  push:
+    branches: [main, "v*.x"]
+    paths:
+      - "verification/**"
+      - "scripts/run-formal-models.sh"
+      - ".forgejo/workflows/formal-models.yaml"
+  pull_request:
+    paths:
+      - "verification/**"
+      - "scripts/run-formal-models.sh"
+      - ".forgejo/workflows/formal-models.yaml"
+
+jobs:
+  tamarin:
+    name: tamarin-prover
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache tamarin binary
+        id: cache-tamarin
+        uses: actions/cache@v4
+        with:
+          path: /opt/tamarin
+          # Bump the cache key when changing the tamarin version.
+          key: tamarin-1.8.0-linux-x86_64
+
+      - name: Install tamarin
+        if: steps.cache-tamarin.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p /opt/tamarin
+          # Pinning the release tag protects us against an upstream
+          # supply-chain attack at a point in time. Operators
+          # mirroring this workflow should pin to a tag they audit.
+          curl -fsSL https://github.com/tamarin-prover/tamarin-prover/releases/download/1.8.0/tamarin-prover-1.8.0-linux64-ubuntu.tar.gz \
+            -o /tmp/tamarin.tar.gz
+          # Verify checksum.
+          echo "PLACEHOLDER_TAMARIN_SHA256_TO_BE_FILLED  /tmp/tamarin.tar.gz" \
+            | sha256sum -c - || { echo "tamarin checksum mismatch — aborting"; exit 1; }
+          tar -C /opt/tamarin -xzf /tmp/tamarin.tar.gz
+          /opt/tamarin/tamarin-prover --version
+
+      - name: Add tamarin to PATH
+        run: echo "/opt/tamarin" >> "$GITHUB_PATH"
+
+      - name: Run tamarin models
+        run: |
+          set -euo pipefail
+          chmod +x scripts/run-formal-models.sh
+          scripts/run-formal-models.sh tamarin
+
+      - name: Upload proof traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tamarin-proof-traces
+          path: verification/tamarin/*.proof
+          retention-days: 30
+
+  proverif:
+    name: proverif
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install proverif
+        run: |
+          set -euo pipefail
+          # ProVerif is shipped via OPAM; that's the supported channel.
+          # We use apt's pre-built package to skip the build.
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y proverif
+          proverif -version
+
+      - name: Run proverif queries
+        run: |
+          set -euo pipefail
+          chmod +x scripts/run-formal-models.sh
+          scripts/run-formal-models.sh proverif
+
+      - name: Upload query output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proverif-output
+          path: verification/proverif/*.output
+          retention-days: 30

@@ -1,0 +1,8 @@
+"\001\205" # Uses: 500
+###### End of recommended dictionary. ######
+Done 523603 runs in 21 second(s)
+stat::number_of_executed_units: 523603
+stat::average_exec_per_sec:     24933
+stat::new_units_added:          248
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              486

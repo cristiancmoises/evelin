@@ -1,0 +1,8 @@
+#262144	pulse  cov: 538 ft: 781 corp: 32/12804b lim: 4096 exec/s: 21845 rss: 378Mb
+#452041	DONE   cov: 538 ft: 781 corp: 32/12804b lim: 4096 exec/s: 21525 rss: 412Mb
+Done 452041 runs in 21 second(s)
+stat::number_of_executed_units: 452041
+stat::average_exec_per_sec:     21525
+stat::new_units_added:          0
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              412

@@ -1,0 +1,85 @@
+[package]
+name = "evelin-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+toml = "0.8"
+evelin-core      = { path = "../crates/evelin-core" }
+evelin-crypto    = { path = "../crates/evelin-crypto" }
+evelin-handshake = { path = "../crates/evelin-handshake" }
+evelin-record    = { path = "../crates/evelin-record" }
+evelin-keys      = { path = "../crates/evelin-keys" }
+evelin-config    = { path = "../crates/evelin-config" }
+evelin-session   = { path = "../crates/evelin-session" }
+evelin-agent     = { path = "../crates/evelin-agent" }
+evelin-channel   = { path = "../crates/evelin-channel" }
+
+[[bin]]
+name = "fuzz_hello_client"
+path = "fuzz_targets/fuzz_hello_client.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_hello_server"
+path = "fuzz_targets/fuzz_hello_server.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_finish"
+path = "fuzz_targets/fuzz_finish.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_aead_open"
+path = "fuzz_targets/fuzz_aead_open.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_authorized_keys"
+path = "fuzz_targets/fuzz_authorized_keys.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_config"
+path = "fuzz_targets/fuzz_config.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_filecopy_params"
+path = "fuzz_targets/fuzz_filecopy_params.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_known_hosts"
+path = "fuzz_targets/fuzz_known_hosts.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_agent_proto"
+path = "fuzz_targets/fuzz_agent_proto.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_channel_msg"
+path = "fuzz_targets/fuzz_channel_msg.rs"
+test = false
+doc = false
+
+# Don't inherit the workspace.
+[workspace]
+members = ["."]

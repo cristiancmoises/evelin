@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+#
+# /lib/systemd/system/evelin-server.service
+#
+# Install:
+#   sudo install -m 644 packaging/systemd/evelin-server.service \
+#                       /lib/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now evelin-server
+#
+# Prerequisites that must be set up BEFORE starting the service:
+#
+#   1. The 'evelin' system user must exist:
+#        sudo useradd --system --no-create-home \
+#                     --shell /usr/sbin/nologin evelin
+#
+#   2. The binary must exist at /usr/sbin/evelin-server.
+#      If you installed via .deb or .rpm, it may be at /usr/bin/
+#      instead — adjust the ExecStart line below to match.
+#
+#   3. /etc/evelin/ must exist with these files, owned by evelin:
+#        identity.key      mode 600
+#        authorized_keys   mode 644
+#        server.toml       mode 644
+#      Apply:
+#        sudo chown -R evelin:evelin /etc/evelin
+#        sudo chmod 755 /etc/evelin
+#        sudo chmod 600 /etc/evelin/identity.key
+#        sudo chmod 644 /etc/evelin/authorized_keys
+#        sudo chmod 644 /etc/evelin/server.toml
+#
+#   4. If your server.toml [filecopy] roots includes a path
+#      outside /tmp/, that path must be in ReadWritePaths below
+#      (or ReadOnlyPaths, for download-only). The defaults
+#      assume /srv/uploads/ and /var/log/.
+#
+# To run without systemd confinement (for debugging permission
+# issues), comment out everything between "# --- BEGIN sandbox"
+# and "# --- END sandbox" and `systemctl daemon-reload`.
+
+[Unit]
+Description=Evelin post-quantum tunnel server
+Documentation=https://forgejo.securityops.co/evelin/evelin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=evelin
+Group=evelin
+
+# Validate the config before binding the network. Fails fast
+# on a typo'd config rather than crash-looping after restart.
+ExecStartPre=/usr/sbin/evelin-server --config /etc/evelin/server.toml --check
+
+# Main process. If you installed via .deb / .rpm the binary may
+# be at /usr/bin/ rather than /usr/local/bin/ — adjust to match.
+ExecStart=/usr/sbin/evelin-server --config /etc/evelin/server.toml
+
+Restart=on-failure
+RestartSec=5
+
+# --- BEGIN sandbox -------------------------------------------------
+# Defense-in-depth: systemd confinement on top of the Landlock
+# sandbox the binary installs itself. Tested working on Debian
+# 12 with the v1.1.0 musl static binary.
+#
+# v2.5 NOTE on shell-as-root deployments:
+#   If you want to use [shell] login_user = "root" so clients
+#   land in a root prompt over the tunnel, this default unit
+#   WILL block sudo because NoNewPrivileges=true and several
+#   other directives below imply NNP=1. Run:
+#     sudo evelin-server --install-systemd-override
+#   to write the correct override.conf. Then:
+#     sudo systemctl daemon-reload
+#     sudo systemctl restart evelin-server
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=false
+
+# /srv/uploads is the default filecopy upload root. If your
+# server.toml [filecopy] roots names other writable paths, add
+# them here too.
+ReadWritePaths=/srv/uploads
+
+# /etc/evelin is read by the server (config, keys, authorized
+# list) but never written.
+ReadOnlyPaths=/etc/evelin
+
+# Server binds 0.0.0.0:2200 by default — port >=1024, no special
+# capability needed. CAP_NET_BIND_SERVICE is here only in case
+# an operator switches to bind=:22 or similar.
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectControlGroups=true
+ProtectHostname=true
+
+# Note: MemoryDenyWriteExecute is intentionally OFF. The Rust
+# tokio runtime + ring (transitive) sometimes need W^X relaxed
+# for JIT-style operations. If your kernel and binary tolerate
+# it, you can re-enable: MemoryDenyWriteExecute=true
+# --- END sandbox ---------------------------------------------------
+
+# Resource caps. Adjust for your workload.
+LimitNOFILE=65536
+TasksMax=8192
+MemoryHigh=2G
+
+[Install]
+WantedBy=multi-user.target

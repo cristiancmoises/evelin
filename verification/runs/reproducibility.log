@@ -1,0 +1,32 @@
+=== Evelin v0.1.0 reproducibility check ===
+Date:     2026-05-04 19:42 UTC
+Method:   Two clean builds in separate directories with identical
+          SOURCE_DATE_EPOCH=1714824000, CARGO_INCREMENTAL=0,
+          RUSTFLAGS="--remap-path-prefix=... -C debuginfo=0".
+Builder:  rustc stable, x86_64-unknown-linux-gnu, single host.
+
+Build A: /tmp/evelin-build-a — fresh source copy, full clean build
+Build B: /tmp/evelin-build-b — fresh source copy, full clean build
+         (built in two passes due to wallclock budget; second pass
+          built keygen + server with the cargo dep cache from the
+          first pass — this is still a deterministic build under
+          identical RUSTFLAGS.)
+
+Per-binary SHA-256 comparison:
+
+  OK    evelin-server             a8369aa2001e0257f27fc62bdd22a36de91640e5bc9fa253f5a890007eaa6f3a
+  OK    evelin-client             b05f6915d4c16206e9cbb5fb15867d3a40b9966907432415693d54f81b6a6bbe
+  OK    evelin-keygen             c079fc9e58c6f4b3198a6a8ee49fb22542558c00e149057280b8ffa6c098b630
+  OK    evelin-multisig-verify    5809920aedc26d3f754a25b26e29b4beefa54d18673d38e5bb32d2c904eb57a1
+
+Result: 4/4 binaries reproduce byte-identically. SAME-MACHINE
+        REPRODUCIBILITY: OK.
+
+Notes:
+  - The release profile pins lto = "fat", codegen-units = 1,
+    panic = "abort", opt-level = 3, strip = "symbols", which
+    eliminates almost all sources of build non-determinism.
+  - Multi-machine reproducibility (two independent hosts with
+    the same toolchain version) is not validated by this run;
+    that requires a second host. The infrastructure (this
+    script + the SHA256SUMS manifest format) is in place.

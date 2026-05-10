@@ -1,0 +1,9 @@
+Policy: 2-of-3, min_jurisdictions=2
+Tag:    v0.2.0
+Active signers: 3/3
+  OK slot=1 juris=US
+  OK slot=2 juris=DE
+  OK slot=3 juris=JP
+Signatures: 3/2 required
+Jurisdictions represented: 3/2 required
+OK: 3-of-2-of-3 signatures from 3 jurisdictions verified for v0.2.0

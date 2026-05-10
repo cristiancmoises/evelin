@@ -1,0 +1,42 @@
+# /lib/systemd/user/evelin-agent.service
+#
+# Per-user systemd unit for evelin-agent. Run with:
+#   systemctl --user enable --now evelin-agent
+#
+# The agent's Unix socket lands at $XDG_RUNTIME_DIR/evelin-agent.sock.
+# Set the EVELIN_IDENTITY env var (e.g. in ~/.config/environment.d/)
+# to point at your identity key file.
+
+[Unit]
+Description=Evelin agent (post-quantum identity key holder)
+Documentation=https://forgejo.securityops.co/evelin/evelin
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/evelin-agent --identity %h/.config/evelin/id
+
+# If the identity is passphrase-wrapped, set this in your env:
+#   Environment=EVELIN_PASSPHRASE_FROM_ENV=EVELIN_AGENT_PASSPHRASE
+# and provide the passphrase via systemd credential / pam_env / etc.
+
+# Hardening — runs as the invoking user already, but apply these
+# anyway for defense in depth.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+
+# The identity key is read once at startup; close-on-exit clears it.
+ReadWritePaths=%t
+
+# Restart on crash but bound it to avoid restart loops.
+Restart=on-failure
+RestartSec=2s
+StartLimitInterval=60s
+StartLimitBurst=5
+
+[Install]
+WantedBy=default.target

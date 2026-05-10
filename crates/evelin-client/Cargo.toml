@@ -1,0 +1,63 @@
+[package]
+name = "evelin-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Evelin client binary"
+
+[[bin]]
+name = "evelin-client"
+path = "src/main.rs"
+
+[dependencies]
+evelin-core.workspace = true
+evelin-crypto.workspace = true
+evelin-config.workspace = true
+evelin-keys.workspace = true
+evelin-handshake.workspace = true
+evelin-record.workspace = true
+evelin-channel = { path = "../evelin-channel" }
+evelin-session = { path = "../evelin-session" }
+
+tokio.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+hex.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+indicatif = "0.17"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "0.38", features = ["termios", "stdio", "process"] }
+
+[package.metadata.deb]
+name = "evelin-client"
+maintainer = "SecurityOps <sac@securityops.co>"
+copyright = "2025 SecurityOps. AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+license-file = ["../../LICENSE-AGPL-3.0", "0"]
+extended-description = """\
+Evelin client and supporting tools (post-quantum SSH replacement, NIST level 5)."""
+depends = "$auto"
+section = "net"
+priority = "optional"
+assets = [
+  ["target/release/evelin-client", "usr/bin/", "755"],
+  ["../../docs/QUICKSTART.md", "usr/share/doc/evelin-client/QUICKSTART.md", "644"],
+  ["../../CHANGELOG.md", "usr/share/doc/evelin-client/CHANGELOG.md", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "evelin-client"
+license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+summary = "Post-quantum SSH replacement client (NIST level 5)"
+assets = [
+  { source = "target/release/evelin-client", dest = "/usr/bin/evelin-client", mode = "755" },
+  { source = "docs/QUICKSTART.md",           dest = "/usr/share/doc/evelin-client/QUICKSTART.md", mode = "644", doc = true },
+]
+
+[lints]
+workspace = true

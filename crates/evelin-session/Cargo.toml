@@ -1,0 +1,45 @@
+[package]
+name = "evelin-session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Session/exec/PTY/forward channel handlers built on evelin-channel"
+
+[features]
+default = []
+# Wires a real PTY backend (portable-pty + tokio process).
+# Off by default so the session crate has no heavy deps in
+# the protocol-only build path.
+pty-shell = ["dep:portable-pty"]
+
+[dependencies]
+evelin-core.workspace = true
+evelin-channel.workspace = true
+tokio = { workspace = true, features = ["sync", "macros", "io-util", "net", "process", "time", "rt", "fs"] }
+tracing.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+portable-pty = { version = "0.9", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+rustix = { version = "0.38", features = ["fs"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+evelin-crypto.workspace = true
+evelin-record.workspace = true
+evelin-handshake.workspace = true
+evelin-keys.workspace = true
+evelin-core.workspace = true
+evelin-agent = { path = "../evelin-agent" }
+hex.workspace = true
+tempfile = "3"
+portable-pty = "0.9"
+
+[lints]
+workspace = true

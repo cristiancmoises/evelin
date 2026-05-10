@@ -1,0 +1,8 @@
+"\\\000" # Uses: 3134
+###### End of recommended dictionary. ######
+Done 968459 runs in 21 second(s)
+stat::number_of_executed_units: 968459
+stat::average_exec_per_sec:     46117
+stat::new_units_added:          271
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              439

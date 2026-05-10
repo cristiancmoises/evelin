@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+[package]
+name    = "evelin_nif"
+version = "1.4.0"
+edition = "2021"
+
+[lib]
+name       = "evelin_nif"
+crate-type = ["cdylib"]
+
+[dependencies]
+rustler = "0.32"
+
+# Link against the system libevelin. Distributors typically ship
+# libevelin alongside this NIF so dlopen succeeds without rpath
+# tricks; alternatively set EVELIN_LIB before dlopen.
+[build-dependencies]

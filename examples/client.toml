@@ -1,0 +1,14 @@
+# Evelin client configuration
+#
+# server_fingerprint is the SHA-256 of the server's encoded
+# ML-DSA-87 verifying key. Get it from the server's startup
+# log (look for "evelin server listening", field
+# server_fingerprint), or by running `evelin-keygen` on the
+# server-side identity key (it prints the fingerprint).
+
+server_addr        = "evelin.example.com:2200"
+identity_key       = "/home/you/.config/evelin/id.evelin"
+server_fingerprint = "0000000000000000000000000000000000000000000000000000000000000000"
+
+log_format = "text"
+log_level  = "info"

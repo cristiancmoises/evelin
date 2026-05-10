@@ -1,0 +1,8 @@
+#8388608	pulse  cov: 60 ft: 62 corp: 12/209b lim: 4096 exec/s: 419430 rss: 535Mb
+#8418648	DONE   cov: 60 ft: 62 corp: 12/209b lim: 4096 exec/s: 400888 rss: 535Mb
+Done 8418648 runs in 21 second(s)
+stat::number_of_executed_units: 8418648
+stat::average_exec_per_sec:     400888
+stat::new_units_added:          0
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              535

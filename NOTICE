@@ -1,0 +1,131 @@
+Evelin
+======
+Copyright (c) 2026 Cristian Cezar Moisés / SecurityOps
+
+Evelin is dual-licensed.
+
+
+License option 1: AGPL-3.0-or-later (default)
+---------------------------------------------
+
+Evelin is free software released under the GNU Affero General Public
+License, version 3 or any later version, as published by the Free
+Software Foundation. The full text is in LICENSE-AGPL-3.0.
+
+What this means in practice:
+
+- You can run Evelin for any purpose, including commercial use.
+
+- You can read, study, modify, and redistribute the source.
+
+- If you modify Evelin and run the modified version on a server
+  that other users access over a network, you must make your
+  modified source code available to those users, under the same
+  AGPL terms. This is the "network use" clause that distinguishes
+  AGPL from GPL.
+
+- If you embed, link, or combine Evelin with other software and
+  distribute the result (or operate it as a network service), the
+  combined work must also be AGPL-licensed and the source must be
+  available.
+
+- You cannot relicense Evelin under non-AGPL terms.
+
+The AGPL is a strong copyleft license. It is deliberately designed
+to prevent "open-core" stripping: a company cannot take Evelin,
+add proprietary features, run those features as a closed network
+service, and avoid contributing back. If they ship modifications
+or operate them as a service, the modifications must be released.
+
+
+License option 2: Commercial license
+------------------------------------
+
+If your use of Evelin is incompatible with the AGPL — for example:
+
+- You want to embed Evelin in a closed-source commercial product.
+- You want to run a modified Evelin as a network service without
+  releasing your modifications.
+- Your organization's policies forbid AGPL software.
+- You need different liability or support terms than the AGPL
+  provides.
+
+— a commercial license is available from the copyright holder.
+The commercial license grants permission to use Evelin under
+terms negotiated with the licensor (typically: a per-deployment
+or per-instance fee in exchange for the right to use Evelin
+without the AGPL's source-disclosure obligations).
+
+Contact: sac@securityops.co
+
+Please include in your inquiry:
+
+- Your organization name and rough size.
+- A short description of the use case.
+- Whether you intend to distribute Evelin (e.g., embedded in a
+  product) or run it internally / as-a-service.
+
+A response time of one to two business days is the norm.
+
+
+Why this license model
+----------------------
+
+I (Cristian Cezar Moisés) wrote Evelin. I want it to be useful
+to the open-source community, which is why the default license
+is genuinely free software (AGPL-3.0-or-later). I also want to
+be paid when companies build businesses on top of my work, which
+is why the commercial license exists.
+
+This is the same dual-license model used by MongoDB (SSPL),
+Elastic (ELv2), Cockroach Labs, MariaDB, and many others. It is
+explicitly NOT a "fauxpen-source" license: the AGPL is OSI-approved
+and FSF-approved.
+
+If you are an individual developer, a researcher, an educator, a
+student, a hobbyist, a non-profit, or anyone running Evelin for
+your own use without modification or service-provision: the AGPL
+covers you fully. You owe nothing.
+
+If you are a company building a product on top of Evelin: please
+talk to me about a commercial license.
+
+
+Trademarks
+----------
+
+"Evelin" is the project name. Use of the name to refer to the
+software is fine. Use of the name as a trademark for a derivative
+product or service requires permission from the copyright holder.
+
+
+Contributions
+-------------
+
+By contributing code to this project (via pull request or any
+other means) you agree that your contribution is licensed under
+the same dual-license terms as the rest of the project.
+
+Significant contributions may be acknowledged in the CHANGELOG
+and the contributors list. The copyright holder reserves the
+right to relicense the combined work under different open-source
+terms in the future, provided those terms remain at least as
+copyleft as the current AGPL.
+
+
+Patents
+-------
+
+The AGPL-3.0 includes an explicit patent grant (section 11). The
+commercial license includes equivalent patent terms. There are
+no submarine patent obligations. The author is not aware of any
+patents that read on Evelin's design.
+
+
+Liability
+---------
+
+Evelin is provided "as is" without warranty of any kind, as
+stated in the AGPL-3.0 (sections 15 and 16) and reiterated in
+the commercial license. Use it because it does what you need, not
+because someone is on the hook if it doesn't.

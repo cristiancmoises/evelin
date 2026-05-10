@@ -1,0 +1,57 @@
+.Dd May 2026
+.Dt EVELIN-KEYGEN 1
+.Os
+.Sh NAME
+.Nm evelin-keygen
+.Nd generate evelin identity keys
+.Sh SYNOPSIS
+.Nm
+.Op [OPTIONS] --out <OUT>
+.Sh DESCRIPTION
+generate evelin identity keys
+.Pp
+evelin-keygen is part of the evelin v1.4.0 post-quantum secure communication suite.
+It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for
+digital signatures, both at NIST security level 5.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It  
+--passphrase-from-env <PASSPHRASE_FROM_ENV> Read passphrase from this environment variable. If neither --passphrase-from-env nor --passphrase-from-fd is given, the file is written unencrypted (v1 format)
+.It  
+--passphrase-from-fd <PASSPHRASE_FROM_FD> Read passphrase (terminated by newline or EOF) from this file descriptor. Pass 0 for stdin
+.It  
+--argon2-m <ARGON2_M> Argon2id memory cost in KiB (default 65536 = 64 MiB) [default: 65536]
+.It  
+--argon2-t <ARGON2_T> Argon2id time cost / iterations (default 3) [default: 3]
+.It  
+--argon2-p <ARGON2_P> Argon2id parallelism (default 1) [default: 1] Print help Print version
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev EVELIN_LIB
+Override library path for SDK consumers.
+.It Ev RUST_LOG
+Standard tracing-subscriber filter.
+.El
+.Sh SECURITY
+evelin uses post-quantum cryptography (ML-KEM-1024 + ML-DSA-87).
+Identity files are read-only by owner; the daemon refuses to
+start if mode is broader than 0600. See evelin.conf(5) for
+the operator security model.
+.Sh SEE ALSO
+.Xr evelin-agent 1 ,
+.Xr evelin-client 1 ,
+.Xr evelin-keyscan 1 ,
+.Xr evelin-multisig-verify 1 ,
+.Xr evelin-server 8 ,
+.Xr evelin.conf 5
+.Sh STANDARDS
+FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
+.Sh HISTORY
+Protocol v1 first appeared in evelin 1.0.0.
+.Sh AUTHORS
+.An SecurityOps Aq Mt sac@securityops.co
+.Sh BUGS
+Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .

@@ -1,0 +1,80 @@
+# Evelin server configuration
+#
+# Copy to /etc/evelin/server.toml on the host, adjust paths,
+# and ensure the identity-key file is mode 0600.
+
+bind            = "0.0.0.0:2200"
+identity_key    = "/etc/evelin/server.key"
+authorized_keys = "/etc/evelin/authorized_keys"
+
+# Logging: "json" for structured (recommended in production),
+# "text" for human-readable. Filter follows tracing-subscriber
+# syntax (e.g. "info", "evelin=debug,hyper=warn").
+log_format = "json"
+log_level  = "info"
+
+# v1.2.0: per-IP rate limiting and abuse mitigation. All values
+# shown here are defaults — if you omit the [ratelimit] section
+# entirely you get exactly this behaviour.
+#
+# Set per_ip_connect_per_sec = 0 OR
+# per_ip_handshake_failures_per_min = 0 to disable the respective
+# layer. Set both to 0 to disable rate limiting entirely.
+#
+# See docs/FAIL2BAN.md for wiring this to fail2ban.
+[ratelimit]
+per_ip_connect_per_sec            = 5
+per_ip_handshake_failures_per_min = 10
+ban_duration_seconds              = 300
+max_tracked_ips                   = 65536
+handshake_timeout_seconds         = 10
+
+# ─────────────────────────────────────────────────────────────
+# v1.3.0 features (operations hardening)
+# ─────────────────────────────────────────────────────────────
+
+# Pre-handshake CIDR allow/deny. Evaluated *before* the rate
+# limiter. `deny` wins over `allow`. Empty = no restriction
+# (matches v1.2.x behaviour).
+#
+# Format: IPv4/N, IPv6/N, or a bare address (treated as /32 or
+# /128 — host route). Bad entries fail at config-load time with
+# the index named.
+#
+# IPv4-mapped IPv6 (::ffff:1.2.3.4) only matches IPv6 entries.
+# To deny in both spaces, list both forms.
+[network_acl]
+deny  = []
+allow = []
+
+# Per-identity concurrent-session cap. Counted per-fingerprint
+# after handshake. 0 = disabled.
+[identity_limits]
+max_sessions_per_identity = 8
+
+# Per-session request rate limits (token bucket). Caps how fast
+# an authenticated peer can open channels of each kind. 0
+# disables that bucket. Bucket capacity = rate * burst_multiplier.
+[session_rate]
+exec_per_sec     = 10
+filecopy_per_sec = 5
+forward_per_sec  = 20
+burst_multiplier = 3
+
+# Audit log file. Independent from journald. When `path` is
+# unset/empty, no audit log is written (this is the default —
+# v1.2.x behaviour).
+#
+# Rotation: when active file reaches `max_bytes`, it's renamed
+# to <path>.1; older files shift up to <path>.<keep_rotated>;
+# oldest is deleted.
+#
+# `honeypot = true` includes attacker-presented client
+# fingerprints in handshake_fail events (default redacts).
+# Useful for threat-intel collection on a honeypot node;
+# unwise for a production deployment.
+[audit_log]
+# path         = "/var/log/evelin/audit.log"
+max_bytes     = 52428800   # 50 MiB
+keep_rotated  = 7
+honeypot      = false

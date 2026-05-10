@@ -1,0 +1,1453 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+//
+// Evelin client.
+//
+// Subcommands (each opens a fresh handshake-multiplexed session):
+//
+//   evelin-client pipe                 — bridge stdin/stdout
+//                                         through a "session" + exec.
+//                                         Backwards-compat default
+//                                         when no subcommand is given.
+//   evelin-client exec <cmd...>        — run a single command on
+//                                         the server, stream stdout
+//                                         back, propagate exit code.
+//   evelin-client shell                — interactive shell with
+//                                         PTY (server must be built
+//                                         and configured for shell).
+//   evelin-client cp <src> <dst>       — file copy. Either src or
+//                                         dst may be `remote:/path`;
+//                                         the other is local.
+//   evelin-client forward -L lp:rh:rp  — local TCP port forward.
+//                                         Binds 127.0.0.1:lp,
+//                                         each accept opens a
+//                                         direct-tcpip channel
+//                                         to rh:rp on the server.
+//
+// Common flags: --config, --addr, --connect-timeout.
+
+#![forbid(unsafe_code)]
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+mod progress;
+mod raw_term;
+
+use clap::{Parser, Subcommand};
+use evelin_channel::params::{
+    DirectTcpip, ExecRequest, ExitStatus, ForwardedTcpip, PtyRequest,
+};
+use evelin_channel::{InboundOpen, Mux};
+use evelin_config::ClientConfig;
+use evelin_core::{Error, Result};
+use evelin_handshake::{ClientHandshake, HELLO_SERVER_LEN};
+use evelin_keys::load_identity_file;
+use evelin_record::{RecordReceiver, RecordSender};
+// v2.5: client_upload / client_download accessed via fully-qualified
+// path through the _with_progress wrappers; bare imports unused.
+use evelin_session::reverse_forward::{
+    encode_bind, handle_inbound_forwarded_tcpip_client, REVERSE_FORWARD_CHANNEL_TYPE,
+};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tracing::{error, info, warn};
+
+#[derive(Debug, Parser)]
+#[command(name = "evelin-client", about = "Evelin client (post-quantum)", version)]
+struct Args {
+    /// Path to the client config TOML.
+    #[arg(short, long)]
+    config: PathBuf,
+
+    /// Override server_addr from config.
+    #[arg(long)]
+    addr: Option<String>,
+
+    /// Connection timeout, in seconds.
+    #[arg(long, default_value_t = 10)]
+    connect_timeout: u64,
+
+    /// Jump-host address (`host:port`) — equivalent of
+    /// `ssh -J`. The client opens an Evelin tunnel to this
+    /// jump host first, then nests a second Evelin handshake
+    /// over a `direct-tcpip` channel to the configured
+    /// `server_addr`. Both endpoints' fingerprints come from
+    /// the configured `known_hosts` file (or `client.toml`
+    /// `server_fingerprint` for the final destination).
+    ///
+    /// The jump host's expected fingerprint is looked up by
+    /// `--jump` value in `known_hosts`. There is no separate
+    /// trust store for jump hosts.
+    #[arg(short = 'J', long)]
+    jump: Option<String>,
+
+    /// External proxy command — equivalent of OpenSSH's
+    /// `ProxyCommand`. The given shell command is launched
+    /// and its stdin/stdout become the transport for the
+    /// Evelin handshake. Use this for HTTP CONNECT proxies,
+    /// jumphosts via SSH, corporate-network tunneling tools,
+    /// or anything else that gives you a byte-pipe to the
+    /// server.
+    ///
+    /// The command runs through `/bin/sh -c`, with these
+    /// environment variables substituted *by the shell* (not
+    /// by Evelin):
+    ///   $EVELIN_HOST → the host portion of server_addr
+    ///   $EVELIN_PORT → the port portion of server_addr
+    ///
+    /// Example: --proxy-command 'corkscrew proxy.example 8080 $EVELIN_HOST $EVELIN_PORT'
+    ///
+    /// Mutually exclusive with --jump. The transport is the
+    /// command's stdio; if the command exits, the connection
+    /// drops. The command's stderr is forwarded to the
+    /// client's stderr unchanged for debugging.
+    #[arg(long, conflicts_with = "jump")]
+    proxy_command: Option<String>,
+
+    /// Forward the local Evelin agent. SSH `-A` analog. When
+    /// set, after the session opens (for `exec` or `shell`)
+    /// the client sends `forward-agent@evelin.securityops.co`
+    /// on the session and accepts inbound
+    /// `auth-agent@evelin.securityops.co` channels, routing
+    /// each to the local agent's Unix socket.
+    ///
+    /// The local agent socket path is taken from the
+    /// `EVELIN_AUTH_SOCK` environment variable. If that's
+    /// unset the flag is rejected with a clear error.
+    #[arg(short = 'A', long)]
+    forward_agent: bool,
+
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(Debug, Subcommand)]
+enum Cmd {
+    /// Bridge stdin/stdout through an exec channel.
+    Pipe {
+        /// What to run on the server.
+        #[arg(long)]
+        command: Option<String>,
+    },
+
+    /// Run one command on the server, stream output, propagate
+    /// the remote exit code.
+    Exec {
+        /// Command line. Must be on the server's exec allow list.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, num_args = 1..)]
+        argv: Vec<String>,
+    },
+
+    /// Interactive shell with PTY.
+    Shell {
+        /// Override TERM environment.
+        #[arg(long, default_value = "xterm-256color")]
+        term: String,
+        #[arg(long, default_value_t = 80)]
+        cols: u16,
+        #[arg(long, default_value_t = 24)]
+        rows: u16,
+    },
+
+    /// Copy a file. Either src or dst must be `remote:/abs/path`.
+    Cp {
+        src: String,
+        dst: String,
+        /// File mode (octal) for uploads. 0 = let the server use 0644.
+        #[arg(long, default_value_t = 0)]
+        mode: u32,
+
+        /// Resume an interrupted upload. The server must
+        /// already have a `.evelin.partial` file for this
+        /// destination from a previous attempt; the local
+        /// source's first `--resume-from-bytes` bytes are
+        /// hashed and compared to the server's prefix
+        /// constant-time. On match, the upload continues from
+        /// that offset.
+        #[arg(long)]
+        resume: bool,
+
+        /// Byte offset to resume from. Required with --resume;
+        /// must be at most the local file's size. The operator
+        /// is responsible for knowing this value (typically:
+        /// the size of the partial file the server has).
+        #[arg(long, default_value_t = 0)]
+        resume_from_bytes: u64,
+    },
+
+    /// Local TCP port forward (-L style).
+    Forward {
+        /// `local_port:remote_host:remote_port`.
+        #[arg(short = 'L', long)]
+        local: String,
+    },
+
+    /// Reverse TCP port forward (SSH `-R`).
+    ///
+    /// Asks the server to bind a port and tunnel incoming
+    /// connections back to a local destination of the client's
+    /// choice.
+    ReverseForward {
+        /// `remote_bind_port:local_host:local_port` (default
+        /// remote bind interface is 127.0.0.1).
+        #[arg(short = 'R', long)]
+        remote: String,
+
+        /// Override the remote bind interface. Defaults to
+        /// 127.0.0.1.
+        #[arg(long, default_value = "127.0.0.1")]
+        bind_host: String,
+    },
+
+    /// Dynamic SOCKS5 proxy (SSH `-D`).
+    ///
+    /// Binds a local port that speaks SOCKS5; every accepted
+    /// connection opens a `direct-tcpip` channel to the server
+    /// for whichever destination the SOCKS client requested.
+    /// Equivalent to `ssh -D <port>`.
+    Socks {
+        /// Local port to bind for SOCKS5.
+        #[arg(short = 'D', long)]
+        port: u16,
+
+        /// Local bind host. Defaults to 127.0.0.1 — the v0.1
+        /// client refuses other binds for safety.
+        #[arg(long, default_value = "127.0.0.1")]
+        bind: String,
+    },
+
+    /// Add a host fingerprint to the known_hosts file.
+    /// Equivalent of editing `~/.ssh/known_hosts` manually.
+    /// Does NOT connect to the server.
+    Trust {
+        /// `host:port` to register.
+        #[arg(long)]
+        addr: String,
+
+        /// 64-char hex fingerprint to associate. Get it via
+        /// `evelin-keyscan`, then verify out of band before
+        /// running this command.
+        #[arg(long)]
+        fingerprint: String,
+
+        /// Optional human comment.
+        #[arg(long, default_value = "")]
+        comment: String,
+    },
+
+    /// List entries in the known_hosts file.
+    KnownHosts,
+
+    /// Send your client's public-key fingerprint to a remote
+    /// admin so they can add it to the server's authorized_keys.
+    /// Equivalent of `ssh-copy-id`, but since the server has
+    /// no setuid mechanism we just emit the line you'd paste —
+    /// safe to share by chat or email.
+    PrintAuthLine {
+        /// Optional comment to attach.
+        #[arg(long, default_value = "")]
+        comment: String,
+    },
+}
+
+fn install_logging(format: &str, filter: &str) {
+    use tracing_subscriber::EnvFilter;
+    let env = EnvFilter::try_new(filter).unwrap_or_else(|_| EnvFilter::new("info"));
+    let builder = tracing_subscriber::fmt().with_env_filter(env);
+    match format {
+        "json" => {
+            builder.json().init();
+        }
+        _ => {
+            // Send logs to stderr so subcommand stdout stays clean.
+            builder.with_writer(std::io::stderr).init();
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    let args = Args::parse();
+    let cfg = ClientConfig::load(&args.config)?;
+    install_logging(&cfg.log_format, &cfg.log_level);
+
+    // These subcommands don't open a connection — handle them
+    // up front and return.
+    match &args.cmd {
+        Some(Cmd::Trust { addr, fingerprint, comment }) => {
+            return run_trust(&cfg, addr, fingerprint, comment);
+        }
+        Some(Cmd::KnownHosts) => {
+            return run_known_hosts_list(&cfg);
+        }
+        Some(Cmd::PrintAuthLine { comment }) => {
+            return run_print_auth_line(&cfg, comment);
+        }
+        _ => {}
+    }
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(Error::Io)?;
+
+    let exit = rt.block_on(async move {
+        match run(args, cfg).await {
+            Ok(code) => Ok(code),
+            Err(e) => {
+                error!(error = %e, "client exiting on error");
+                Err(e)
+            }
+        }
+    })?;
+
+    if exit != 0 {
+        std::process::exit(exit);
+    }
+    Ok(())
+}
+
+fn run_trust(cfg: &ClientConfig, addr: &str, fp_hex: &str, comment: &str) -> Result<()> {
+    let fp_hex = fp_hex.trim();
+    if fp_hex.len() != 64 {
+        return Err(Error::Config(format!(
+            "fingerprint must be 64 hex chars, got {}",
+            fp_hex.len()
+        )));
+    }
+    let bytes = hex::decode(fp_hex)
+        .map_err(|e| Error::Config(format!("hex decode: {e}")))?;
+    let mut fp = [0u8; 32];
+    fp.copy_from_slice(&bytes);
+    let path = cfg.known_hosts_path();
+    evelin_keys::KnownHosts::append(&path, addr, &fp, comment)
+        .map_err(|e| Error::Config(format!("append known_hosts: {e}")))?;
+    println!("trusted {addr} → {fp_hex}");
+    println!("        in {}", path.display());
+    Ok(())
+}
+
+fn run_known_hosts_list(cfg: &ClientConfig) -> Result<()> {
+    let path = cfg.known_hosts_path();
+    let kh = evelin_keys::KnownHosts::load(&path)
+        .map_err(|e| Error::Config(format!("known_hosts load: {e}")))?;
+    if kh.entries.is_empty() {
+        println!("# {} is empty", path.display());
+        return Ok(());
+    }
+    println!("# {}", path.display());
+    for e in &kh.entries {
+        if e.comment.is_empty() {
+            println!("{}  evelin-pk  {}", e.host, hex::encode(e.fingerprint));
+        } else {
+            println!(
+                "{}  evelin-pk  {}  {}",
+                e.host,
+                hex::encode(e.fingerprint),
+                e.comment
+            );
+        }
+    }
+    Ok(())
+}
+
+fn run_print_auth_line(cfg: &ClientConfig, comment: &str) -> Result<()> {
+    let identity = load_identity_file(&cfg.identity_key)?;
+    let fp = identity.public_key().fingerprint();
+    let comment = if comment.is_empty() {
+        match std::env::var("USER") {
+            Ok(u) => u,
+            Err(_) => "evelin-client".into(),
+        }
+    } else {
+        comment.to_string()
+    };
+    println!("# Paste this line into the server's authorized_keys file:");
+    println!("{}  {}", hex::encode(fp), comment);
+    Ok(())
+}
+
+async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
+    let identity = load_identity_file(&cfg.identity_key)?;
+    let server_addr = args.addr.clone().unwrap_or_else(|| cfg.server_addr.clone());
+
+    // Resolve the expected fingerprint for the *final*
+    // destination (server_addr).
+    let expected_fp: [u8; 32] = match cfg.server_fingerprint_bytes()? {
+        Some(fp) => fp,
+        None => {
+            let kh_path = cfg.known_hosts_path();
+            let kh = evelin_keys::KnownHosts::load(&kh_path)
+                .map_err(|e| Error::Config(format!("known_hosts load: {e}")))?;
+            match kh.lookup(&server_addr) {
+                Some(entry) => entry.fingerprint,
+                None => {
+                    return Err(Error::Config(format!(
+                        "no fingerprint pinned and {server_addr} not in {}.\n  \
+                         Discover the server's fingerprint with:\n    \
+                         evelin-keyscan {server_addr}\n  \
+                         Then add it with:\n    \
+                         evelin-client trust --addr {server_addr} \
+                         --fingerprint <hex>\n  \
+                         Always verify the fingerprint via a second \
+                         channel before trusting it.",
+                        kh_path.display()
+                    )));
+                }
+            }
+        }
+    };
+
+    // ---- Open transport: either a direct TCP connection, a
+    //      ChannelStream nested inside an Evelin tunnel to the
+    //      jump host, or the stdio of an external proxy command.
+    let (mux, state) = match (args.jump.as_ref(), args.proxy_command.as_ref()) {
+        (None, None) => {
+            let sock = open_tcp_with_timeout(&server_addr, args.connect_timeout).await?;
+            handshake_over::<TcpStream>(sock, identity, expected_fp, &server_addr).await?
+        }
+        (None, Some(cmd)) => {
+            // ProxyCommand path: spawn /bin/sh -c, attach stdin
+            // & stdout, run the handshake over the duplex.
+            let (host, port) = parse_host_port(&server_addr)?;
+            info!(proxy_command = %cmd, "spawning proxy command");
+            let transport = open_proxy_command(cmd, &host, port).await?;
+            handshake_over::<ProxyTransport>(transport, identity, expected_fp, &server_addr).await?
+        }
+        (Some(jump_addr), None) => {
+            // Look up jump-host fingerprint in known_hosts.
+            let kh_path = cfg.known_hosts_path();
+            let kh = evelin_keys::KnownHosts::load(&kh_path)
+                .map_err(|e| Error::Config(format!("known_hosts load: {e}")))?;
+            let jump_fp = kh
+                .lookup(jump_addr)
+                .ok_or_else(|| {
+                    Error::Config(format!(
+                        "jump host {jump_addr} not in {}.\n  \
+                         Discover its fingerprint with `evelin-keyscan` and \
+                         trust it first.",
+                        kh_path.display()
+                    ))
+                })?
+                .fingerprint;
+
+            info!(jump = %jump_addr, "opening jump-host tunnel");
+            let jump_sock = open_tcp_with_timeout(jump_addr, args.connect_timeout).await?;
+            let jump_identity = load_identity_file(&cfg.identity_key)?;
+            let (jump_mux, _jump_state) =
+                handshake_over::<TcpStream>(jump_sock, jump_identity, jump_fp, jump_addr)
+                    .await?;
+
+            let (host, port) = parse_host_port(&server_addr)?;
+            let target = DirectTcpip {
+                dst_host: host,
+                dst_port: port,
+                orig_host: "127.0.0.1".into(),
+                orig_port: 0,
+            };
+            let handle = jump_mux
+                .open("direct-tcpip", target.encode())
+                .await
+                .map_err(|e| Error::Config(format!("open direct-tcpip via jump: {e}")))?;
+            let stream = evelin_channel::ChannelStream::new(handle, jump_mux.clone());
+            info!(via = %jump_addr, target = %server_addr, "running nested handshake over jump");
+            handshake_over::<evelin_channel::ChannelStream>(stream, identity, expected_fp, &server_addr).await?
+        }
+        (Some(_), Some(_)) => {
+            // clap's conflicts_with should prevent reaching here.
+            return Err(Error::Config(
+                "--jump and --proxy-command are mutually exclusive".into(),
+            ));
+        }
+    };
+
+    // If `--forward-agent` was set, locate the local agent
+    // socket and register it with the inbound dispatcher so
+    // `auth-agent@…` channels from the server route here.
+    if args.forward_agent {
+        let path = std::env::var("EVELIN_AUTH_SOCK").map_err(|_| {
+            Error::Config(
+                "--forward-agent requires the EVELIN_AUTH_SOCK env var \
+                 to point at a running evelin-agent's Unix socket"
+                    .into(),
+            )
+        })?;
+        info!(agent_sock = %path, "agent forwarding enabled");
+        state.set_agent_sock(std::path::PathBuf::from(path));
+    }
+
+    match args.cmd {
+        None => run_pipe(&mux, None).await,
+        Some(Cmd::Pipe { command }) => run_pipe(&mux, command).await,
+        Some(Cmd::Exec { argv }) => run_exec_with_agent(&mux, argv, args.forward_agent).await,
+        Some(Cmd::Shell { term, cols, rows }) => run_shell(&mux, term, cols, rows).await,
+        Some(Cmd::Cp { src, dst, mode, resume, resume_from_bytes }) => {
+            run_cp(&mux, &src, &dst, mode, resume, resume_from_bytes).await
+        }
+        Some(Cmd::Forward { local }) => run_forward(mux, &local).await,
+        Some(Cmd::ReverseForward { remote, bind_host }) => {
+            run_reverse_forward(mux, &bind_host, &remote, state.routes).await
+        }
+        Some(Cmd::Socks { port, bind }) => run_socks(mux, &bind, port).await,
+        Some(Cmd::Trust { .. })
+        | Some(Cmd::KnownHosts)
+        | Some(Cmd::PrintAuthLine { .. }) => unreachable!(),
+    }
+}
+
+async fn open_tcp_with_timeout(addr: &str, timeout_s: u64) -> Result<TcpStream> {
+    let sock = tokio::time::timeout(
+        Duration::from_secs(timeout_s),
+        TcpStream::connect(addr),
+    )
+    .await
+    .map_err(|_| Error::Config(format!("connect timeout after {timeout_s}s to {addr}")))??;
+    sock.set_nodelay(true)?;
+    Ok(sock)
+}
+
+/// Duplex transport built from a child process's stdin (write
+/// half) and stdout (read half). The child's stderr is inherited
+/// from the parent so proxy-command diagnostics show up in the
+/// terminal.
+///
+/// The `Child` handle is kept alive for the transport's lifetime
+/// so the proxy stays running. When the transport is dropped,
+/// the child receives SIGKILL (Tokio's default for a `Child`
+/// without `kill_on_drop(false)`).
+pub struct ProxyTransport {
+    stdin: tokio::process::ChildStdin,
+    stdout: tokio::process::ChildStdout,
+    // Held for lifetime; not read after spawn.
+    _child: tokio::process::Child,
+}
+
+impl tokio::io::AsyncRead for ProxyTransport {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.stdout).poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for ProxyTransport {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.stdin).poll_write(cx, buf)
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.stdin).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.stdin).poll_shutdown(cx)
+    }
+}
+
+/// Spawn a proxy command via `/bin/sh -c`, with $EVELIN_HOST and
+/// $EVELIN_PORT exported into its environment so it can substitute
+/// them in shell-quoted form.
+async fn open_proxy_command(cmd: &str, host: &str, port: u16) -> Result<ProxyTransport> {
+    use std::process::Stdio;
+    use tokio::process::Command;
+
+    let mut child = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(cmd)
+        .env("EVELIN_HOST", host)
+        .env("EVELIN_PORT", port.to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        // Keep stderr inherited so the user sees diagnostics.
+        .stderr(Stdio::inherit())
+        .spawn()
+        .map_err(|e| Error::Config(format!("spawn proxy command: {e}")))?;
+
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| Error::Config("proxy command missing stdin".into()))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| Error::Config("proxy command missing stdout".into()))?;
+
+    Ok(ProxyTransport { stdin, stdout, _child: child })
+}
+
+fn parse_host_port(addr: &str) -> Result<(String, u16)> {
+    // Last colon to support IPv6 in brackets in the future
+    // (v0.1 just supports plain host:port).
+    let (h, p) = addr
+        .rsplit_once(':')
+        .ok_or_else(|| Error::Config(format!("expected host:port, got {addr:?}")))?;
+    let port: u16 = p
+        .parse()
+        .map_err(|_| Error::Config(format!("bad port in {addr:?}")))?;
+    Ok((h.to_string(), port))
+}
+
+/// Per-session client state shared with the inbound dispatcher.
+#[derive(Debug, Clone, Default)]
+pub struct ClientSessionState {
+    /// Bind_port → (local_host, local_port) for `-R` reverse forwards.
+    pub routes: Arc<Mutex<HashMap<u16, (String, u16)>>>,
+    /// Path to the local agent socket if `--forward-agent`.
+    /// `None` means inbound `auth-agent@…` channels are rejected.
+    pub agent_sock: Arc<Mutex<Option<std::path::PathBuf>>>,
+}
+
+impl ClientSessionState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn set_agent_sock(&self, p: std::path::PathBuf) {
+        *self.agent_sock.lock().expect("agent_sock") = Some(p);
+    }
+}
+
+/// Run the Evelin handshake over an arbitrary AsyncRead+Write
+/// transport (a TcpStream, or a ChannelStream nested in a
+/// jump-host tunnel) and return a Mux ready to multiplex.
+/// Also spawns an inbound dispatcher that routes
+/// `forwarded-tcpip` opens to local destinations registered in
+/// the returned `routes` map, and `auth-agent@…` to the local
+/// agent socket if set.
+async fn handshake_over<T>(
+    transport: T,
+    identity: evelin_crypto::SigSecretKey,
+    expected_fp: [u8; 32],
+    descriptive_name: &str,
+) -> Result<(Mux, ClientSessionState)>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + 'static,
+{
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let (read_half, write_half) = tokio::io::split(transport);
+    let mut read_half = read_half;
+    let mut write_half = write_half;
+
+    let allow = move |fp: &[u8; 32]| -> Result<()> {
+        if fp == &expected_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    };
+
+    let (client_st, hc_bytes) = ClientHandshake::start(identity, &allow)?;
+    write_half.write_all(&hc_bytes).await?;
+    write_half.flush().await?;
+
+    let mut hs_buf = vec![0u8; HELLO_SERVER_LEN];
+    read_half.read_exact(&mut hs_buf).await?;
+    let (mut out, fin_bytes) = client_st.finish(&hs_buf)?;
+    write_half.write_all(&fin_bytes).await?;
+    write_half.flush().await?;
+
+    info!(
+        endpoint = %descriptive_name,
+        server_fingerprint = %hex::encode(out.peer_identity.fingerprint()),
+        "handshake complete"
+    );
+
+    let sender = RecordSender::new(write_half, std::mem::replace(
+        &mut out.outbound,
+        evelin_crypto::Aead::new(
+            &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
+            evelin_core::Direction::ClientToServer,
+        ),
+    ));
+    let receiver = RecordReceiver::new(read_half, std::mem::replace(
+        &mut out.inbound,
+        evelin_crypto::Aead::new(
+            &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
+            evelin_core::Direction::ServerToClient,
+        ),
+    ));
+    let (mux, inbound, _tasks) = Mux::spawn(sender, receiver);
+
+    let state = ClientSessionState::new();
+    let mux_for_inbound = mux.clone();
+    let routes_for_inbound = Arc::clone(&state.routes);
+    let agent_sock_for_inbound = Arc::clone(&state.agent_sock);
+    tokio::spawn(async move {
+        let mut inbound = inbound;
+        while let Some(open) = inbound.recv().await {
+            match open.channel_type.as_str() {
+                "forwarded-tcpip" => {
+                    let mux2 = mux_for_inbound.clone();
+                    let routes2 = Arc::clone(&routes_for_inbound);
+                    tokio::spawn(async move {
+                        dispatch_forwarded_tcpip(mux2, open, routes2).await;
+                    });
+                }
+                t if t == evelin_session::agent::AGENT_CHANNEL_TYPE => {
+                    let path = agent_sock_for_inbound
+                        .lock()
+                        .expect("agent_sock")
+                        .clone();
+                    match path {
+                        None => {
+                            warn!(
+                                "rejecting auth-agent channel: agent forwarding not enabled \
+                                 (use --forward-agent and set EVELIN_AUTH_SOCK)"
+                            );
+                            let _ = mux_for_inbound
+                                .reject_inbound(
+                                    open.peer_id,
+                                    1,
+                                    "agent forwarding not enabled on this client",
+                                )
+                                .await;
+                            drop(open.reply);
+                        }
+                        Some(p) => {
+                            let mux2 = mux_for_inbound.clone();
+                            tokio::spawn(async move {
+                                let handle = match mux2
+                                    .accept_inbound(open.peer_id, vec![])
+                                    .await
+                                {
+                                    Ok(h) => h,
+                                    Err(e) => {
+                                        warn!(error = %e, "accept auth-agent failed");
+                                        drop(open.reply);
+                                        return;
+                                    }
+                                };
+                                drop(open.reply);
+                                if let Err(e) = evelin_session::agent::handle_inbound_agent_channel_client(
+                                    mux2, handle, p,
+                                )
+                                .await
+                                {
+                                    warn!(error = %e, "auth-agent bridge ended");
+                                }
+                            });
+                        }
+                    }
+                }
+                other => {
+                    warn!(channel_type = %other, "client rejecting unknown inbound channel");
+                    let _ = mux_for_inbound
+                        .reject_inbound(open.peer_id, 3, "unknown channel type")
+                        .await;
+                    drop(open.reply);
+                }
+            }
+        }
+    });
+
+    Ok((mux, state))
+}
+
+
+// ---------- pipe (default / backward-compat) ----------
+
+async fn run_pipe(mux: &Mux, command: Option<String>) -> Result<i32> {
+    let argv = command.unwrap_or_else(|| "cat".into());
+    run_exec(mux, vec![argv]).await
+}
+
+// ---------- exec ----------
+
+async fn run_exec(mux: &Mux, argv: Vec<String>) -> Result<i32> {
+    run_exec_with_agent(mux, argv, false).await
+}
+
+/// Open a session, optionally request agent forwarding, then
+/// send `exec` and stream stdout/exit-status back. The
+/// `forward_agent` flag triggers a `forward-agent@…` channel
+/// request *before* the `exec` request — the server sets
+/// `EVELIN_AUTH_SOCK` on the spawned child if its policy
+/// permits agent forwarding.
+async fn run_exec_with_agent(
+    mux: &Mux,
+    argv: Vec<String>,
+    forward_agent: bool,
+) -> Result<i32> {
+    if argv.is_empty() {
+        return Err(Error::Config("exec: no command given".into()));
+    }
+    let line = argv.join(" ");
+    let mut handle = mux
+        .open("session", vec![])
+        .await
+        .map_err(|e| Error::Config(format!("open session: {e}")))?;
+
+    if forward_agent {
+        mux.send_request(
+            handle.local_id,
+            "forward-agent@evelin.securityops.co",
+            true,
+            vec![],
+        )
+        .await
+        .map_err(|e| Error::Config(format!("send forward-agent: {e}")))?;
+        match handle.reply_rx.recv().await {
+            Some(true) => {
+                info!("server accepted forward-agent");
+            }
+            Some(false) => {
+                warn!(
+                    "server refused forward-agent (operator policy disabled it); \
+                     continuing without agent forwarding"
+                );
+            }
+            None => {
+                warn!("session closed before forward-agent reply");
+                return Ok(125);
+            }
+        }
+    }
+
+    let req = ExecRequest { command: line };
+    mux.send_request(handle.local_id, "exec", true, req.encode())
+        .await
+        .map_err(|e| Error::Config(format!("send exec: {e}")))?;
+
+    match handle.reply_rx.recv().await {
+        Some(true) => {}
+        Some(false) => {
+            warn!("server refused exec (not on allow-list?)");
+            return Ok(126);
+        }
+        None => {
+            warn!("session closed before reply");
+            return Ok(125);
+        }
+    }
+
+    let mut stdout = tokio::io::stdout();
+    let mut exit_code: i32 = 0;
+    loop {
+        tokio::select! {
+            data = handle.data_rx.recv() => {
+                match data {
+                    Some(chunk) => {
+                        let _ = stdout.write_all(&chunk).await;
+                        let _ = stdout.flush().await;
+                    }
+                    None => break,
+                }
+            }
+            req = handle.request_rx.recv() => {
+                let Some(req) = req else { break };
+                if req.request_type == "exit-status" {
+                    if let Ok(status) = ExitStatus::decode(&req.params) {
+                        exit_code = status.code;
+                    }
+                }
+            }
+        }
+    }
+    let _ = stdout.flush().await;
+    Ok(exit_code)
+}
+
+// ---------- shell ----------
+
+async fn run_shell(mux: &Mux, term: String, cols: u16, rows: u16) -> Result<i32> {
+    let mut handle = mux
+        .open("session", vec![])
+        .await
+        .map_err(|e| Error::Config(format!("open session: {e}")))?;
+
+    // Try to detect actual terminal size at startup; fall back
+    // to the user-supplied defaults if stdin isn't a tty.
+    let (eff_cols, eff_rows) = match raw_term::window_size() {
+        Ok((c, r)) => (c, r),
+        Err(_) => (cols, rows),
+    };
+
+    let pty_req = PtyRequest {
+        term,
+        cols: eff_cols,
+        rows: eff_rows,
+        pixel_w: 0,
+        pixel_h: 0,
+    };
+    mux.send_request(handle.local_id, "pty-req", true, pty_req.encode())
+        .await
+        .map_err(|e| Error::Config(format!("send pty-req: {e}")))?;
+    match handle.reply_rx.recv().await {
+        Some(true) => {}
+        _ => {
+            warn!("server refused pty-req (server not built or configured for shell)");
+            return Ok(126);
+        }
+    }
+
+    mux.send_request(handle.local_id, "shell", true, vec![])
+        .await
+        .map_err(|e| Error::Config(format!("send shell: {e}")))?;
+    match handle.reply_rx.recv().await {
+        Some(true) => {}
+        _ => {
+            warn!("server refused shell");
+            return Ok(126);
+        }
+    }
+
+    // Enter raw mode now. The guard restores cooked mode on
+    // Drop, including the panic path. If stdin isn't a tty
+    // (e.g. running inside `cargo test`), fall back to cooked
+    // mode and warn — the shell still works for paste-style
+    // input but Ctrl-C goes to the local process.
+    let _raw_guard = match raw_term::RawTerminal::enter() {
+        Ok(g) => Some(g),
+        Err(e) => {
+            warn!(error = %e, "could not put stdin in raw mode (running non-interactively?)");
+            None
+        }
+    };
+    info!(
+        cols = eff_cols,
+        rows = eff_rows,
+        "interactive shell open (raw mode); Ctrl-D or `exit` to close"
+    );
+
+    let local_id = handle.local_id;
+    let mux_for_in = mux.clone();
+    let stdin_task = tokio::spawn(async move {
+        let mut stdin = tokio::io::stdin();
+        let mut buf = vec![0u8; 8192];
+        loop {
+            match stdin.read(&mut buf).await {
+                Ok(0) => break,
+                Ok(n) => {
+                    if mux_for_in.send_data(local_id, &buf[..n]).await.is_err() {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = mux_for_in.send_eof(local_id).await;
+    });
+
+    // SIGWINCH handler: on terminal resize, send a
+    // `window-change` channel-Request with the new dimensions.
+    let mux_for_winch = mux.clone();
+    #[cfg(unix)]
+    let winch_task = tokio::spawn(async move {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut sig = match signal(SignalKind::window_change()) {
+            Ok(s) => s,
+            Err(_) => return,
+        };
+        while sig.recv().await.is_some() {
+            if let Ok((c, r)) = raw_term::window_size() {
+                let wc = evelin_channel::params::WindowChange {
+                    cols: c,
+                    rows: r,
+                    pixel_w: 0,
+                    pixel_h: 0,
+                };
+                let _ = mux_for_winch
+                    .send_request(local_id, "window-change", false, wc.encode())
+                    .await;
+            }
+        }
+    });
+    #[cfg(not(unix))]
+    let winch_task: tokio::task::JoinHandle<()> = tokio::spawn(async {});
+
+    let mut stdout = tokio::io::stdout();
+    let mut exit_code: i32 = 0;
+    loop {
+        tokio::select! {
+            data = handle.data_rx.recv() => {
+                match data {
+                    Some(chunk) => {
+                        let _ = stdout.write_all(&chunk).await;
+                        let _ = stdout.flush().await;
+                    }
+                    None => break,
+                }
+            }
+            req = handle.request_rx.recv() => {
+                let Some(req) = req else { break };
+                if req.request_type == "exit-status" {
+                    if let Ok(status) = ExitStatus::decode(&req.params) {
+                        exit_code = status.code;
+                    }
+                }
+            }
+        }
+    }
+    stdin_task.abort();
+    winch_task.abort();
+    // _raw_guard drops here — terminal restored.
+    Ok(exit_code)
+}
+
+// ---------- cp ----------
+
+fn parse_remote(spec: &str) -> Option<&str> {
+    spec.strip_prefix("remote:")
+}
+
+async fn run_cp(
+    mux: &Mux,
+    src: &str,
+    dst: &str,
+    mode: u32,
+    resume: bool,
+    resume_from_bytes: u64,
+) -> Result<i32> {
+    let cfg = progress::ProgressConfig::default();
+    match (parse_remote(src), parse_remote(dst)) {
+        (None, Some(remote_dst)) => {
+            let local = Path::new(src);
+            let bytes_before = std::fs::metadata(local)?.len();
+            let pb = progress::ProgressBarHandle::new_upload(src, dst, bytes_before, cfg);
+            // We don't currently get progress callbacks from the underlying
+            // filecopy implementation; for v1.4 we report start/finish.
+            // v1.5 will plumb a streaming progress callback through
+            // evelin-session::filecopy so the bar advances chunk-by-chunk.
+            pb.set_position(resume_from_bytes);
+            if resume {
+                if resume_from_bytes == 0 {
+                    pb.finish_aborted(0, "missing --resume-from-bytes");
+                    return Err(Error::Config(
+                        "cp --resume: must also pass --resume-from-bytes <N>; \
+                         N is the number of bytes the server already has \
+                         (i.e. the size of the .evelin.partial file)".into(),
+                    ));
+                }
+                if resume_from_bytes > bytes_before {
+                    pb.finish_aborted(resume_from_bytes, "resume offset > local size");
+                    return Err(Error::Config(format!(
+                        "cp --resume: resume_from_bytes ({}) exceeds local file size ({})",
+                        resume_from_bytes, bytes_before
+                    )));
+                }
+                if let Err(e) = evelin_session::filecopy::client_upload_resume(
+                    mux,
+                    local,
+                    remote_dst,
+                    mode,
+                    resume_from_bytes,
+                )
+                .await
+                {
+                    pb.finish_aborted(resume_from_bytes, &format!("{e}"));
+                    return Err(Error::Config(format!("resume upload: {e}")));
+                }
+                pb.finish_success(bytes_before);
+                info!(
+                    local = %src,
+                    remote = %remote_dst,
+                    total_bytes = bytes_before,
+                    resumed_from = resume_from_bytes,
+                    "resume upload ok"
+                );
+            } else {
+                // v2.5: pass progress callback so the indicatif bar
+                // updates live as bytes are transferred (was 0 B
+                // throughout in v2.4.x because no callback was wired).
+                let cb = pb.progress_cb();
+                if let Err(e) = evelin_session::filecopy::client_upload_with_progress(
+                    mux, local, remote_dst, mode, Some(cb)
+                ).await {
+                    pb.finish_aborted(0, &format!("{e}"));
+                    return Err(Error::Config(format!("upload: {e}")));
+                }
+                pb.finish_success(bytes_before);
+                info!(
+                    local = %src,
+                    remote = %remote_dst,
+                    bytes = bytes_before,
+                    "upload ok"
+                );
+            }
+            Ok(0)
+        }
+        (Some(remote_src), None) => {
+            if resume {
+                return Err(Error::Config(
+                    "cp --resume: only supported for uploads (not downloads) in v0.2".into(),
+                ));
+            }
+            let local = Path::new(dst);
+            let pb = progress::ProgressBarHandle::new_download(src, dst, cfg);
+            let cb = pb.progress_cb();
+            let n = match evelin_session::filecopy::client_download_with_progress(
+                mux, remote_src, local, Some(cb)
+            ).await {
+                Ok(n) => n,
+                Err(e) => {
+                    pb.finish_aborted(0, &format!("{e}"));
+                    return Err(Error::Config(format!("download: {e}")));
+                }
+            };
+            pb.finish_success(n);
+            info!(
+                remote = %remote_src,
+                local = %dst,
+                bytes = n,
+                "download ok"
+            );
+            Ok(0)
+        }
+        (None, None) => Err(Error::Config(
+            "cp: at least one of src/dst must be remote:/path".into(),
+        )),
+        (Some(_), Some(_)) => Err(Error::Config(
+            "cp: server-to-server transfers are not supported".into(),
+        )),
+    }
+}
+
+// ---------- forward (-L) ----------
+
+async fn run_forward(mux: Mux, spec: &str) -> Result<i32> {
+    let parts: Vec<&str> = spec.splitn(3, ':').collect();
+    if parts.len() != 3 {
+        return Err(Error::Config(
+            "forward: expected lport:remote_host:remote_port".into(),
+        ));
+    }
+    let lport: u16 = parts[0]
+        .parse()
+        .map_err(|_| Error::Config(format!("bad local port: {:?}", parts[0])))?;
+    let rhost = parts[1].to_string();
+    let rport: u16 = parts[2]
+        .parse()
+        .map_err(|_| Error::Config(format!("bad remote port: {:?}", parts[2])))?;
+
+    let listener = TcpListener::bind(("127.0.0.1", lport)).await?;
+    info!(
+        local = %format!("127.0.0.1:{lport}"),
+        remote = %format!("{rhost}:{rport}"),
+        "local-forward listening (-L); Ctrl-C to stop"
+    );
+
+    loop {
+        let (sock, peer) = listener.accept().await?;
+        let mux2 = mux.clone();
+        let rh = rhost.clone();
+        tokio::spawn(async move {
+            if let Err(e) = bridge_local_to_channel(mux2, sock, &rh, rport).await {
+                warn!(peer = %peer, error = %e, "forward bridge ended");
+            }
+        });
+    }
+}
+
+async fn bridge_local_to_channel(
+    mux: Mux,
+    mut local: TcpStream,
+    rhost: &str,
+    rport: u16,
+) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let target = DirectTcpip {
+        dst_host: rhost.to_string(),
+        dst_port: rport,
+        orig_host: "127.0.0.1".into(),
+        orig_port: 0,
+    };
+    let mut handle = mux.open("direct-tcpip", target.encode()).await?;
+    let (mut lr, mut lw) = local.split();
+    let mut buf = vec![0u8; 8192];
+
+    loop {
+        tokio::select! {
+            n = lr.read(&mut buf) => {
+                let n = n?;
+                if n == 0 {
+                    let _ = mux.send_eof(handle.local_id).await;
+                    break;
+                }
+                mux.send_data(handle.local_id, &buf[..n]).await?;
+            }
+            chunk = handle.data_rx.recv() => {
+                match chunk {
+                    Some(c) => {
+                        lw.write_all(&c).await?;
+                        lw.flush().await?;
+                    }
+                    None => break,
+                }
+            }
+        }
+    }
+    let _ = mux.send_close(handle.local_id).await;
+    Ok(())
+}
+
+// ---------- reverse forward (-R) ----------
+
+/// Parse `rport:lhost:lport` into the three pieces.
+fn parse_reverse_spec(spec: &str) -> Result<(u16, String, u16)> {
+    let parts: Vec<&str> = spec.splitn(3, ':').collect();
+    if parts.len() != 3 {
+        return Err(Error::Config(
+            "reverse-forward: expected remote_port:local_host:local_port".into(),
+        ));
+    }
+    let rport: u16 = parts[0]
+        .parse()
+        .map_err(|_| Error::Config(format!("bad remote port: {:?}", parts[0])))?;
+    let lhost = parts[1].to_string();
+    let lport: u16 = parts[2]
+        .parse()
+        .map_err(|_| Error::Config(format!("bad local port: {:?}", parts[2])))?;
+    Ok((rport, lhost, lport))
+}
+
+async fn run_reverse_forward(
+    mux: Mux,
+    bind_host: &str,
+    spec: &str,
+    routes: Arc<Mutex<HashMap<u16, (String, u16)>>>,
+) -> Result<i32> {
+    let (rport, lhost, lport) = parse_reverse_spec(spec)?;
+
+    // Register the route *before* opening the channel so that
+    // any inbound `forwarded-tcpip` arriving immediately after
+    // the server replies OpenOk can be matched.
+    {
+        let mut r = routes.lock().expect("routes mutex");
+        r.insert(rport, (lhost.clone(), lport));
+    }
+
+    let params = encode_bind(bind_host, rport);
+    let mut handle = mux
+        .open(REVERSE_FORWARD_CHANNEL_TYPE, params)
+        .await
+        .map_err(|e| Error::Config(format!("open reverse-forward: {e}")))?;
+
+    info!(
+        bind = %format!("{bind_host}:{rport}"),
+        local = %format!("{lhost}:{lport}"),
+        "reverse-forward control channel open; Ctrl-C to stop"
+    );
+
+    // Block until the control channel closes (Ctrl-C, server
+    // shutdown, etc).
+    let _ = (&mut handle.closed_rx).await;
+    Ok(0)
+}
+
+async fn dispatch_forwarded_tcpip(
+    mux: Mux,
+    open: InboundOpen,
+    routes: Arc<Mutex<HashMap<u16, (String, u16)>>>,
+) {
+    let target = match ForwardedTcpip::decode(&open.params) {
+        Ok(t) => t,
+        Err(_) => {
+            let _ = mux
+                .reject_inbound(open.peer_id, 7, "malformed forwarded-tcpip params")
+                .await;
+            drop(open.reply);
+            return;
+        }
+    };
+
+    // Look up which local destination this bound_port is for.
+    let dest = {
+        let r = routes.lock().expect("routes mutex");
+        r.get(&target.bound_port).cloned()
+    };
+    let Some((local_host, local_port)) = dest else {
+        warn!(
+            bound_port = target.bound_port,
+            "no route registered for inbound forwarded-tcpip"
+        );
+        let _ = mux
+            .reject_inbound(open.peer_id, 1, "no route for this bound port")
+            .await;
+        drop(open.reply);
+        return;
+    };
+
+    let handle = match mux.accept_inbound(open.peer_id, vec![]).await {
+        Ok(h) => h,
+        Err(e) => {
+            warn!(error = %e, "failed to accept forwarded-tcpip");
+            drop(open.reply);
+            return;
+        }
+    };
+    drop(open.reply);
+    if let Err(e) =
+        handle_inbound_forwarded_tcpip_client(mux, handle, local_host, local_port).await
+    {
+        warn!(error = %e, "forwarded-tcpip bridge ended");
+    }
+}
+
+// ---------- SOCKS5 dynamic proxy (-D) ----------
+//
+// Implements just enough of RFC 1928 to be useful:
+//   - method negotiation: only NO_AUTH (0x00) accepted
+//   - CONNECT command (0x01) — the dynamic-forward use case
+//   - address types: IPv4 (0x01), domain name (0x03), IPv6 (0x04)
+//   - reply codes: 0x00 success, 0x05 connection refused,
+//                   0x07 command not supported, 0x08 address
+//                   type not supported
+//
+// We deliberately do NOT support BIND or UDP ASSOCIATE — those
+// require a separate listener and their use cases (FTP active
+// mode, traceroute) don't fit a tunnel.
+
+async fn run_socks(mux: Mux, bind: &str, port: u16) -> Result<i32> {
+    if bind != "127.0.0.1" && bind != "::1" {
+        warn!(
+            bind = %bind,
+            "SOCKS bind on non-loopback interface is allowed but exposes the proxy to the network"
+        );
+    }
+    let listener = TcpListener::bind((bind, port)).await?;
+    info!(
+        socks = %format!("{bind}:{port}"),
+        "SOCKS5 dynamic proxy listening; Ctrl-C to stop"
+    );
+    loop {
+        let (sock, peer) = listener.accept().await?;
+        let mux2 = mux.clone();
+        tokio::spawn(async move {
+            if let Err(e) = handle_socks_conn(mux2, sock).await {
+                warn!(peer = %peer, error = %e, "socks conn ended");
+            }
+        });
+    }
+}
+
+async fn handle_socks_conn(
+    mux: Mux,
+    mut sock: TcpStream,
+) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    sock.set_nodelay(true).ok();
+
+    // ---- 1. method negotiation
+    // Client sends:  VER(1) | NMETHODS(1) | METHODS(NMETHODS)
+    let mut hdr = [0u8; 2];
+    sock.read_exact(&mut hdr).await?;
+    if hdr[0] != 0x05 {
+        return Err("not SOCKS5".into());
+    }
+    let nmethods = hdr[1] as usize;
+    let mut methods = vec![0u8; nmethods];
+    sock.read_exact(&mut methods).await?;
+    let supports_no_auth = methods.contains(&0x00);
+    // Reply: VER | METHOD (0x00 = no auth, 0xFF = no acceptable)
+    sock.write_all(&[0x05, if supports_no_auth { 0x00 } else { 0xff }])
+        .await?;
+    if !supports_no_auth {
+        return Err("client requires auth method we don't offer".into());
+    }
+
+    // ---- 2. request: VER(1) | CMD(1) | RSV(1) | ATYP(1) | ADDR | PORT(2)
+    let mut req = [0u8; 4];
+    sock.read_exact(&mut req).await?;
+    if req[0] != 0x05 {
+        return Err("bad SOCKS5 version on request".into());
+    }
+    let cmd = req[1];
+    let atyp = req[3];
+    if cmd != 0x01 {
+        // Reply: command-not-supported (0x07).
+        socks_reply(&mut sock, 0x07).await?;
+        return Err(format!("SOCKS5 cmd {cmd} not supported").into());
+    }
+
+    let host: String = match atyp {
+        0x01 => {
+            // IPv4
+            let mut buf = [0u8; 4];
+            sock.read_exact(&mut buf).await?;
+            format!("{}.{}.{}.{}", buf[0], buf[1], buf[2], buf[3])
+        }
+        0x03 => {
+            // domain
+            let mut len = [0u8; 1];
+            sock.read_exact(&mut len).await?;
+            let mut name = vec![0u8; len[0] as usize];
+            sock.read_exact(&mut name).await?;
+            String::from_utf8(name).map_err(|_| "non-UTF-8 SOCKS5 hostname")?
+        }
+        0x04 => {
+            // IPv6
+            let mut buf = [0u8; 16];
+            sock.read_exact(&mut buf).await?;
+            std::net::Ipv6Addr::from(buf).to_string()
+        }
+        _ => {
+            socks_reply(&mut sock, 0x08).await?;
+            return Err(format!("SOCKS5 atyp {atyp} not supported").into());
+        }
+    };
+    let mut port_bytes = [0u8; 2];
+    sock.read_exact(&mut port_bytes).await?;
+    let port = u16::from_be_bytes(port_bytes);
+
+    // ---- 3. open the direct-tcpip channel
+    let target = DirectTcpip {
+        dst_host: host.clone(),
+        dst_port: port,
+        orig_host: "127.0.0.1".into(),
+        orig_port: 0,
+    };
+    let mut handle = match mux.open("direct-tcpip", target.encode()).await {
+        Ok(h) => h,
+        Err(e) => {
+            socks_reply(&mut sock, 0x05).await?; // connection refused
+            return Err(format!("open direct-tcpip: {e}").into());
+        }
+    };
+
+    // SOCKS reply: success (0x00) with bound addr 0.0.0.0:0
+    // (we don't bother to expose the actual server-side bound
+    // addr — the client doesn't need it).
+    socks_reply(&mut sock, 0x00).await?;
+
+    // ---- 4. bridge: TCP ↔ channel
+    let (mut sr, mut sw) = sock.split();
+    let mut buf = vec![0u8; 8192];
+    loop {
+        tokio::select! {
+            n = sr.read(&mut buf) => {
+                let n = n?;
+                if n == 0 {
+                    let _ = mux.send_eof(handle.local_id).await;
+                    break;
+                }
+                mux.send_data(handle.local_id, &buf[..n]).await?;
+            }
+            chunk = handle.data_rx.recv() => {
+                match chunk {
+                    Some(c) => { sw.write_all(&c).await?; sw.flush().await?; }
+                    None => break,
+                }
+            }
+        }
+    }
+    let _ = mux.send_close(handle.local_id).await;
+    Ok(())
+}
+
+async fn socks_reply(sock: &mut TcpStream, rep: u8) -> std::io::Result<()> {
+    // VER | REP | RSV | ATYP=0x01 | BND.ADDR=0.0.0.0 | BND.PORT=0
+    let r = [0x05u8, rep, 0x00, 0x01, 0, 0, 0, 0, 0, 0];
+    sock.write_all(&r).await?;
+    sock.flush().await
+}

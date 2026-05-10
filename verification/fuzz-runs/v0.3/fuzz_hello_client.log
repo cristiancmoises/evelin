@@ -1,0 +1,5 @@
+#1048576	pulse  cov: 18 ft: 19 corp: 1/1b lim: 4096 exec/s: 524288 rss: 114Mb
+#2097152	pulse  cov: 18 ft: 19 corp: 1/1b lim: 4096 exec/s: 524288 rss: 192Mb
+#4194304	pulse  cov: 18 ft: 19 corp: 1/1b lim: 4096 exec/s: 524288 rss: 350Mb
+#7778017	DONE   cov: 18 ft: 19 corp: 1/1b lim: 4096 exec/s: 486126 rss: 616Mb
+Done 7778017 runs in 16 second(s)

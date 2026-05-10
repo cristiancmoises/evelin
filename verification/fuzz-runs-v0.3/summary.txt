@@ -1,0 +1,54 @@
+=== fuzz_filecopy_params (20s) ===
+#8388608	pulse  cov: 60 ft: 62 corp: 12/209b lim: 4096 exec/s: 419430 rss: 535Mb
+#8418648	DONE   cov: 60 ft: 62 corp: 12/209b lim: 4096 exec/s: 400888 rss: 535Mb
+Done 8418648 runs in 21 second(s)
+stat::number_of_executed_units: 8418648
+stat::average_exec_per_sec:     400888
+stat::new_units_added:          0
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              535
+=== fuzz_known_hosts (20s) ===
+"\\\000" # Uses: 3134
+###### End of recommended dictionary. ######
+Done 968459 runs in 21 second(s)
+stat::number_of_executed_units: 968459
+stat::average_exec_per_sec:     46117
+stat::new_units_added:          271
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              439
+=== fuzz_agent_proto (20s) ===
+#4194304	pulse  cov: 88 ft: 95 corp: 24/727b lim: 4096 exec/s: 246723 rss: 497Mb
+#5408704	DONE   cov: 88 ft: 95 corp: 24/727b lim: 4096 exec/s: 257557 rss: 498Mb
+Done 5408704 runs in 21 second(s)
+stat::number_of_executed_units: 5408704
+stat::average_exec_per_sec:     257557
+stat::new_units_added:          0
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              498
+=== fuzz_channel_msg (20s) ===
+#4194304	pulse  cov: 176 ft: 187 corp: 69/646b lim: 4096 exec/s: 246723 rss: 483Mb
+#5176000	DONE   cov: 176 ft: 187 corp: 69/646b lim: 4096 exec/s: 246476 rss: 507Mb
+Done 5176000 runs in 21 second(s)
+stat::number_of_executed_units: 5176000
+stat::average_exec_per_sec:     246476
+stat::new_units_added:          0
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              507
+=== fuzz_aead_open (20s) ===
+#262144	pulse  cov: 538 ft: 781 corp: 32/12804b lim: 4096 exec/s: 21845 rss: 378Mb
+#452041	DONE   cov: 538 ft: 781 corp: 32/12804b lim: 4096 exec/s: 21525 rss: 412Mb
+Done 452041 runs in 21 second(s)
+stat::number_of_executed_units: 452041
+stat::average_exec_per_sec:     21525
+stat::new_units_added:          0
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              412
+=== fuzz_authorized_keys (20s) ===
+"\001\205" # Uses: 500
+###### End of recommended dictionary. ######
+Done 523603 runs in 21 second(s)
+stat::number_of_executed_units: 523603
+stat::average_exec_per_sec:     24933
+stat::new_units_added:          248
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              486

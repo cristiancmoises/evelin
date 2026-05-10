@@ -1,0 +1,5 @@
+#4194304	pulse  cov: 88 ft: 93 corp: 24/665b lim: 4096 exec/s: 699050 rss: 488Mb
+#7359348	NEW    cov: 88 ft: 95 corp: 25/734b lim: 4096 exec/s: 669031 rss: 527Mb L: 69/165 MS: 3 ChangeBinInt-ChangeByte-InsertRepeatedBytes-
+#8388608	pulse  cov: 88 ft: 95 corp: 25/734b lim: 4096 exec/s: 699050 rss: 528Mb
+#10635568	DONE   cov: 88 ft: 95 corp: 25/734b lim: 4096 exec/s: 664723 rss: 528Mb
+Done 10635568 runs in 16 second(s)

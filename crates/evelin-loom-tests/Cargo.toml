@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+[package]
+name        = "evelin-loom-tests"
+version.workspace    = true
+edition.workspace    = true
+rust-version.workspace = true
+license.workspace    = true
+publish     = false
+description = "Loom-based interleaving tests for evelin v1.5 concurrency primitives. Build/run with RUSTFLAGS='--cfg loom'."
+
+# This crate only contains tests, no library code. Tests run under
+# loom's deterministic scheduler to prove that the v1.5 multithreaded
+# rate-limiter, audit-log writer, and identity-cap registry are free
+# of races, deadlocks, and use-after-free bugs across all possible
+# thread interleavings.
+
+[lib]
+path = "src/lib.rs"
+
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
+
+[features]
+default = []
+
+# Declare the `loom` cfg so rustc's check-cfg lint doesn't
+# complain. Loom tests are activated by passing
+# `RUSTFLAGS="--cfg loom"` on the command line, not by a Cargo
+# feature; the cfg flag and the feature flag are different things.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)'] }

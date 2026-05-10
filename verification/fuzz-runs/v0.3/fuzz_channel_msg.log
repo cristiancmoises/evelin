@@ -1,0 +1,5 @@
+#4194304	pulse  cov: 176 ft: 187 corp: 65/591b lim: 4096 exec/s: 699050 rss: 483Mb
+#7517198	REDUCE cov: 176 ft: 187 corp: 65/590b lim: 4096 exec/s: 683381 rss: 511Mb L: 10/17 MS: 4 ChangeBinInt-ChangeBinInt-CrossOver-EraseBytes-
+#8388608	pulse  cov: 176 ft: 187 corp: 65/590b lim: 4096 exec/s: 699050 rss: 511Mb
+#10495874	DONE   cov: 176 ft: 187 corp: 65/590b lim: 4096 exec/s: 655992 rss: 512Mb
+Done 10495874 runs in 16 second(s)

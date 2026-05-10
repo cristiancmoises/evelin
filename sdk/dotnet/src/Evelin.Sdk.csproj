@@ -1,0 +1,16 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PackageId>Evelin.Sdk</PackageId>
+    <Version>1.4.0</Version>
+    <Authors>SecurityOps</Authors>
+    <Description>Idiomatic .NET SDK for the evelin post-quantum secure communication protocol. Wraps libevelin via source-generated P/Invoke (LibraryImport).</Description>
+    <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
+    <RepositoryUrl>https://forgejo.securityops.co/evelin/evelin</RepositoryUrl>
+    <PackageTags>ssh;post-quantum;ml-kem;ml-dsa;security;crypto</PackageTags>
+  </PropertyGroup>
+</Project>

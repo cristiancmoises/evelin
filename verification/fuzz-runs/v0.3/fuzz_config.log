@@ -1,0 +1,5 @@
+#420565	REDUCE cov: 2873 ft: 7902 corp: 1109/46Kb lim: 2079 exec/s: 28037 rss: 483Mb L: 16/1571 MS: 1 EraseBytes-
+#420693	REDUCE cov: 2873 ft: 7902 corp: 1109/46Kb lim: 2079 exec/s: 28046 rss: 483Mb L: 40/1571 MS: 3 InsertByte-ChangeBinInt-EraseBytes-
+#421199	REDUCE cov: 2873 ft: 7902 corp: 1109/46Kb lim: 2079 exec/s: 28079 rss: 483Mb L: 58/1571 MS: 1 EraseBytes-
+#421519	DONE   cov: 2873 ft: 7902 corp: 1109/46Kb lim: 2079 exec/s: 26344 rss: 483Mb
+Done 421519 runs in 16 second(s)

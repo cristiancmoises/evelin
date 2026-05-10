@@ -1,0 +1,60 @@
+warning: missing documentation for a constant
+  --> crates/evelin-core/src/protocol.rs:80:5
+   |
+80 |     pub const C2S_KEY: &[u8] = b"evelin v1 c2s key";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> crates/evelin-core/src/lib.rs:10:9
+   |
+10 | #![warn(missing_docs, missing_debug_implementations)]
+   |         ^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> crates/evelin-core/src/protocol.rs:81:5
+   |
+81 |     pub const S2C_KEY: &[u8] = b"evelin v1 s2c key";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> crates/evelin-core/src/protocol.rs:82:5
+   |
+82 |     pub const EXPORTER: &[u8] = b"evelin v1 exporter";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> crates/evelin-core/src/protocol.rs:89:5
+   |
+89 |     pub const HELLO_CLIENT: &[u8] = b"evelin/1/hello-client";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> crates/evelin-core/src/protocol.rs:90:5
+   |
+90 |     pub const HELLO_SERVER: &[u8] = b"evelin/1/hello-server";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> crates/evelin-core/src/protocol.rs:91:5
+   |
+91 |     pub const FINISH: &[u8] = b"evelin/1/finish";
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `evelin-core` (lib) generated 6 warnings
+   Compiling evelin-record v0.1.0 (/home/claude/evelin/crates/evelin-record)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.91s
+     Running unittests src/lib.rs (target/miri/x86_64-unknown-linux-gnu/debug/deps/evelin_record-81786c33271e398c)
+
+running 3 tests
+test tests::empty_frame_is_rejected_on_recv ... ok
+test tests::oversized_frame_rejected_at_send ... ok
+test tests::send_recv_roundtrip ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 50.28s
+
+   Doc-tests evelin_record
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

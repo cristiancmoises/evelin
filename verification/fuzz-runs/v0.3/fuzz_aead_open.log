@@ -1,0 +1,5 @@
+#857874	REDUCE cov: 538 ft: 781 corp: 32/12813b lim: 4096 exec/s: 71489 rss: 431Mb L: 497/2129 MS: 2 ShuffleBytes-EraseBytes-
+#902157	REDUCE cov: 538 ft: 781 corp: 32/12812b lim: 4096 exec/s: 69396 rss: 446Mb L: 1105/2129 MS: 3 EraseBytes-PersAutoDict-InsertRepeatedBytes- DE: "\000\000"-
+#1048576	pulse  cov: 538 ft: 781 corp: 32/12812b lim: 4096 exec/s: 69905 rss: 461Mb
+#1082877	DONE   cov: 538 ft: 781 corp: 32/12812b lim: 4096 exec/s: 67679 rss: 461Mb
+Done 1082877 runs in 16 second(s)

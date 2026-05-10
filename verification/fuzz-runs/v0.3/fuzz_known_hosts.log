@@ -1,0 +1,5 @@
+#1002321	REDUCE cov: 272 ft: 1270 corp: 296/81Kb lim: 4096 exec/s: 71594 rss: 494Mb L: 466/3947 MS: 2 ShuffleBytes-EraseBytes-
+#1026404	REDUCE cov: 272 ft: 1270 corp: 296/81Kb lim: 4096 exec/s: 68426 rss: 499Mb L: 189/3947 MS: 2 EraseBytes-CopyPart-
+#1027295	REDUCE cov: 272 ft: 1270 corp: 296/81Kb lim: 4096 exec/s: 68486 rss: 499Mb L: 2139/3947 MS: 1 EraseBytes-
+#1027805	DONE   cov: 272 ft: 1270 corp: 296/81Kb lim: 4096 exec/s: 64237 rss: 500Mb
+Done 1027805 runs in 16 second(s)
