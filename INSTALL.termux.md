@@ -28,7 +28,7 @@ doesn't use Landlock or seccomp anyway, so this is fine.
 #    - Termux:Storage:Mount → use Files app
 #    - termux-fs:// or rclone if you're set up
 #    - Or curl/wget directly:
-curl -L -o evelin-client.deb https://your-server/evelin-client_2.5.0-1_aarch64.deb
+curl -L -o evelin-client.deb https://git.securityops.co/cristiancmoises/evelin/releases/download/v2.5/evelin-client_2.5.0-1_aarch64.deb
 
 # 2. Install
 dpkg -i evelin-client.deb
@@ -45,7 +45,7 @@ permissions), you can extract the standalone tarball:
 
 ```bash
 # 1. Get the tarball
-curl -L -o evelin.tgz https://your-server/evelin-v2.5.0-android-aarch64.tar.gz
+curl -L -o evelin.tgz https://git.securityops.co/cristiancmoises/evelin/releases/download/v2.5/evelin-v2.5.0-android-aarch64.tar.gz
 
 # 2. Extract
 mkdir -p ~/evelin
