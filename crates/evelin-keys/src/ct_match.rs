@@ -47,7 +47,10 @@
 //! assert!(!allow.contains(&[0xccu8; 32]));
 //! ```
 
-use core::sync::atomic::{compiler_fence, Ordering};
+// v2.9: `subtle::ConstantTimeEq` replaced the hand-rolled
+// constant-time byte comparison; the manual compiler_fence is no
+// longer needed because `subtle` handles optimization-barrier
+// concerns internally.
 
 /// Constant-time-comparison fingerprint allow-list. Lookup time
 /// depends only on the *length* of the list, not on which (if
@@ -74,24 +77,20 @@ impl FingerprintAllowList {
     /// True iff `fp` matches any entry. Constant-time over the
     /// list length.
     ///
-    /// Implementation detail: we OR the per-entry equality
-    /// results into a single accumulator and only convert to
-    /// `bool` at the end. The `compiler_fence` calls bracket
-    /// the comparison loop so that LLVM cannot lift the
-    /// conditional out and short-circuit.
+    /// v2.9: now delegates the byte comparison to
+    /// `subtle::ConstantTimeEq` rather than the hand-rolled
+    /// `ct_eq_32`. `subtle` is an audited, widely-reviewed
+    /// constant-time primitives crate and is already a workspace
+    /// dependency; preferring it over bespoke bit-twiddling
+    /// reduces the chance of a compiler optimizing our own
+    /// branchless code back into a branch.
     pub fn contains(&self, fp: &[u8; 32]) -> bool {
-        compiler_fence(Ordering::SeqCst);
-        let mut hit: u8 = 0;
+        use subtle::ConstantTimeEq;
+        let mut hit = subtle::Choice::from(0u8);
         for entry in &self.entries {
-            // ct_eq_32 returns 0xff on equal, 0x00 on differ.
-            // OR into the accumulator so the loop body is
-            // always executed regardless of an earlier match.
-            hit |= ct_eq_32(entry, fp);
+            hit |= entry.ct_eq(fp);
         }
-        compiler_fence(Ordering::SeqCst);
-        // After the loop, `hit` is either 0x00 (no match) or
-        // 0xff (at least one match). Convert via the high bit.
-        (hit >> 7) == 1
+        hit.unwrap_u8() == 1
     }
 
     /// Number of entries.
@@ -117,23 +116,6 @@ impl FromIterator<[u8; 32]> for FingerprintAllowList {
             entries: iter.into_iter().collect(),
         }
     }
-}
-
-/// Constant-time byte-array equality returning 0xff if equal,
-/// 0x00 otherwise. Inlining is forbidden so the compiler can't
-/// see the loop body and decide to bail out early.
-#[inline(never)]
-fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> u8 {
-    let mut diff: u8 = 0;
-    for i in 0..32 {
-        diff |= a[i] ^ b[i];
-    }
-    // `diff == 0` → all bytes equal → return 0xff.
-    // `diff != 0` → at least one byte differs → return 0x00.
-    // Implemented branchlessly: subtract 1 from `diff != 0 as u8`
-    // (which is 0 or 1) and we get 0xff or 0x00 by underflow.
-    let nonzero: u8 = ((diff | diff.wrapping_neg()) >> 7) & 1;
-    nonzero.wrapping_sub(1)
 }
 
 #[cfg(test)]
@@ -169,30 +151,6 @@ mod tests {
         assert!(allow.contains(&[2u8; 32]));
         assert!(allow.contains(&[3u8; 32]));
         assert!(!allow.contains(&[4u8; 32]));
-    }
-
-    #[test]
-    fn ct_eq_32_returns_ff_on_equal() {
-        let a = [0x42u8; 32];
-        let b = [0x42u8; 32];
-        assert_eq!(ct_eq_32(&a, &b), 0xff);
-    }
-
-    #[test]
-    fn ct_eq_32_returns_00_on_differ_anywhere() {
-        let a = [0x42u8; 32];
-        // Differ at byte 0
-        let mut b = a;
-        b[0] = 0x43;
-        assert_eq!(ct_eq_32(&a, &b), 0x00);
-        // Differ at byte 31 (last)
-        let mut b = a;
-        b[31] = 0x43;
-        assert_eq!(ct_eq_32(&a, &b), 0x00);
-        // Differ at one bit only
-        let mut b = a;
-        b[15] ^= 0x01;
-        assert_eq!(ct_eq_32(&a, &b), 0x00);
     }
 
     #[test]

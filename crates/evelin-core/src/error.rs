@@ -58,6 +58,16 @@ pub enum Error {
     /// torn down; rekeying is not implemented in v0.1.
     #[error("sequence counter exhausted")]
     SequenceExhausted,
+
+    /// v2.8: defense-in-depth nonce-reuse detection. A `seal()`
+    /// call attempted to use a counter value not greater than
+    /// the highest previously used for this (key, direction)
+    /// pair. The connection MUST be torn down; this indicates
+    /// memory corruption or a serious logic bug. The error is
+    /// intentionally unhelpful — callers should fail loudly and
+    /// not retry.
+    #[error("nonce reuse detected — connection compromised")]
+    NonceReuseDetected,
 }
 
 /// Marker that a value cannot be Display'd — used to keep

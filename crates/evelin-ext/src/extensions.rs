@@ -1,14 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 // REVIEWED BY: SecurityOps internal v1.8 audit, 2026-05-10, v1.8.0-internal-review
 
-//! `EVLN-EXT-1.5` extension negotiation (v1.5.0).
+//! `EVLN-EXT-1.5` extension negotiation primitive (v1.5.0).
 //!
-//! This module defines the bitfield exchanged by v1.5+ peers in the
-//! second handshake flight. v1.4 peers omit the extension entirely;
-//! both sides treat its absence as "all bits zero", which means the
-//! session falls back to v1.4 behaviour.
+//! ## Status (corrected in v3.4): provided, but NOT wired into the
+//! live connection path
 //!
-//! ## Wire format
+//! This module provides the **data type and combination logic** for
+//! a future negotiated-extension mechanism. As of v3.4 it is **not**
+//! exchanged on the wire by the shipping client or server: the live
+//! connection path (see `evelin-client`/`evelin-server` `main`)
+//! performs the handshake and then constructs the record layer at
+//! **fixed build-time defaults** — it does not send or parse an
+//! extension advertisement. The `Extensions` type is used only by
+//! this crate's tests and the server CVE-regression tests.
+//!
+//! Practically this means the features below are controlled by the
+//! build defaults, NOT by negotiation:
+//!
+//! - **Frame size**: since v2.5 the record layer defaults both
+//!   sender and receiver to `MAX_FRAME_LEN_BIG` (1 MiB)
+//!   unconditionally. The `BIG_FRAME` bit is therefore not needed to
+//!   unlock large frames, and is not negotiated.
+//! - **Pipeline depth / resume**: not wired to this bitfield in the
+//!   live path either.
+//!
+//! ## Why there is NO live downgrade vulnerability today
+//!
+//! A downgrade attack strips a negotiated option on the wire. There
+//! is no extension negotiation on the wire to strip: both peers use
+//! the same fixed build-time frame size, so an active attacker
+//! cannot force a weaker setting by tampering with an advertisement
+//! that is never sent. The absence of negotiation is, for now, the
+//! reason downgrade is not reachable — not a transcript binding.
+//!
+//! ## Wire format (of the primitive, if/when it is wired in)
 //!
 //! Two bytes, big-endian. v1.5 defines bits 0–2:
 //!
@@ -19,26 +45,41 @@
 //! | 2    | `PIPELINE`  | Allow up-to-N records in flight per direction. |
 //! | 3-15 | reserved    | Must be sent as zero, ignored on receipt.      |
 //!
-//! ## Negotiation rule
+//! ## Negotiation rule (of the primitive)
 //!
 //! Each peer advertises its supported set. Agreed = local AND peer.
 //! No peer can unilaterally enable a feature; both must support it.
+//! This `agree()` logic is implemented and tested here; it is simply
+//! not driven by any live wire exchange yet.
 //!
-//! ## Why not a TLV
+//! ## REQUIRED property if this is ever wired into the handshake
 //!
-//! A bitfield is fixed-size (no length prefix to fuzz), atomic to
-//! parse (no parser bugs possible), and covers all v1.5 features
-//! with capacity for v1.6+ growth. If we ever need string- or
-//! length-typed extensions we'll add a separate negotiated TLV blob,
-//! not stretch this primitive.
+//! If a future version exchanges this bitfield during connection
+//! setup, the advertised bytes from BOTH peers MUST be folded into
+//! the signed handshake transcript (e.g. via a new
+//! `transcript_label::EXTENSIONS` label, alongside the existing
+//! HELLO_CLIENT / HELLO_SERVER / FINISH labels), so that stripping
+//! or flipping a bit on the wire makes the two transcripts diverge
+//! and the transcript signature fail. The transcript today
+//! (`HelloClient`/`HelloServer` bodies = kem material || id key ||
+//! nonce) does NOT contain extension bits, because no extension
+//! bits are exchanged. The regression test
+//! `live_frame_size_is_fixed_default_not_negotiated` (in
+//! `evelin-record`) pins the current fixed-default behaviour so this
+//! requirement is not forgotten when negotiation is added.
 //!
-//! ## Downgrade resistance
+//! ## Note on the Tamarin model
 //!
-//! The advertised bitfield is part of the signed transcript. An
-//! attacker cannot strip a bit on the wire because the receiver's
-//! transcript would diverge from the sender's, and the signature
-//! over the transcript would fail. See the Tamarin lemma
-//! `downgrade_resistance` (added in v1.5).
+//! `verification/tamarin/evelin-v1.5-extensions.spthy` contains a
+//! `downgrade_resistance` lemma, but it is marked **OPEN** (stated,
+//! not machine-proven — no prover is run in this environment), and
+//! that model assumes a hybrid `X25519_shared` KEX that the
+//! transport does not implement (see the v3.3 correction: the
+//! handshake is single ML-KEM-1024 + single ML-DSA-87). The lemma
+//! therefore documents an intended property of an aspirational
+//! design, not a verified property of the shipping code. Do not cite
+//! it as proof of downgrade resistance for the current
+//! implementation.
 
 use std::fmt;
 

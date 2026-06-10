@@ -459,7 +459,7 @@ of it. Each is documented elsewhere; this list is just an index.
 - **Multi-signer release verification.** If you're going to
   distribute Evelin builds yourself, the `evelin-multisig-verify`
   binary + `scripts/multisig-verify.sh` enforce m-of-n release
-  signing. See [`verification/VALIDATION_REPORT.md`](verification/VALIDATION_REPORT.md)
+  signing. See [`verification/VERIFICATION_STATUS.md`](../verification/VERIFICATION_STATUS.md)
   for the validated 10-scenario ceremony flow.
 
 ## Running the server as a long-lived service

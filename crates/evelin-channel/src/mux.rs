@@ -26,7 +26,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot, Mutex};
 use tokio::task::JoinHandle;
 
-use crate::wire::{ChannelMsg, MAX_DATA_LEN};
+use crate::wire::{request_encoded_len, ChannelMsg, DATA_OVERHEAD, MAX_DATA_LEN};
 
 /// User-visible channel handle (one half of an opened channel).
 ///
@@ -99,6 +99,21 @@ struct MuxInner {
     /// Outbound message queue. The writer task pulls messages
     /// from here and serializes via the RecordSender.
     out_tx: mpsc::Sender<ChannelMsg>,
+    /// v4.1: largest plaintext one record can carry on THIS
+    /// connection — `sender.max_frame_len() - AEAD_TAG_LEN`,
+    /// captured at spawn (after any v2-negotiated
+    /// `set_max_frame_len`). Used to pre-flight Requests so an
+    /// oversized one fails its own call instead of killing the
+    /// connection in the writer task.
+    max_record_plaintext: usize,
+    /// v4.1: largest Data payload per record on THIS connection —
+    /// `min(max_record_plaintext - DATA_OVERHEAD, MAX_DATA_LEN)`.
+    /// Replaces the static `MAX_DATA_LEN` chunking in `send_data`,
+    /// which silently assumed the build-default 1 MiB frame: under a
+    /// v2-negotiated smaller frame (e.g. 16 KiB), a 1020 KiB chunk
+    /// would exceed the record limit and the writer task would kill
+    /// the connection mid-transfer.
+    max_data_chunk: usize,
 }
 
 struct MuxState {
@@ -123,12 +138,25 @@ impl Mux {
         let (out_tx, out_rx) = mpsc::channel::<ChannelMsg>(64);
         let (open_tx, open_rx) = mpsc::channel::<InboundOpen>(16);
 
+        // v4.1: capture the LIVE frame budget. The binaries apply
+        // any v2-negotiated frame size via `set_max_frame_len`
+        // *before* spawning the mux, so this reflects the negotiated
+        // value (or the build default on v1). The record layer
+        // refuses plaintexts above `max_frame_len - AEAD_TAG_LEN`;
+        // size everything against that, not against constants.
+        let max_record_plaintext = sender.max_plaintext_len();
+        let max_data_chunk = max_record_plaintext
+            .saturating_sub(DATA_OVERHEAD)
+            .clamp(1, MAX_DATA_LEN);
+
         let inner = Arc::new(MuxInner {
             state: Mutex::new(MuxState {
                 next_local_id: 1,
                 channels: HashMap::new(),
             }),
             out_tx,
+            max_record_plaintext,
+            max_data_chunk,
         });
 
         let writer_task = tokio::spawn(writer_loop(sender, out_rx));
@@ -202,11 +230,15 @@ impl Mux {
         }
     }
 
-    /// Send raw data on a channel. Splits into MAX_DATA_LEN
-    /// chunks if needed.
+    /// Send raw data on a channel. Splits into chunks sized to the
+    /// connection's live record frame budget (v4.1: the
+    /// v2-negotiated frame size when present, else the build
+    /// default), never exceeding `MAX_DATA_LEN`. Order and stream
+    /// semantics are unchanged by splitting — a channel's byte
+    /// stream is the concatenation of its Data payloads.
     pub async fn send_data(&self, local_id: u32, data: &[u8]) -> Result<(), MuxError> {
         let remote_id = self.lookup_remote_id(local_id).await?;
-        for chunk in data.chunks(MAX_DATA_LEN) {
+        for chunk in data.chunks(self.inner.max_data_chunk) {
             self.inner
                 .out_tx
                 .send(ChannelMsg::Data {
@@ -221,6 +253,14 @@ impl Mux {
 
     /// Send a Request. If `want_reply` is true the caller must
     /// drain `ChannelHandle.reply_rx` to learn success/failure.
+    ///
+    /// v4.1: a Request is one semantic message and cannot be
+    /// fragmented, so its encoded size must fit one record. Under a
+    /// v2-negotiated frame smaller than `MAX_PARAM_LEN`, a legal
+    /// (≤ 64 KiB-param) request can exceed the frame budget; that
+    /// now fails THIS call with `RequestTooLarge` instead of
+    /// erroring in the writer task and killing the whole
+    /// connection.
     pub async fn send_request(
         &self,
         local_id: u32,
@@ -228,6 +268,13 @@ impl Mux {
         want_reply: bool,
         params: Vec<u8>,
     ) -> Result<(), MuxError> {
+        let encoded = request_encoded_len(request_type.len(), params.len());
+        if encoded > self.inner.max_record_plaintext {
+            return Err(MuxError::RequestTooLarge {
+                encoded,
+                limit: self.inner.max_record_plaintext,
+            });
+        }
         let remote_id = self.lookup_remote_id(local_id).await?;
         self.inner
             .out_tx
@@ -396,6 +443,11 @@ pub enum MuxError {
     ChannelNotOpen(u32),
     #[error("channel id space exhausted")]
     IdSpaceExhausted,
+    #[error(
+        "request too large for the negotiated frame ({encoded} > {limit} bytes); \
+         requests cannot be fragmented"
+    )]
+    RequestTooLarge { encoded: usize, limit: usize },
     #[error("writer task is dead")]
     WriterDead,
     #[error("open rejected by peer: {0:?}")]
@@ -409,9 +461,45 @@ async fn writer_loop<W>(
 where
     W: AsyncWrite + Unpin,
 {
-    while let Some(msg) = out_rx.recv().await {
-        let body = msg.encode()?;
-        sender.send(&body).await?;
+    // v3.1: coalesce writes. When the application queues several
+    // channel messages back-to-back (the common streaming case —
+    // e.g. a multi-MiB filecopy split into 1 MiB records), we push
+    // each into the writer's buffer without flushing, then flush
+    // once when the queue drains. Previously every record forced a
+    // flush → one syscall + one TCP segment per record, which
+    // throttled throughput well below the AEAD's capacity.
+    //
+    // Correctness: the bytes written are identical to the old
+    // path; only the flush timing changes. We always flush before
+    // blocking on an empty channel, so a lone message is never
+    // left stuck in the buffer waiting for a second message that
+    // may never come (no added latency for request/response use).
+    while let Some(first) = out_rx.recv().await {
+        // v3.2: hand the owned encode() buffer to the record layer,
+        // which seals it in place — no fresh full-frame ciphertext
+        // allocation/copy per record.
+        let body = first.encode()?;
+        sender.send_owned_no_flush(body).await?;
+
+        // Drain any messages already queued without blocking, so a
+        // burst becomes one flush instead of N.
+        loop {
+            match out_rx.try_recv() {
+                Ok(msg) => {
+                    let body = msg.encode()?;
+                    sender.send_owned_no_flush(body).await?;
+                }
+                Err(mpsc::error::TryRecvError::Empty) => break,
+                Err(mpsc::error::TryRecvError::Disconnected) => {
+                    // Senders gone; flush what we have and exit.
+                    sender.flush().await?;
+                    return Ok(());
+                }
+            }
+        }
+
+        // Queue momentarily empty → put the burst on the wire.
+        sender.flush().await?;
     }
     Ok(())
 }

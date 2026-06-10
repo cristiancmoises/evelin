@@ -26,6 +26,32 @@ TCP listen address.  Required.  Bind to
 for local-only;
 .Sq 0.0.0.0
 for all interfaces.
+.It Cm max_protocol_version Ar 1|2
+Maximum handshake protocol version.  Optional; default
+.Sq 1 .
+.Sq 1
+accepts only protocol-v1 clients (byte-identical to pre-v4.0 on the
+wire).
+.Sq 2
+additionally accepts opt-in protocol-v2 clients, which negotiate a
+transcript-bound, downgrade-resistant capability block (e.g. the
+maximum record frame size); v1 clients still complete a v1
+handshake.  Values other than 1 or 2 are rejected at startup.  Both
+client and server must set
+.Sq 2
+to use protocol v2.
+.It Cm max_frame_kib Ar kib
+Largest record frame this side will accept, in KiB, advertised in
+the protocol-v2 capability offer; the live value becomes
+min(ours, peer's).  Optional; default
+.Sq 1024 .
+Must be a power of two in [16, 1024]; anything else is rejected at
+startup.  Only meaningful with
+.Sq max_protocol_version = 2
+\(a non-default value under v1 logs a startup warning\).
+Set below 1024 only when BOTH peers run Evelin 4.1.0 or newer: a
+4.0.0 peer that negotiates a frame below 1 MiB has a known defect
+\(v4.0.0 ERRATA E-2\) and drops the connection on bulk transfer.
 .It Cm identity_key Ar path
 Server long-term ML-DSA-87 identity key file.  Required.
 Mode must be
@@ -68,7 +94,14 @@ Enable filecopy channel type.  Default: false.
 .It Cm chroot Ar path
 Optional chroot for filecopy operations.
 .It Cm max_file_size Ar bytes
-Reject files exceeding this size.  Default: 1 GiB.
+v2.6: Per-transfer upload size cap enforced by the server.
+.Ar 0
+(the default) means no policy-level limit; the receiver's disk
+space is the only bound.  Non-zero rejects uploads where the
+declared file size exceeds this value with
+.Em PolicyDenied .
+Operators on shared/multi-tenant hosts should set this to a
+tight value, e.g. 5_000_000_000 for 5 GB.
 .El
 .Ss [ratelimit]
 .Bl -tag -width "ban_duration_seconds"
@@ -206,6 +239,14 @@ who need the previous behaviour set it explicitly.
 .Sy io_uring_profile
 reserved for v1.9+; non-"off" values produce a startup error.
 .El
+v4.1.0:
+.Sy max_frame_kib
+\(operator-tunable v2 frame advertisement; default 1024, byte-identical offer\).
+.Pp
+v4.0.0:
+.Sy max_protocol_version
+\(opt-in protocol v2 capability negotiation; default 1, byte-identical v1\).
+.Pp
 .Sh AUTHORS
 .An SecurityOps Aq Mt sac@securityops.co
 .Sh BUGS

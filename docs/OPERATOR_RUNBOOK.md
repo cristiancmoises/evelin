@@ -424,7 +424,7 @@ Zero-downtime upgrade (recommended for production):
 | `[runtime].worker_threads` | 0 (auto) | tokio multi-thread |
 | `[runtime].pipeline_depth` | 1 | v1.6+: PIPELINE |
 | `[runtime].allow_big_frame` | false | v1.6+: BIG_FRAME |
-| `[runtime].io_uring_profile` | "off" | **v1.8 reserved**; non-"off" is a startup error (see `docs/EVAL_IO_URING.md`) |
+| `[runtime].io_uring_profile` | "off" | **v1.8 reserved**; non-"off" is a startup error (decision recorded in CHANGELOG v1.8) |
 | `[reuseport].enabled` | false | Linux only |
 | `[resume].enabled` | false | v1.6+: ticket resumption |
 | `[resume].max_age_secs` | **172800 (48h)** | **v1.8 changed from v1.7's 604800** |
@@ -438,10 +438,8 @@ Zero-downtime upgrade (recommended for production):
 
 - `man 8 evelin-server` — the full operator man page
 - `man 5 evelin.conf` — every config key documented
-- `docs/V1_8_AUDIT_REPORT.md` — what changed in v1.8 and why
+- CHANGELOG v1.8 — what changed in v1.8 and why
 - `docs/THREAT_MODEL_0RTT.md` — why 0-RTT is not in v1.8
-- `docs/EVAL_IO_URING.md` — why io_uring is reserved but not
-  implemented
 - `SECURITY.md` — vulnerability reporting and disclosure policy
 
 ## 10. Getting help

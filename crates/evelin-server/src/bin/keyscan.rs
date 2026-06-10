@@ -80,7 +80,7 @@ async fn run(args: Args) -> Result<()> {
     let throwaway = sig::generate_keypair(&mut rng);
 
     let allow_anything = |_fp: &[u8; 32]| -> Result<()> { Ok(()) };
-    let (_st, hc_bytes) = ClientHandshake::start(throwaway, &allow_anything)?;
+    let (_st, hc_bytes) = ClientHandshake::start(throwaway, &allow_anything, None)?;
 
     let mut sock = tokio::time::timeout(timeout, TcpStream::connect(&args.addr))
         .await
@@ -99,7 +99,7 @@ async fn run(args: Args) -> Result<()> {
     // public key. We do NOT verify the server's signature —
     // there's no way to verify it without already trusting the
     // public key, which is precisely what we're trying to learn.
-    let hs = evelin_handshake::messages::HelloServer::decode(&hs_buf)?;
+    let hs = evelin_handshake::messages::HelloServer::decode(&hs_buf, false)?;
     let fp = hs.id_pk.fingerprint();
     let fp_hex = hex::encode(fp);
 

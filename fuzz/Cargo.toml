@@ -10,6 +10,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 toml = "0.8"
+# v2.6: tokio for the record-layer fuzz target (recv() is async).
+tokio = { version = "1", features = ["rt", "io-util", "macros"] }
 evelin-core      = { path = "../crates/evelin-core" }
 evelin-crypto    = { path = "../crates/evelin-crypto" }
 evelin-handshake = { path = "../crates/evelin-handshake" }
@@ -77,6 +79,14 @@ doc = false
 [[bin]]
 name = "fuzz_channel_msg"
 path = "fuzz_targets/fuzz_channel_msg.rs"
+test = false
+doc = false
+
+# v2.6: record-layer frame decode fuzz. Catches the v2.3-era
+# regression class (frame-size cap mismatch killing the writer).
+[[bin]]
+name = "fuzz_record_frame"
+path = "fuzz_targets/fuzz_record_frame.rs"
 test = false
 doc = false
 

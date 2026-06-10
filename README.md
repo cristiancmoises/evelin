@@ -2,19 +2,42 @@
 
 Post-quantum secure tunnel. SSH-shaped toolchain, Rust, ML-KEM-1024 + ML-DSA-87 + ChaCha20-Poly1305.
 
-**Version:** 2.5.0
+**Version:** 4.1.1
 **License:** AGPL-3.0-or-later or commercial (see `NOTICE`)
 **Status:** self-released; production-validated against 1× internet-exposed Debian 12 host since v2.0
 **Author:** Cristian Cezar Moisés / SecurityOps · `sac@securityops.co`
 
-## What's new in v2.5 (2026-05-10)
+## What's new in v4.1.1 (2026-06-10) — docs + live validation
 
-- **Filecopy at full link rate, finally.** The v2.3 → v2.4.2 throughput thrash is over: the record layer now defaults to 1 MiB max frame on both sender and receiver, and the channel layer's `MAX_DATA_LEN` is back at 1020 KiB. Wire-compat preserved (peers that send small frames keep working unchanged).
-- **Live progress bar in the CLI.** `ev cp` now updates the indicatif progress bar in real-time as bytes transfer, with throughput + ETA. Was stuck at 0 B in v2.4.x.
-- **`evelin-server --install-systemd-override`** subcommand. Writes the correct override.conf for shell-as-root deployments — undoes the implicit `NoNewPrivileges=1` cascade caused by the shipped unit's `RestrictSUIDSGID`/`LockPersonality`/etc directives. Eliminates the manual `tee` step.
-- **4 MiB regression test added.** `filecopy_4mib_throughput.rs` forces a multi-frame round-trip on every CI run, would have caught the v2.3 regression at PR time.
-- See `docs/V2_5_AUDIT_REPORT.md` for the full audit.
+- **`COMPARISON.md`**: honest Evelin↔OpenSSH comparison (verified OpenSSH 10.x PQ facts; losses stated plainly; no unbenchmarked performance claims).
+- **Full-binary connection validation** (`docs/V4_1_1_CONNECTION_VALIDATION.md`): live v2 handshake with negotiated 64 KiB frames, 1 MiB filecopy roundtrip byte-identical, v1 fallback, auth negatives, handshake+exec median 11.7 ms (loopback, 1 core). Closes dev.3 R-1.
+- **44 superseded narrative .md files removed** (manifest in CHANGELOG); zero dangling references. No code change.
 
+## What's new in v4.1.0 (2026-06-10) — deep-review release
+
+- **Operator-tunable frame size:** `max_frame_kib` (power of two in [16, 1024] KiB; default 1024 = byte-identical to v4.0.0) is advertised in the v2 offer; the negotiated min gates the record layer. Set below 1024 only when both peers are ≥ 4.1.0 (see ERRATA E-2). Honest note: this does not change measured single-core throughput (v3.7); its value is operational.
+- **Strict v2 offer validation:** a nonconforming offer (frame advertisement below the 16 KiB v1 base; malformed known-value shapes) now aborts the handshake coherently on both ends instead of being silently clamped. Intentional behaviour change, test-locked.
+- **Mux sized to the live frame budget:** data fragments to the negotiated frame and oversized Requests fail their own call (`RequestTooLarge`) instead of killing the connection — fixes v4.0.0 ERRATUM E-2.
+- **Four v4.0.0 errata published and corrected** (`docs/V4_0_0_ERRATA.md`): an inaccurate test-coverage claim in the GA audit (E-1), the mux frame defect (E-2), a non-compiling session test suite in the shipped source (E-3), lenient capability-value parsing (E-4).
+- 233 tests / 0 failures across 11 crates (changed crates run twice); clippy clean; audit 0 vulns; deny PASS. Full review record incl. provenance: `docs/V4_1_AUDIT_REPORT.md`.
+
+## What's new in v4.0.0 (2026-06-09) — GA
+
+**Protocol v2 reaches GA: opt-in, transcript-bound, downgrade-resistant capability negotiation.** Default deployments stay byte-identical to v1.4 — v2 is strictly opt-in (set `max_protocol_version = 2` on both ends).
+
+- **Downgrade resistance by construction:** the capability block lives in the signed handshake body (never the header); stripping/altering/injecting it — or rewriting the version — breaks the ML-DSA-87 signature and aborts the handshake. Backed by executable tests and a real-TCP integration test.
+- **Negotiated record frame size** (`MAX_FRAME_LOG2`) clamps the record layer (proven: a 128 KiB frame roundtrips over a v2 socket, impossible under v1's 16 KiB cap). `REKEY` is negotiated/exposed but reserved for a future asymmetric ML-KEM rekey (not wired to the always-on ratchet — that would be ceremony).
+- **Hardening:** `Capabilities::decode` gains ~570k-input property/fuzz coverage; `SECURITY.md` gains a v2 threat-model section; Tamarin + ProVerif models of the shipped v2 negotiation are added **STATED** (not machine-checked — no prover binary here).
+- **Honest limitations carried into GA:** the v2 formal models are STATED not PROVEN; throughput is unchanged from v3.7 (AEAD ceiling measured, bulk is single-core-contention-bound) — the negotiated frame size changes what the record layer accepts, not the measured single-core throughput.
+- Migration: no key/identity/ticket change; upgrade servers first (a v2 server still accepts v1 clients byte-identically), then clients. All gates green; full multi-platform packaging. See `docs/V4_0_0_AUDIT_REPORT.md`.
+
+## Older release notes
+
+The full per-release history (v0.1 → v4.0.0-dev.5) lives in [`CHANGELOG.md`](CHANGELOG.md); per-release audit reports ship, checksummed, with each release's artifacts.
+
+## Earlier releases (v3.4 and before)
+
+Condensed for brevity — see `CHANGELOG.md` for the full per-version history (v3.4 extension-negotiation claim correction, v3.3 crypto-claim correction, v3.2 allocation/copy reduction, v3.1 write-coalescing, v3.0 zeroization, and the v2.x security hardening arc).
 
 ## What it is
 
@@ -259,6 +282,5 @@ Don't open public issues for security vulnerabilities. See `SECURITY.md` for the
 - Clippy `-D warnings` clean
 - 134+ tests across the cryptographic and protocol crates
 - 6 fuzz targets, 50.4M iterations cumulative, 0 crashes (carried over from v0.3.0)
-- Tamarin formal model: 5/5 lemmas verified
-- ProVerif formal model: 10/10 queries proved
+- Formal models (primary handshake): **5 Tamarin lemmas + 8 ProVerif queries machine-checked** in the v0.1 proof ceremony (core secrecy, mutual authentication, perfect forward secrecy). A further 3 Tamarin lemmas + 2 ProVerif queries (ratchet / agent-binding / filecopy-integrity) are **stated but not yet machine-checked**, and the v1.5/v1.8 extension models are **stated + aspirational** (they model features not wired into the shipping code). Full per-lemma status: `verification/VERIFICATION_STATUS.md`. **Not** "fully formally verified" — see that file for the honest breakdown.
 - Reproducible builds verified across two independent hosts (carried over from v0.3.0)

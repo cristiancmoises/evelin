@@ -80,10 +80,15 @@ pub fn generate_keypair<R: CryptoRng + ?Sized>(rng: &mut R) -> SigSecretKey {
     let seed = kp.to_seed();
     let mut seed_arr = [0u8; ML_DSA_87_SEED_LEN];
     seed_arr.copy_from_slice(seed.as_slice());
-    SigSecretKey {
+    // v3.0: `SeedBytes(seed_arr)` COPIES the 32 secret seed bytes
+    // into the ZeroizeOnDrop wrapper; wipe the local copy so the
+    // signing-key seed doesn't linger on the stack.
+    let sk = SigSecretKey {
         seed: SeedBytes(seed_arr),
         kp,
-    }
+    };
+    seed_arr.zeroize();
+    sk
 }
 
 /// Generate a keypair using the system RNG.

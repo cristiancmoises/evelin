@@ -63,7 +63,15 @@ pub fn decode_bind(buf: &[u8]) -> Result<(String, u16), ReverseForwardError> {
     if n > 1024 {
         return Err(ReverseForwardError::BadParams);
     }
-    if buf.len() < 4 + n + 2 {
+    // v3.9: n is capped at 1024 above, so 4 + n + 2 cannot overflow
+    // in practice; use checked_add anyway so the bounds check is
+    // overflow-safe by construction (matches the filecopy /
+    // Parser::take hardening) and never panics in a debug build.
+    let need = 4usize
+        .checked_add(n)
+        .and_then(|v| v.checked_add(2))
+        .ok_or(ReverseForwardError::BadParams)?;
+    if buf.len() < need {
         return Err(ReverseForwardError::BadParams);
     }
     let host = std::str::from_utf8(&buf[4..4 + n])
@@ -232,6 +240,22 @@ async fn pump_tcp_to_channel(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // v3.9: a peer-supplied host length near u32::MAX must be rejected
+    // (the n>1024 cap), never reach the overflow-prone length check.
+    // Guards the same overflow class as the filecopy / Parser::take
+    // fixes.
+    #[test]
+    fn decode_bind_huge_len_rejected_not_panic() {
+        let mut bad = 0xFFFF_FFFFu32.to_be_bytes().to_vec();
+        // no host/port bytes follow
+        let r = decode_bind(&bad);
+        assert!(matches!(r, Err(ReverseForwardError::BadParams)));
+        // also a truncated-but-under-cap case
+        bad = 16u32.to_be_bytes().to_vec(); // claims 16-byte host
+        let r2 = decode_bind(&bad);
+        assert!(matches!(r2, Err(ReverseForwardError::BadParams)));
+    }
 
     #[test]
     fn bind_encode_decode_roundtrip() {

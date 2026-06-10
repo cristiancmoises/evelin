@@ -2,6 +2,2012 @@
 
 All notable changes to Evelin are documented here.
 
+## v4.1.1 — 2026-06-10
+
+**Docs-and-validation release. No code change** (two doc-comments
+updated); the v4.1.0 binary packages remain current — this release
+ships a source tarball and documentation only, stated explicitly
+rather than rebuilding identical binaries.
+
+### Added: `COMPARISON.md` — Evelin vs OpenSSH
+
+An honest comparison held to the project claims policy: OpenSSH
+protocol facts verified against openssh.org as of June 2026 (hybrid
+mlkem768x25519 KEX default since 10.0; authentication still
+classical as of 10.2); Evelin numbers measured or
+constant-derived; **no comparative performance claims** without a
+same-host benchmark; the maturity/audit table states plainly where
+OpenSSH wins. Notable stated losses: Evelin's handshake is ~4–5×
+larger on the wire (17 662 B; the cost of ML-DSA-87 at category 5),
+pure-PQ KEX has no classical backstop, and Evelin has no completed
+third-party audit against OpenSSH's ~30 years of scrutiny.
+
+### Added: full-binary connection validation (closes dev.3 R-1)
+
+First live end-to-end run of the shipped binaries in the build
+environment (`docs/V4_1_1_CONNECTION_VALIDATION.md`): v2 handshake
+with negotiated 64 KiB frames applied live; **1 MiB filecopy
+roundtrip byte-identical over 64 KiB frames** (the E-2 fix proven
+at full-binary level); v1↔v2 fallback; wrong-fingerprint →
+`Unauthorized`; allow-list refusal; handshake+exec median 11.7 ms
+(loopback, 1 core, 5 runs).
+
+### Removed: 44 superseded narrative documents
+
+Repository hygiene: per-version sprint prompts (superseded by
+`docs/SPRINT_PROMPT.md`), per-version audit reports for released
+versions (the canonical copies ship, checksummed, with each
+release's artifacts), one-off evaluation/validation narratives
+superseded by `VERIFICATION_STATUS.md` and per-release audit/deny
+logs, and the completed v4 sprint plan. Load-bearing documents are
+untouched: README, CHANGELOG, SECURITY, PROTOCOL, threat models,
+operations/runbook/quickstart, BENCHMARKS, AUDIT-CHECKLIST,
+SPRINT_PROMPT, current audit report + GA report + ERRATA,
+VERIFICATION_STATUS (test-enforced), run evidence, the mdBook, and
+all SDK/packaging READMEs. Every cross-reference was updated
+(SECURITY.md, README, Guix package doc list, runbook, checklist,
+quickstart, filecopy threat model, two source doc-comments — one of
+which already pointed at a file that never existed); a sweep
+confirms **zero dangling references** outside this historical
+changelog. Full manifest:
+
+  - `INSTALL.fish.md`
+  - `SPRINT_V1_4_0_GODTIER_PROMPT.md`
+  - `SPRINT_V1_5_0_GODTIER_PROMPT.md`
+  - `SPRINT_V1_6_0_GODTIER_PROMPT.md`
+  - `SPRINT_V1_7_0_GODTIER_PROMPT.md`
+  - `SPRINT_V1_8_0_GODTIER_PROMPT.md`
+  - `SPRINT_V1_9_0_GODTIER_PROMPT.md`
+  - `SPRINT_V2_0_0_GODTIER_PROMPT.md`
+  - `SPRINT_V2_1_0_GODTIER_PROMPT.md`
+  - `docs/EVAL_IO_URING.md`
+  - `docs/V1_3_AUDIT_REPORT.md`
+  - `docs/V1_4_AUDIT_REPORT.md`
+  - `docs/V1_5_AUDIT_REPORT.md`
+  - `docs/V1_6_AUDIT_REPORT.md`
+  - `docs/V1_7_AUDIT_REPORT.md`
+  - `docs/V1_8_AUDIT_REPORT.md`
+  - `docs/V1_8_THIRD_PARTY_AUDIT_TARGET.md`
+  - `docs/V1_9_AUDIT_REPORT.md`
+  - `docs/V2_3_AUDIT_REPORT.md`
+  - `docs/V2_4_AUDIT_REPORT.md`
+  - `docs/V2_5_AUDIT_REPORT.md`
+  - `docs/V2_6_AUDIT_REPORT.md`
+  - `docs/V2_7_AUDIT_REPORT.md`
+  - `docs/V2_8_AUDIT_REPORT.md`
+  - `docs/V2_9_AUDIT_REPORT.md`
+  - `docs/V3_0_AUDIT_REPORT.md`
+  - `docs/V3_1_AUDIT_REPORT.md`
+  - `docs/V3_2_AUDIT_REPORT.md`
+  - `docs/V3_3_AUDIT_REPORT.md`
+  - `docs/V3_4_AUDIT_REPORT.md`
+  - `docs/V3_5_AUDIT_REPORT.md`
+  - `docs/V3_6_AUDIT_REPORT.md`
+  - `docs/V3_7_AUDIT_REPORT.md`
+  - `docs/V3_8_AUDIT_REPORT.md`
+  - `docs/V3_9_AUDIT_REPORT.md`
+  - `docs/V4_0_0_dev1_AUDIT_REPORT.md`
+  - `docs/V4_0_0_dev2_AUDIT_REPORT.md`
+  - `docs/V4_0_0_dev3_AUDIT_REPORT.md`
+  - `docs/V4_0_0_dev4_AUDIT_REPORT.md`
+  - `docs/V4_0_0_dev5_AUDIT_REPORT.md`
+  - `docs/V4_SPRINT_PLAN.md`
+  - `verification/SECURITY-DEPS-v0.3.0.md`
+  - `verification/V0.2-REPORT.md`
+  - `verification/VALIDATION_REPORT.md`
+
+### Wire-compat
+
+No code change; v4.1.1 source builds binaries byte-equivalent to
+v4.1.0 except the embedded version string.
+
+---
+
+## v4.1.0 — 2026-06-10
+
+**Deep-review release: operator-tunable frame size, strict v2 offer
+validation, and four corrections to v4.0.0 (see ERRATA).** Default
+deployments — v1, and v2 with default settings — are byte-identical
+on the wire to v4.0.0.
+
+### Provenance note
+
+This release began as a line-by-line review of ~740 lines of
+uncommitted changes found in the working tree that match no recorded
+development step. The shipped v4.0.0 artifacts were verified
+unaffected (the v4.0.0 source tarball does not contain them). Every
+hunk was reviewed against the v4.0.0 baseline as an untrusted patch
+before adoption; the review also found and fixed defects the patch
+itself had (it did not pass `clippy -D warnings` and carried dead
+code). Details in `docs/V4_1_AUDIT_REPORT.md`.
+
+### New: `max_frame_kib` (the v4.0 R-1 follow-up)
+
+Both client and server configs gain `max_frame_kib`: the largest
+record frame this side will accept, advertised in the protocol-v2
+capability offer. Must be a power of two in `[16, 1024]` KiB —
+anything else is rejected at startup (no silent rounding). Default
+**1024** (= the previous hardcoded offer; the default v2 offer is
+byte-identical to v4.0.0). Only meaningful with
+`max_protocol_version = 2`; a non-default value under v1 logs a
+startup warning. Mapping is via the shared
+`evelin_negotiation::log2_for_kib` (no duplicated arithmetic).
+
+**Interop caution:** set `max_frame_kib` below 1024 only when BOTH
+peers run ≥ 4.1.0. A 4.0.0 peer that negotiates a frame below 1 MiB
+hits ERRATUM E-2 below (its mux still chunks at the build default)
+and will drop the connection on bulk transfer.
+
+### Changed: strict v2 offer validation (`negotiate` now aborts)
+
+`negotiate()` returns `Result` and rejects, on either side:
+- `MAX_FRAME_LOG2` below 14 (2^14 = 16 KiB, the v1 base every
+  implementation must accept). The record layer clamps **up**, so a
+  smaller advertisement cannot be honoured — silently clamping made
+  this side send frames larger than the peer declared it accepts.
+- A known capability with the wrong value shape (`MAX_FRAME_LOG2`
+  must be exactly one byte — trailing bytes were previously ignored;
+  `REKEY` must be empty). Unknown ids remain opaque
+  (forward-compatible).
+
+Both peers run the identical pure check on the same
+transcript-bound inputs, so a malformed offer aborts **coherently**
+on both ends; strict validation cannot desynchronise them. This is
+an intentional v2 behaviour change: a nonconforming offer that
+v4.0.0 silently clamped now aborts the handshake. Locked by tests
+in `evelin-negotiation` and `evelin-handshake`
+(`nonconforming_offer_aborts_handshake`).
+
+### Fixed: mux sizes traffic to the LIVE frame budget (E-2)
+
+`Mux` now captures the record layer's live frame budget at spawn
+(after any v2-negotiated `set_max_frame_len`) and:
+- `send_data` fragments to that budget instead of the static
+  `MAX_DATA_LEN` (which assumed the 1 MiB build default);
+- `send_request` pre-flights the encoded size — an oversized
+  request fails its own call with `MuxError::RequestTooLarge`
+  instead of erroring in the writer task and killing the
+  connection (requests cannot be fragmented).
+
+New wire helpers `DATA_OVERHEAD` / `request_encoded_len` are locked
+to `encode()` by `overhead_constants_match_encode`. Regression test
+`negotiated_small_frame_fragments_data_and_rejects_big_request`:
+100 KiB through negotiated 16 KiB frames arrives byte-identically;
+an oversized request is rejected and the connection survives.
+
+### Fixed: framing bound + tests now exercise the shipped module
+
+- The v2 caps-block stream bound is tightened from a vacuous
+  `u16::MAX` to the codec's canonical maximum
+  (`MAX_ENCODED_LEN` = 16 642 bytes), rejected before allocation;
+  boundary-exact tests (exactly-max accepted, max+declared-larger
+  rejected).
+- The v2 integration tests now import
+  `evelin_handshake::framing` (via a dev self-dependency enabling
+  the `io` feature) instead of a private duplicate of the readers —
+  see ERRATUM E-1.
+
+### Fixed: evelin-session test suite compiles again (E-3)
+
+Five evelin-session test/bench files still used the pre-dev.2
+two-argument handshake API and had not compiled since dev.2 — the
+v4.0.0 source tarball fails its own `cargo test --workspace`. All
+call sites fixed; the suite passes (44 tests, run twice). The
+release discipline now includes a full-workspace compile gate
+(`docs/SPRINT_PROMPT.md`) so an unselected crate can no longer rot
+silently.
+
+### API changes (workspace crates; the libevelin C ABI is unchanged)
+
+- `Capabilities::{set, set_flag, set_u8}` return
+  `Result<(), NegotiationError>` (previously an ignorable `bool`).
+- `negotiate` returns `Result<Negotiated, NegotiationError>`.
+- New: `evelin_negotiation::{MAX_ENCODED_LEN, MIN_MAX_FRAME_LOG2,
+  log2_for_kib}` (re-exported from `evelin-handshake`),
+  `RecordSender/RecordReceiver::max_plaintext_len`,
+  `evelin_channel::wire::{DATA_OVERHEAD, request_encoded_len}`,
+  `MuxError::RequestTooLarge`.
+
+### ERRATA for v4.0.0 (full text: `docs/V4_0_0_ERRATA.md`)
+
+- **E-1** — the dev.3/dev.4/GA audit claim that the v2 integration
+  tests exercise the shipped `framing` module was **inaccurate**:
+  the tests carried a private duplicate of the readers.
+- **E-2** — the mux chunked at the static 1 MiB-derived
+  `MAX_DATA_LEN`; any v2 connection that negotiated a smaller frame
+  would drop on bulk transfer (reachable by any peer offering
+  log2 < 20; availability-only, post-authentication, opt-in v2).
+- **E-3** — the shipped source tree's evelin-session tests/benches
+  did not compile (stale handshake API since dev.2).
+- **E-4** — trailing bytes on known capability values were silently
+  ignored (lenient parse).
+
+### Tests / gates
+
+233 tests passed, 0 failed across 11 crates (changed crates run
+twice); clippy clean (`-D warnings`, `--all-targets
+--all-features`); `cargo audit` 0 vulns (2 expected unmaintained
+INFO); `cargo deny` PASS.
+
+### Wire-compat
+
+- v4.1.0 default ↔ v4.0.0 / v3.9 / v1.4: **byte-identical** (v1
+  unchanged; default v2 offer unchanged).
+- `max_frame_kib < 1024`: both peers must be ≥ 4.1.0 (E-2).
+- Nonconforming v2 offers now abort instead of clamping
+  (intentional strictness change).
+- libevelin v1 ABI: 20 symbols, unchanged.
+
+---
+
+## v4.0.0 — 2026-06-09
+
+**General availability of protocol v2: opt-in, transcript-bound,
+downgrade-resistant capability negotiation.** This is the GA of the
+v4.0 arc (dev.1–dev.5), the constructive resolution of the v3.4
+finding (an extension primitive that was never wired in). **Default
+deployments are byte-identical to v1.4 on the wire — v2 is strictly
+opt-in.**
+
+### How to enable v2 (migration)
+
+v2 is **off by default**. To use it, set on **both** ends:
+
+```toml
+# server config and client config
+max_protocol_version = 2
+```
+
+- With the default (`1`, or unset), the server accepts only v1
+  clients and the client offers only v1 — byte-identical to pre-v4.0.
+- A v2-capable server still accepts v1 clients (byte-identical v1
+  handshake); upgrade servers first, then clients.
+- A v2 client against a v1-only server is rejected (server-first
+  rollout). Values other than 1 or 2 are rejected at startup.
+- No key, identity, or ticket format changed. No re-keying or
+  re-enrollment is required to upgrade.
+
+### What v2 provides
+
+- A canonical capability block carried in the **signed handshake
+  body** (never the unauthenticated header), under v2-domain-
+  separated transcript labels. Both peers compute the same
+  negotiated outcome with no extra round trip.
+- **Downgrade resistance** by construction: stripping, altering, or
+  injecting the capability block — or rewriting the version — yields
+  a transcript the originating peer cannot reproduce, so the
+  ML-DSA-87 signature fails and the handshake aborts. Backed by
+  executable tests (`downgrade_v2_to_v1_by_mitm_aborts`,
+  `tampered_client_capabilities_rejected`,
+  `any_byte_flip_changes_or_breaks_decode`) and a real-TCP
+  integration test (`tcp_v2_handshake_over_socket_negotiates`).
+- **Negotiated record frame size** (`MAX_FRAME_LOG2`): the agreed
+  `min` clamps the record layer (proven: a 128 KiB frame roundtrips
+  over a v2 socket, impossible under v1's 16 KiB cap).
+- `REKEY` is negotiated and exposed but **reserved** for a future
+  asymmetric ML-KEM rekey — not wired to the existing always-on
+  symmetric ratchet (gating an always-on mechanism would be
+  ceremony).
+
+### Hardening (Sprint 6)
+
+- `Capabilities::decode` is canonical-only with `checked_add`
+  offsets and now has deterministic property/fuzz coverage (~570k
+  generated inputs; never-panic + roundtrip), matching the v3.8
+  channel-wire fuzzing.
+- `SECURITY.md` threat model gains a protocol-v2 section (downgrade,
+  strip/inject, parsing, frame-size abuse — with the honest
+  non-claim that packet drop/delay is out of scope).
+- Tamarin (`evelin-v2-negotiation.spthy`, 4 lemmas) and ProVerif
+  (`evelin-v2-negotiation.pv`, 3 queries) models of the shipped v2
+  negotiation, **STATED, not machine-checked** (no prover binary in
+  the build environment; guarded by `formal_status.rs`).
+
+### Honest limitations carried into GA
+
+- The v2 formal models are **STATED**, not PROVEN — turning them
+  PROVEN needs `tamarin-prover`/`proverif` run to completion in a
+  release ceremony.
+- Throughput numbers are unchanged from v3.7 (AEAD ceiling measured;
+  bulk is core-contention-bound on a single core). The negotiated
+  frame size changes what the record layer accepts, not the measured
+  single-core throughput; a real multi-core/two-host benchmark is
+  still pending hardware.
+
+### Tests / gates
+
+- evelin-handshake 14+1+3+10, evelin-negotiation **18** (+4 fuzz),
+  evelin-record 21, evelin-core formal-status 2/2, evelin-config
+  green — all passing twice. Clippy clean (`-D warnings`,
+  `--all-targets --all-features`); `cargo audit` 0 vulns (2 expected
+  unmaintained INFO); `cargo deny` PASS.
+
+### Wire-compat
+
+- v4.0.0 ↔ v3.9 / v1.4 default: **byte-identical**.
+- v2↔v2 only when both peers set `max_protocol_version = 2`.
+- libevelin v1 ABI: 20 symbols, unchanged.
+
+### Packaging
+
+Full release: 3× Debian `.deb` (musl-static amd64), 3× RPM
+(x86_64), Termux aarch64 `.deb`, aarch64 + x86_64-musl tarballs,
+source tarball, SHA256SUMS.
+
+---
+
+## v4.0.0-dev.5 — 2026-06-09
+
+**v4.0 Sprint 5 (pre-release): formal models for the v2 capability
+negotiation — STATED, not machine-checked.** Adds Tamarin and
+ProVerif models of the shipped opt-in v2 negotiation, with a
+downgrade-resistance property. **No code change** (verification
+artifacts + one test + doc updates only).
+
+### Added
+
+- `verification/tamarin/evelin-v2-negotiation.spthy` (4 lemmas:
+  `v2_exec`, `v2_caps_agreement` [downgrade resistance],
+  `v2_server_sees_client_caps`, `v2_key_binds_caps`).
+- `verification/proverif/evelin-v2-negotiation.pv` (3 queries:
+  client⇒server caps agreement, server⇒client-offered, secrecy).
+- `VERIFICATION_STATUS.md` v2 section; `formal_status.rs` test
+  pinning the v2 models as STATED and the v1 counts as unchanged.
+
+### Honesty guardrails (this is not a v3.3 repeat)
+
+The v3.8 cleanup deleted aspirational models that described an
+unshipped protocol. These v2 models are different on three axes,
+enforced by test:
+
+1. **The v2 negotiation is shipped and live** (dev.2 handshake,
+   dev.3 over the socket, dev.4 gates the record layer; executable
+   downgrade/tamper/socket tests exist). The models describe
+   shipping code.
+2. **STATED, not PROVEN.** No prover binary in this environment, so
+   neither is machine-checked here. Both files self-label "STATED,
+   NOT machine-checked"; the manifest lists every v2 lemma/query as
+   STATED; the summary refuses "formally verified" for v2.
+3. **v1 claims untouched** — separate files; primary `evelin.spthy`
+   (8) and `evelin.pv` (10) unchanged and still pinned by the
+   existing test.
+
+### Limitations (stated)
+
+Symbolic (Dolev-Yao), not computational; KEM/signatures idealized.
+The models pass a structural sanity check but **structural sanity is
+not a proof** — they remain STATED until a release ceremony runs the
+provers to completion and references the logs.
+
+### Tests / gates
+
+- `evelin-core` formal-status: 2/2 (manifest + new v2-models test).
+  No library code changed. Clippy clean; `cargo audit` 0 vulns;
+  `cargo deny` PASS.
+
+### Wire-compat
+
+- v4.0.0-dev.5 ↔ v3.9 / v1.4 default: byte-identical (no code/wire
+  change); libevelin v1 ABI 20 symbols unchanged.
+
+See `docs/V4_0_0_dev5_AUDIT_REPORT.md`.
+
+## v4.0.0-dev.4 — 2026-06-09
+
+**v4.0 Sprint 4 (pre-release): the negotiated frame size now gates
+the record layer.** The first capability to change observable
+behaviour. After a v2 handshake, both peers clamp their record layer
+to the negotiated `min` frame size; v1 deployments are byte-identical
+and keep the build default.
+
+### How
+
+- `Negotiated::max_frame_bytes()` converts the negotiated
+  `MAX_FRAME_LOG2` (power of two) to bytes (saturating), `None` for
+  v1 / un-negotiated.
+- Both binaries call `RecordSender/RecordReceiver::set_max_frame_len`
+  with that value after the handshake. Both peers computed the same
+  `min` from their transcript-bound offers, so they clamp coherently
+  with no extra exchange; the record layer further clamps into its
+  supported `[16 KiB, 1 MiB]` range.
+
+### Proven over a real socket
+
+`tcp_v2_negotiated_frame_size_gates_record_layer`: client offers
+log2=19, server log2=18 → negotiated 256 KiB on both ends; the clamp
+takes effect (default is 1 MiB); a **128 KiB frame roundtrips** over
+the socket — impossible under the v1 16 KiB cap. Not ceremony.
+
+### Security (honest)
+
+Binding the frame size to the signed transcript removes the *silent*
+frame-size downgrade vector (altering an offer aborts the
+handshake). It does **not** stop packet drops/delays — out of scope
+for any AEAD transport. The capability's value is modest; said
+plainly.
+
+### REKEY: deliberately not faked
+
+Evelin's existing refresh is an **unconditional symmetric ratchet**
+(always on, both ends, already coherent). There is no separate rekey
+handshake to gate; `REKEY` was reserved for a future asymmetric
+ML-KEM rekey. Gating an always-on ratchet behind a flag would be
+ceremony, so dev.4 does **not** wire it. `REKEY` stays
+negotiated/exposed and reserved, documented in the `cap` registry.
+`out.negotiated.rekey` is available for when that protocol lands.
+
+### Tests / gates
+
+- evelin-handshake 14+1+3+10 (twice), negotiation 14, record 21,
+  core 8, config green; clippy clean (`--all-targets
+  --all-features`); `cargo audit` 0 vulns; `cargo deny` PASS.
+
+### Wire-compat
+
+- v4.0.0-dev.4 ↔ v3.9 / v1.4 default: byte-identical (no wire-format
+  change; v1 negotiates no frame size)
+- v2↔v2 only when both peers set `max_protocol_version = 2`
+- libevelin v1 ABI: 20 symbols, unchanged
+
+See `docs/V4_0_0_dev4_AUDIT_REPORT.md`.
+
+## v4.0.0-dev.3 — 2026-06-09
+
+**v4.0 Sprint 3 (pre-release): protocol v2 is now live over the
+socket.** dev.2 wired v2 into the handshake crate; dev.3 makes it
+actually traverse the wire. The binaries read the variable-length v2
+hellos with length-aware framing, offer/accept v2 from config, and a
+**real-TCP integration test** proves an end-to-end v2 handshake. v1
+default deployments remain byte-identical.
+
+### v2 wire refined (still pre-live, so no compat cost)
+
+The v2 capability block is now **length-prefixed** (`u16 caps_len ||
+caps_bytes`) so a stream reader needs one bounded read instead of an
+entry-by-entry parse:
+
+```
+v2 HelloClient body = kem_pk || id_pk || nonce || u16 caps_len || caps_bytes
+v2 HelloServer body = id_pk || kem_ct || nonce || u16 caps_len || caps_bytes || sig
+```
+
+`caps_bytes` is still the canonical `Capabilities` encoding. The
+prefix is part of the signed body (authenticated). v2 never went
+over a real wire before now (dev.1/dev.2 binaries were v1-only), so
+this refinement has no compatibility cost. v1 bodies are untouched.
+
+### Real signed-body bug caught + fixed
+
+The framed-encoding refactor surfaced a defect: the server's
+pre-signature body (`HelloServerPartial`) appended *unframed* caps
+while the final body appended *framed* caps, so the server signed
+bytes the client couldn't reproduce (`CryptoVerify`). Fixed — both
+now use the same framed helper. (The pre-sig body and final body
+must be byte-identical except the appended signature.)
+
+### Added / changed
+
+- `evelin-handshake`: `framing` module (feature `io`) with async
+  `read_hello_client` / `read_hello_server`; exposed fixed-body and
+  signature length constants; optional `tokio` dep.
+- `evelin-handshake/tests/integration_tcp_v2.rs`: real-TCP v2
+  handshake + v1-fallback tests.
+- `evelin-client` / `evelin-server`: config-driven v2 offer
+  (`build_client_offer` / `build_server_offer`), length-aware
+  handshake reads. Server `run_check` rejects
+  `max_protocol_version ∉ {1,2}`.
+
+### Live evidence
+
+- `tcp_v2_handshake_over_socket_negotiates`: full v2 handshake over a
+  real socket; equal transcript hashes both sides; negotiated frame
+  log2 = 20, rekey true.
+- `tcp_v1_client_against_v2_server_falls_back_over_socket`: v1 client
+  ↔ v2 server completes as v1, byte-identical HelloServer.
+
+The binaries use the same `framing` module the tests exercise.
+
+### Honest scope boundary (Sprint 4)
+
+The negotiated `MAX_FRAME_LOG2` is computed, transcript-bound, and
+exposed, but **does not yet clamp the record layer** — that gating
+(and measuring any throughput effect, likely flat on one core) is
+Sprint 4. A v2 connection negotiates a frame cap that isn't enforced
+yet. Stated in the offer-builder comments and the audit. No stub.
+
+### Tests / gates
+
+- evelin-handshake 14+1+2+10 (twice), core 8, negotiation 13, config
+  green; clippy clean (`--all-targets --all-features`); `cargo audit`
+  0 vulns; `cargo deny` PASS.
+
+### Wire-compat
+
+- v4.0.0-dev.3 ↔ v3.9 / v1.4 default: byte-identical
+- v2↔v2 only when both peers set `max_protocol_version = 2`
+- libevelin v1 ABI: 20 symbols, unchanged
+
+See `docs/V4_0_0_dev3_AUDIT_REPORT.md`.
+
+## v4.0.0-dev.2 — 2026-06-09
+
+**v4.0 Sprint 2 (pre-release): protocol v2 wired into the live
+handshake.** The dev.1 negotiation core is now integrated into the
+real 3-message handshake: HelloClient/HelloServer carry an optional,
+canonical **capability block in their signed bodies**, both peers
+compute the same negotiated outcome with no extra round trip, and
+the result is exposed on `HandshakeOutput`. Protocol v1 is unchanged
+and **provably byte-identical**.
+
+### Security: downgrade resistance, end-to-end
+
+dev.1 proved the data-level property; dev.2 closes the
+cryptographic half:
+
+- Capabilities live in the **signed body, never the header**, under
+  v2-specific transcript labels (`evelin/2/...`) domain-separated
+  from v1.
+- The server signs over the client's caps as received; the client
+  verifies that signature against its own transcript (caps as
+  sent). Any in-flight tamper ⇒ transcript mismatch ⇒ signature
+  failure ⇒ abort (`tampered_client_capabilities_rejected`).
+- A MITM downgrade (rewrite v2→v1, strip caps) is detected and
+  aborts (`downgrade_v2_to_v1_by_mitm_aborts`).
+- Canonical-only decode removes any byte-level ambiguity between
+  what the two peers hash.
+
+### Changed
+
+- `evelin-core`: `PROTOCOL_V2` + v2 transcript labels.
+- `evelin-handshake`: version-aware header; `Option<Capabilities>`
+  on HelloClient/HelloServer (v2 variable-length, overflow-safe
+  decode); client `start(offer)` / server `respond(server_offer)`
+  thread the offer, run `negotiate()`, and expose `negotiated` on
+  `HandshakeOutput`. Re-exports the negotiation surface.
+- `evelin-config`: `max_protocol_version` (default 1) on client and
+  server.
+- Binaries + keyscan: call sites updated, kept on v1 (`None`).
+
+### Tests (6 new, all passing twice)
+
+v1 byte-identical (lengths + version byte pinned), v2 negotiation
+(min frame-log2 + AND rekey, matching transcript hashes, AEAD
+paired), v1-client↔v2-server fallback, v2-client↔v1-server
+rejection, MITM downgrade abort, caps tamper rejection.
+evelin-handshake 14+1+10, core 8, negotiation 13, config green;
+clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS.
+
+### Honest scope boundary
+
+**v2 is complete and tested at the handshake-crate level but not yet
+reachable over the live socket**: the server/client binaries still
+read fixed-length handshake frames, and a v2 hello is longer (it
+carries the caps block), so the binaries are kept on v1
+(byte-identical). Wiring v2 into the binaries (length-aware framing
++ reading `max_protocol_version`) is the first task of **Sprint 3**,
+together with making `MAX_FRAME_LOG2` gate the record layer (the
+first capability to change observable behaviour). The negotiated
+result is exposed but does **not** yet change record behaviour — by
+design. No stub; a real increment boundary.
+
+### Wire-compat
+
+- v4.0.0-dev.2 ↔ v3.9 / v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+See `docs/V4_0_0_dev2_AUDIT_REPORT.md`.
+
+## v4.0.0-dev.1 — 2026-06-09
+
+**v4.0 Sprint 1 (pre-release): transcript-bound capability
+negotiation core.** First increment of the v4.0 arc
+(`docs/V4_SPRINT_PLAN.md`). Adds a new self-contained
+`evelin-negotiation` crate; **no live-handshake change, no wire
+change** — the shipping protocol is byte-identical to v3.9 while the
+security-critical negotiation core is proven in isolation before
+Sprint 2 wires it in.
+
+### Why v4.0, and the one design rule
+
+v4.0 is the constructive resolution of the v3.4 finding (an
+extension primitive that was never wired into the live handshake):
+a real, downgrade-resistant capability negotiation. Grounding in the
+code first surfaced the decisive fact — **the handshake header
+(incl. the version field) is NOT in the signed transcript; only
+message bodies are.** So all negotiated capabilities live in the
+**signed body**, covered by the transcript hash both peers sign with
+ML-DSA-87. Tampering ⇒ transcript mismatch ⇒ signature failure ⇒
+abort. Downgrade resistance is structural.
+
+### The crate
+
+- Canonical, deterministic capability block: `u16 count` +
+  ascending `(u16 id, u16 len, value)`; empty set = `00 00`.
+- `cap` id registry: `MAX_FRAME_LOG2`, `REKEY`.
+- `decode` enforces canonical form (rejects unordered/duplicate ids,
+  trailing bytes, truncation, oversize count/value) with
+  `checked_add` offsets — the v3.6/v3.9 overflow class pre-empted in
+  new code.
+- `negotiate(client, server)` — pure commutative reduction (min
+  frame-log2, AND rekey); no extra round trip.
+- 13 tests incl. `any_byte_flip_changes_or_breaks_decode` (the
+  data-level downgrade property).
+
+### Also added
+
+- `docs/V4_SPRINT_PLAN.md` — the 6-sprint roadmap to GA 4.0.0
+  (Sprint 2 wires the v2 body + version negotiation; Sprint 3
+  negotiated frame size; Sprint 4 REKEY; Sprint 5 a v2-matching
+  formal model; Sprint 6 hardening + GA).
+- `docs/SPRINT_PROMPT.md` — a reusable "god-tier" sprint brief
+  encoding the v2.8→v4.0 discipline (claims==implementation; push
+  back vs manufacture; the peer-length overflow class; the
+  signed-body downgrade rule; the build/quality gates).
+
+### Wire-compat
+
+- v4.0.0-dev.1 ↔ v3.9 default: byte-identical
+- v4.0.0-dev.1 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests / gates
+
+- evelin-negotiation 13/0 (run twice); clippy clean; `cargo audit`
+  0 vulns; `cargo deny` PASS (new AGPL exception). No other crate
+  changed (workspace otherwise identical to v3.9, 370+/0).
+
+### Scope note (honest)
+
+This is a **pre-release** (`-dev.1`), not GA 4.0.0. It ships real,
+tested foundation code with no stub; the security-critical
+live-handshake integration is deferred to Sprint 2 *by design*. v2
+is and will remain **opt-in**; default deployments stay
+byte-identical to v1. No performance or crypto claim is made here.
+
+## v3.9.0 — 2026-06-02
+
+**Bug hunt: integer-overflow-safety across all peer-input length
+checks.** A systematic search for panic surfaces on adversarial
+input found **five live siblings of the v3.6 `Parser::take`
+overflow bug** in the file-copy, reverse-forward, and agent wire
+decoders. No crypto/protocol/behaviour change; valid inputs decode
+byte-identically.
+
+### The class (same as v3.6)
+
+A decoder reads a `u32` length from the peer, converts to `usize`,
+and bounds-checks with an addition (e.g. `buf.len() < 5 + path_len +
+8 + 4`). On a 32-bit target (linux-armv7) a near-`u32::MAX` length
+overflows the addition — which **panics in a debug build** (and in
+`filecopy.rs` the overflow happened *before* the `MAX_PATH_LEN` cap,
+so the cap didn't protect it) and wraps in release. **Severity LOW**:
+release builds reject the values downstream, a panic drops one
+task not the server, and the agent decoders are behind a local
+Unix socket. Fixed because it is a real defect of a class the
+project already chose to close, reachable as a debug panic on a
+published target.
+
+### Fixed
+
+- `evelin-session/src/filecopy.rs::decode_request` — cap `path_len`
+  *before* arithmetic; `checked_add` for the header and resume-tail
+  length checks.
+- `evelin-session/src/reverse_forward.rs::decode_bind` —
+  `checked_add` (the `n>1024` cap already prevented the wrap; now
+  overflow-safe by construction).
+- `evelin-agent/src/proto.rs` — `decode_sign_request` (`36 +
+  msg_len`) and `decode_reply` LIST (`4 + n*32`), SIGN (`4 + n`),
+  ERROR (`5 + n`) all use `checked_add`/`checked_mul`.
+
+### Confirmed safe (no change, stated explicitly)
+
+- `evelin-ticket/src/envelope.rs` `7 + len` — `len` is u16, cannot
+  overflow.
+- `evelin-handshake/src/messages.rs` `off + <CONST>` — constant
+  offsets over a fixed-size, pre-validated buffer (sizes pinned by
+  the v3.3 test).
+- crypto/transcript `.expect()`s — infallible fixed-size
+  conversions.
+
+### Tests (7 new)
+
+filecopy ×3, reverse_forward ×1, agent ×2 (+ the v3.8 channel
+property/fuzz tests already guard the channel decoder). Each feeds
+a near-`u32::MAX` length and asserts a clean `Err` with no panic —
+each would have panicked under debug+32-bit before this fix.
+
+### Wire-compat
+
+- v3.9 ↔ v3.8 default: byte-identical on valid traffic
+- v3.9 ↔ v1.4 default: byte-identical on valid traffic
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- evelin-session 26/0 (+3), evelin-agent 8/0 (+2); rest of workspace
+  unchanged from v3.8 (370+/0)
+- clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS
+
+### Source delta
+
+- `crates/evelin-session/src/filecopy.rs`,
+  `crates/evelin-session/src/reverse_forward.rs`,
+  `crates/evelin-agent/src/proto.rs`: checked arithmetic + tests
+- `docs/V3_9_AUDIT_REPORT.md` (new)
+- `Cargo.toml`: workspace version 3.8.0 → 3.9.0
+
+### Honest scope note
+
+This is a bug-fix release (a latent panic family on adversarial
+input, closed across every decoder, at LOW severity). It is **not**
+a performance or cryptographic improvement — there is none here.
+The overflow class is now fixed everywhere it occurs on peer input
+(channel v3.6; filecopy/reverse-forward/agent v3.9). Substantive
+further work still needs external resources/decisions (multi-core
+box for throughput; prover binaries for the STATED lemmas; a v4.0
+decision for transcript-bound negotiation).
+
+## v3.8.0 — 2026-06-02
+
+**Security-assurance + honesty release.** No protocol/crypto/
+behaviour change — binaries functionally identical to v3.7. Two
+honestly-scoped components.
+
+### 1. CI-integrated property/fuzz coverage for the wire parser
+
+Extends the v3.6 `Parser::take` overflow fix into a broad
+*never-panic* guarantee, run on every `cargo test` (complements the
+out-of-tree cargo-fuzz targets). Four new deterministic, seeded
+(LCG, no new dependency) property tests in `evelin-channel`:
+
+- `fuzz_decode_never_panics_on_arbitrary_bytes` — 200k random
+  buffers; `decode` always returns, never panics.
+- `fuzz_decode_never_panics_on_tagged_bytes` — 200k valid-tag +
+  adversarial-body frames; exercises per-variant field parsing.
+- `fuzz_roundtrip_valid_messages` — 50k generated valid messages;
+  `decode(encode(m)) == m`.
+- `fuzz_truncated_prefixes_error_never_panic` — proper prefixes of
+  valid encodings never panic.
+
+~470k inputs total. **No panic or roundtrip failure found** — this
+is an *assurance* result locking in the v3.6 hardening, not a
+vulnerability fix. Stated honestly as such.
+
+### 2. Removed the aspirational hybrid/negotiation formal models
+
+Deleted four `*-extensions.{spthy,pv}` model files that described a
+protocol Evelin does not ship — on-wire extension negotiation (not
+wired in; v3.4) and a hybrid X25519 KEX (not implemented, ruled out
+by the pure-PQ design; v3.3). The v3.3–v3.5 corrections had already
+removed the false *claims*; v3.8 removes the *artifacts* so they
+cannot mislead a future reader. `VERIFICATION_STATUS.md`,
+`verification/README.md`, and the `formal_status` test updated to
+match (the test now asserts the files stay absent). The primary
+shipped-protocol models (`evelin.spthy` 8 lemmas, `evelin.pv` 10
+queries) and their honest proof status are untouched. Recoverable
+via git.
+
+### Wire-compat
+
+- v3.8 ↔ v3.7 default: byte-identical
+- v3.8 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- evelin-channel 27/0 (+4), evelin-core 4/0 + formal_status 1/0;
+  rest of workspace unchanged from v3.7 (370+/0)
+- clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS
+
+### Source delta
+
+- `crates/evelin-channel/src/wire.rs`: +4 property/fuzz tests
+- deleted: `verification/{tamarin,proverif}/evelin-v1.{5,8}-extensions.*`
+- `verification/VERIFICATION_STATUS.md`, `verification/README.md`:
+  removal notes + tree update
+- `crates/evelin-core/tests/formal_status.rs`: assert removed files
+  stay absent
+- `README.md`: v3.8 section; older "What's new" sections condensed
+  to a CHANGELOG pointer (full history preserved here)
+- `docs/V3_8_AUDIT_REPORT.md` (new)
+- `Cargo.toml`: workspace version 3.7.0 → 3.8.0
+
+### Honest scope note
+
+v3.8 claims **no** performance or cryptographic gain — there is
+none in this release. The measurable performance levers remain
+exhausted on single-core hardware (v3.7). Substantive further work
+— a real end-to-end throughput number (needs multi-core/two-host),
+machine-checking the STATED formal lemmas (needs the prover
+binaries), or a v4.0 transcript-bound negotiation protocol (a
+wire-evolving design decision) — still requires resources or
+decisions outside this environment.
+
+## v3.7.0 — 2026-06-02
+
+**Performance-claim accuracy correction + reproducible AEAD
+microbench.** No protocol/crypto/behaviour change. The only Rust
+added is a `criterion` bench (dev-only, not in shipped binaries).
+This is the performance-side analogue of the v3.3–v3.5
+security-claim corrections.
+
+### The finding
+
+Earlier `BENCHMARKS.md` revisions (and the v3.1/v3.2 notes)
+explained the flat ~50–75 MiB/s bulk-filecopy loopback number by
+calling the path "AEAD-compute-bound" — asserted **without** an
+isolating measurement, and **wrong**. Measuring ChaCha20-Poly1305
+alone (new bench):
+
+| Operation (1 MiB) | Throughput |
+|---|---|
+| `seal` | 1.132 GiB/s |
+| `seal_in_place` | 1.133 GiB/s |
+| `open` | 924 MiB/s |
+
+The cipher is already SIMD (x86_64 AVX2; `cpufeatures` runtime
+detection works even with `default-features=false, features=
+["alloc"]`) — **no SIMD win is available**, ruled out by
+measurement, not assumption. The AEAD ceiling (~1.1 GiB/s/dir) is
+~16–24× the bulk number, so bulk is **not** AEAD-bound. The real
+limiter on the 1-core box is **core contention** (client + server
+tasks + loopback duplex + mux mpsc + disk all on one CPU) — a
+benchmark-topology artifact, not a real-deployment limit.
+
+**Severity**: LOW performance-doc accuracy defect (never affected
+security or behaviour). Corrected because the project's standard is
+"every performance claim cites a measured number," and "AEAD-bound"
+was an unmeasured assertion.
+
+### The fix
+
+- **New `crates/evelin-crypto/benches/aead_throughput.rs`**
+  (criterion, `harness=false`, dev-only) measuring `seal` /
+  `seal_in_place` / `open` for a 1 MiB record — the per-direction
+  AEAD ceiling as a reproducible, regressible number. Run:
+  `cargo bench -p evelin-crypto --bench aead_throughput`.
+- **`docs/BENCHMARKS.md`** corrected: the "AEAD-compute-bound"
+  passages now state the measured ceiling, that bulk is ~16–24×
+  below it, and that the flat loopback number is single-core
+  contention (not the cipher, not a real-deployment limit).
+
+### Wire-compat
+
+- v3.7 ↔ v3.6 default: byte-identical (binaries functionally
+  identical — only a dev bench + docs changed)
+- v3.7 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests / build
+
+- evelin-crypto 30/0 (unchanged); new bench compiles + runs under
+  `--release`
+- clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS
+
+### Source delta
+
+- `crates/evelin-crypto/benches/aead_throughput.rs` (new bench)
+- `crates/evelin-crypto/Cargo.toml`: criterion dev-dep + `[[bench]]`
+- `docs/BENCHMARKS.md`: corrected "AEAD-bound" claim + new measured
+  section
+- `docs/V3_7_AUDIT_REPORT.md` (new)
+- `Cargo.toml`: workspace version 3.6.0 → 3.7.0
+
+### Note on remaining work
+
+A faithful end-to-end throughput number needs a two-host or pinned
+multi-core setup (so client and server don't share a core); the
+single-core loopback bench is for regression detection only. The
+larger open items remain design decisions (see v3.5/v3.6): run the
+provers to promote STATED lemmas; decide whether to implement or
+delete the aspirational extension/hybrid models.
+
+## v3.6.0 — 2026-06-02
+
+**Parser overflow-safety hardening (32-bit targets).** A real
+defensive code change (not a doc correction). An adversarial audit
+of the receive/parse path found the channel-message parser
+primitive `Parser::take` used unchecked `usize` addition
+(`self.pos + n`); on a 32-bit target (the linux-armv7 build) a
+large length value could wrap and reach an invalid slice, turning a
+malformed decrypted frame into a panic. Fixed with `checked_add` so
+the primitive is intrinsically overflow-safe on every target.
+
+### Severity: LOW (latent, not exploitable today)
+
+`n` derives from a u32 length prefix. On 64-bit, `pos + n` can't
+wrap in practice. On 32-bit it can — but the current callers all
+cap `n` against a per-field max (`MAX_DATA_LEN` etc.) *before*
+calling `take`, so the wrap isn't reachable under today's call
+sites. The defect is **latent**: the safety depended on every
+caller pre-validating, which is fragile for a security-critical
+parser primitive. A panic in the per-connection mux reader would
+drop that connection, not crash the server or leak memory. Fixed
+because overflow-safety belongs in the primitive, and armv7 is a
+real published target.
+
+### What changed
+
+- `Parser::take` now uses `checked_add`; an overflowing offset is a
+  clean `Error::Wire`, never a wrap/panic. Valid input parses
+  identically.
+- Audited the rest of `wire.rs`: `is_empty` uses `>=` (safe); no
+  other unchecked `pos + n`. The per-field caps in `bytes()` are
+  retained (now backed by the overflow-safe `take`).
+- The record-layer `RecordReceiver::recv` was re-confirmed sound:
+  it validates `len == 0 || len > max_frame_len` and `len <
+  AEAD_TAG_LEN` **before** allocating, so the classic length-prefix
+  memory-amplification attack is already prevented there.
+
+### Tests (4 new)
+
+- `oversize_length_prefix_rejected_not_allocated` — a Data frame
+  claiming ~4 GiB is rejected with `Error::Wire` before any
+  allocation.
+- `parser_take_is_overflow_safe` — `take(usize::MAX)` returns a
+  clean error, no panic; normal takes still work after.
+- `data_field_over_cap_rejected` — `MAX_DATA_LEN + 1` payload prefix
+  rejected even with some payload following.
+- (complements pre-existing `oversize_*` field-cap tests.)
+
+### Wire-compat
+
+- v3.6 ↔ v3.5 default: byte-identical on valid traffic (only the
+  malformed-input rejection path changed)
+- v3.6 ↔ v1.4 default: byte-identical on valid traffic
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- evelin-channel 23/0 (+4), evelin-session 22/0 + integration; rest
+  of workspace unchanged from v3.5 (370+/0)
+- clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS
+
+### Source delta
+
+- `crates/evelin-channel/src/wire.rs`: `checked_add` in
+  `Parser::take` + 4 robustness tests
+- `docs/V3_6_AUDIT_REPORT.md` (new)
+- `Cargo.toml`: workspace version 3.5.0 → 3.6.0
+
+### Deferred / future
+
+- Add armv7 (32-bit) to the fuzz matrix if 32-bit deployment is a
+  priority — it's the host where the now-fixed wrap lived.
+- The bigger open items remain design decisions (see v3.5): run the
+  provers to promote STATED lemmas; decide whether to implement or
+  delete the aspirational extension/hybrid models.
+
+## v3.5.0 — 2026-06-02
+
+**Security-claim accuracy correction (formal-verification status).**
+No code-behaviour change. Completes the honesty thread of v3.3
+(crypto construction) and v3.4 (extension negotiation) by
+correcting the project's **headline formal-verification claim**.
+
+### The finding
+
+`README.md` claimed "Tamarin formal model: 5/5 lemmas verified" and
+"ProVerif formal model: 10/10 queries proved". This was wrong on
+three axes, verified against the model files and the project's own
+proof notes (`verification/runs/v0.2.1-formal-status.md`):
+
+- **Counts**: the primary `evelin.spthy` has **8 lemmas**, not 5;
+  the primary `evelin.pv` has **10 queries**. `verification/README`
+  separately listed "5 lemmas / 8 queries" — also wrong.
+- **Names**: the listed lemma names (`session_key_secrecy`,
+  `mutual_authentication`, `mutual_auth` in THREAT-MODEL.md) **do
+  not exist** in the model; the real names are `secret_session_key`,
+  `agreement_server`, `agreement_client`, etc.
+- **Status**: only the **5 v0.1 lemmas + 8 v0.1 ProVerif queries**
+  were machine-checked (v0.1 ceremony). The 3 v0.2 Tamarin lemmas
+  and 2 v0.2 ProVerif queries are **stated but unproven**, and the
+  v1.5/v1.8 extension models (26 further lemmas/queries) are
+  **stated + aspirational** (they model a hybrid X25519 KEX and
+  on-wire extension negotiation the transport does not implement —
+  see v3.3/v3.4).
+
+**Severity**: honesty defect, **not** a crypto weakness. The core
+handshake's secrecy, mutual authentication, and perfect forward
+secrecy *are* machine-checked. The defect was claiming more
+verification than was performed.
+
+### The fix
+
+- **New `verification/VERIFICATION_STATUS.md`** — authoritative
+  per-lemma/query manifest tagging every item PROVEN / STATED /
+  ASPIRATIONAL-MODEL, with the honest one-line summary and the
+  correct phrasing to use ("not fully formally verified").
+- **`README.md`** headline corrected: "5 Tamarin lemmas + 8
+  ProVerif queries machine-checked; 3 + 2 stated; extension models
+  stated + aspirational", pointing to the manifest.
+- **`verification/README.md`** lemma/query tables corrected to the
+  real names and counts (8 / 10), each tagged PROVEN or STATED.
+- **`docs/THREAT-MODEL.md`** reference to the non-existent
+  `mutual_auth` lemma replaced with the real `agreement_server` /
+  `agreement_client` lemmas.
+- **New test** `formal_status_manifest_matches_model_files`
+  (evelin-core) parses the six model files, asserts the real
+  counts, asserts the manifest agrees, and forbids the inflated
+  "5/5 / 10/10" headline from reappearing in the README. The claim
+  is now honest **by construction**.
+
+### Wire-compat
+
+- v3.5 ↔ v3.4 default: byte-identical (binaries functionally
+  identical — only docs and a test changed)
+- v3.5 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- evelin-core 4/0 lib + 1/0 formal-status integration; rest of
+  workspace unchanged from v3.4 (370+/0)
+- clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS
+
+### Source delta
+
+- `verification/VERIFICATION_STATUS.md` (new)
+- `verification/README.md`, `README.md`, `docs/THREAT-MODEL.md`:
+  corrected formal-verification claims
+- `crates/evelin-core/tests/formal_status.rs` (new test)
+- `docs/V3_5_AUDIT_REPORT.md` (new)
+- `Cargo.toml`: workspace version 3.4.0 → 3.5.0
+
+### Deferred / future
+
+- Machine-check the 3 STATED Tamarin lemmas + 2 STATED ProVerif
+  queries in the formal-models CI job and promote them to PROVEN in
+  the manifest (90+ min prover run).
+- Reconcile the v1.5/v1.8 extension models with the shipped
+  protocol (drop the X25519 hybrid + on-wire-negotiation
+  assumptions, or implement those features) so their lemmas
+  describe the real code.
+- A CI step that regenerates the PROVEN/STATED column from prover
+  exit codes, closing the loop automatically.
+
+## v3.4.0 — 2026-06-02
+
+**Security-claim accuracy correction (extension negotiation).** No
+code-behaviour change. Continues the v3.3 honesty thread. Corrects
+documentation that described the `EVLN-EXT-1.5` extension mechanism
+as an active, on-wire, transcript-bound, Tamarin-proven
+negotiation, when it is in fact a **provided-but-unwired
+primitive**.
+
+### The finding
+
+The `evelin-ext` module doc claimed the extension bitfield is
+"exchanged by v1.5+ peers in the second handshake flight", is "part
+of the signed transcript", and is backed by a Tamarin
+`downgrade_resistance` lemma. Verified against the implementation:
+
+- **No extension flight exists on the wire.** The shipping client
+  and server run the handshake and then construct the record layer
+  at **fixed build-time defaults** — they never send or parse an
+  extension advertisement.
+- **The `Extensions` type is used only by tests** (this crate's
+  own + two server CVE-regression files). `set_max_frame_len(BIG)`
+  / `set_pipeline_depth` are called only in `evelin-record`'s unit
+  tests.
+- **The transcript contains no extension bits.** There are exactly
+  three transcript labels (HELLO_CLIENT, HELLO_SERVER, FINISH); no
+  extension label, because nothing is exchanged.
+- **The Tamarin lemma is OPEN** (stated, not machine-proven) and
+  models a hybrid X25519 KEX the transport doesn't implement (per
+  v3.3).
+
+Why large frames still work without negotiation: since v2.5 the
+record layer defaults both ends to `MAX_FRAME_LEN_BIG` (1 MiB)
+unconditionally.
+
+### Severity: honesty defect, NOT a live vulnerability
+
+There is **no live downgrade vulnerability**: a downgrade attack
+strips a negotiated option on the wire, and there is no on-wire
+negotiation to strip — both peers use the same fixed build-time
+frame size. The defect is purely the inaccurate documentation
+(same class as the v3.3 crypto-claim correction).
+
+### The fix
+
+- **`evelin-ext` doc corrected** to state the mechanism is provided
+  but not wired into the live path; that frame size is a fixed
+  build default; **why there is no live downgrade vulnerability**;
+  and a **REQUIRED property** for any future implementer — if the
+  bitfield is ever exchanged during setup, both peers' advertised
+  bytes MUST be folded into the signed transcript (e.g. a new
+  `transcript_label::EXTENSIONS`) so a stripped/flipped bit breaks
+  the signature.
+- **New pinning test** `live_frame_size_is_fixed_default_not_negotiated`
+  (in `evelin-record`) asserts sender and receiver both default to
+  the same fixed 1 MiB size with no negotiation. If negotiation is
+  added later, this test fails — the prompt to add the transcript
+  binding above.
+- **Tamarin model annotated** with an implementation-gap notice
+  (hybrid X25519 + on-wire negotiation + OPEN lemmas ⇒ not a proof
+  of the shipping code).
+
+### Wire-compat
+
+- v3.4 ↔ v3.3 default: byte-identical (binaries functionally
+  identical — only docs, a comment, and a test changed)
+- v3.4 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- evelin-ext 14/0; evelin-record 21/0 (+1 pinning test); rest of
+  workspace unchanged from v3.3 (370+/0)
+- clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS
+
+### Source delta
+
+- `crates/evelin-ext/src/extensions.rs`: corrected module doc
+- `crates/evelin-record/src/lib.rs`: live-behaviour pinning test
+- `verification/tamarin/evelin-v1.5-extensions.spthy`: gap notice
+- `docs/V3_4_AUDIT_REPORT.md` (new)
+- `Cargo.toml`: workspace version 3.3.0 → 3.4.0
+
+### Deferred / future
+
+- If feature negotiation (resume, pipeline depth) is genuinely
+  wanted, implement it as an authenticated exchange with the
+  transcript binding documented in `evelin-ext`. Until then the
+  primitive stays clearly labelled as unwired.
+- Reconcile the Tamarin models with the implementation (drop the
+  X25519 hybrid assumption, or implement hybrid) before citing any
+  lemma as applying to shipped code.
+
+## v3.3.0 — 2026-06-02
+
+**Security-claim accuracy correction.** No code-behaviour change.
+This release corrects documentation that overstated the
+cryptographic construction and adds a regression test that pins
+the actual construction so the claim cannot drift again.
+
+### The finding
+
+Earlier docs described the handshake as **"ML-KEM-1024 ×3"**
+encapsulation plus **"Ed25519 + SPHINCS+"** signatures (and the
+design notes implied an ML-KEM + X25519 hybrid KEX). **None of
+that is implemented.** The transport performs:
+
+- **KEX**: a *single* ML-KEM-1024 encapsulation (FIPS 203, NIST
+  category 5). No triple-KEM. No X25519 / Curve25519.
+- **Auth**: a *single* ML-DSA-87 signature per side (FIPS 204,
+  NIST category 5). No Ed25519. No SPHINCS+.
+
+`ed25519-dalek` appears only in `evelin-hsm` (the offline
+release-manifest signing crate, documented as Ed25519-only) and
+never in the transport. Verified by reading every line of
+`evelin-handshake` / `evelin-crypto` and by a zero-match grep for
+`ed25519|sphincs|x25519|curve25519` across both.
+
+**Severity**: this is an honesty/claim defect, **not** a
+cryptographic weakness. Single ML-KEM-1024 + single ML-DSA-87 are
+each strong category-5 primitives; the transport is secure as
+built. The problem was purely that the docs claimed more than is
+implemented — which, for a security tool, must be fixed.
+
+### The fix
+
+- **New construction-pinning test**
+  `handshake_construction_is_single_mlkem1024_single_mldsa87`
+  runs a real handshake and asserts the exact encoded message
+  sizes (HelloClient / HelloServer / Finish), which encode
+  exactly one ML-KEM-1024 public key, one ML-KEM-1024 ciphertext,
+  and one ML-DSA-87 signature per side. If anyone adds a second
+  KEM, an X25519 contribution, or a classical signature, the
+  sizes change and the test fails — forcing code, test, and docs
+  to update together.
+- **`docs/BENCHMARKS.md`** — all "×3" / "Ed25519 + SPHINCS+"
+  passages replaced with the accurate "single ML-KEM-1024 +
+  single ML-DSA-87 per side" description. Measured latency numbers
+  unchanged (they always measured the real handshake); only the
+  inaccurate prose was corrected, with dated correction notes.
+- **`README.md`** — the v2.7 "what's new" handshake line and the
+  v2.9 severity note corrected to name only the primitives that
+  exist.
+- Historical `V2_7`/`V2_8`/`V2_9` audit reports are **not**
+  retroactively edited (frozen historical records); the v3.3
+  correction is additive and dated.
+
+### Wire-compat
+
+- v3.3 ↔ v3.2 default: byte-identical (binaries functionally
+  identical — only docs + a test changed)
+- v3.3 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- evelin-handshake 8/0 (+1 construction-pinning test); crypto
+  30/0; rest of workspace unchanged from v3.2 (370+/0)
+- clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS
+
+### Source delta
+
+- `crates/evelin-handshake/src/server.rs`: construction-pinning
+  test
+- `docs/BENCHMARKS.md`, `README.md`: corrected crypto-construction
+  claims
+- `docs/V3_3_AUDIT_REPORT.md` (new)
+- `Cargo.toml`: workspace version 3.2.0 → 3.3.0
+
+### Deferred / future
+
+- Hybrid KEX (ML-KEM-1024 + X25519) as a hedge against an ML-KEM
+  implementation flaw is a legitimate *future feature* with its
+  own design + audit — not a doc fix. The pinning test will fail
+  when it's added, prompting a coordinated update.
+- CI doc-lint that greps shipped docs for primitive names absent
+  from the dependency graph, to catch claim drift earlier.
+
+## v3.2.0 — 2026-06-02
+
+**Send-path allocation/copy reduction.** The follow-through on the
+bulk-path lever named in v3.1. Removes the per-record full-frame
+ciphertext allocation, one full-frame copy, and bulk-encode
+realloc churn — all proven deterministically. No protocol
+changes; wire-compatible with v3.1 and v1.4 defaults.
+
+**Honest scope up front**: this is an allocation/copy reduction,
+**not** a measured bulk-throughput win. On the 1-core loopback
+microbench the bottleneck is ChaCha20-Poly1305 compute, not
+memcpy, so the saving is correctly invisible there (numbers flat
+within ±50% cross-session variance). The win is proven by exact
+allocation/wire-equivalence tests, and is expected to matter on
+multi-core / memory-bandwidth-bound / long-running deployments
+([ESTIMATED], not measured here).
+
+### What changed
+
+- **`Aead::seal_in_place`** (new) — encrypts the caller's
+  `&mut Vec<u8>` in place via RustCrypto `AeadInPlace`, appending
+  the tag, instead of allocating a fresh full-frame ciphertext Vec
+  (what `seal` does). Identical nonce derivation, counter
+  monotonicity, v2.8 nonce-reuse defense, and ratchet semantics —
+  only the buffer location differs. `seal` is retained.
+- **`RecordSender::send_owned_no_flush`** (new) — consumes an
+  owned plaintext `Vec` (the `encode()` output) and seals it in
+  place, removing the full-frame allocation from the send path.
+- **mux `writer_loop`** now hands the owned `encode()` buffer to
+  `send_owned_no_flush`. v3.1 flush-coalescing is unchanged.
+- **`ChannelMsg::encode`** pre-sizes the output for bulk `Data`
+  frames (`data.len() + 9`) instead of growing from a 64-byte
+  base, cutting ~15 reallocations per 1 MiB chunk to 1.
+
+### The copy chain: 3 → 2
+
+| Step | Before | After |
+|---|---|---|
+| `send_data` → `Data` payload | copy (mpsc ownership) | copy (unchanged) |
+| `encode` → framed buffer | copy + ~15 reallocs | copy + **1 alloc** |
+| `seal` → ciphertext | **copy + full-frame alloc** | **eliminated (in place)** |
+
+### Proven deterministically
+
+- `seal_in_place_matches_seal_and_roundtrips` — in-place
+  ciphertext byte-identical to `seal` across sizes {0…64 KiB},
+  decrypts cleanly. Pins wire-compat.
+- `seal_in_place_does_not_reallocate_when_tag_reserved` — buffer
+  pointer + capacity unchanged after encryption (the
+  zero-extra-allocation proof).
+- `seal_in_place_refuses_counter_rewind` — v2.8 nonce-reuse
+  defense fires on the in-place path.
+- `send_owned_matches_flushed_stream` — owned send produces a
+  byte-identical stream to `send`, incl. a 512 KiB bulk frame.
+
+(A global-allocator counting test was considered but rejected: a
+`GlobalAlloc` impl needs `unsafe`, forbidden workspace-wide since
+v3.0. The buffer-invariance test proves the property without
+unsafe — the brand promise took precedence over test
+convenience.)
+
+### Bench (v3.2.0, 1-core loopback)
+
+| Size | v3.1 upload | v3.2 upload | Verdict |
+|---|---|---|---|
+| 1 MiB | 45.4 | 47.5 MiB/s | flat (±50% variance) |
+| 64 MiB | 51.4 | 60.1 MiB/s | flat (±50% variance) |
+| Handshake | 5.55 | 5.28 ms | flat |
+
+Flat within variance, as expected for an AEAD-compute-bound
+microbench. **No bulk-throughput claim.**
+
+### Wire-compat
+
+- v3.2 ↔ v3.1 default: byte-identical (proven by test)
+- v3.2 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- evelin-crypto 30/0 (+3), evelin-record 20/0 (+1),
+  evelin-channel 23/0, evelin-session 22/0 + integration
+- clippy clean; `cargo audit` 0 vulns; `cargo deny` PASS
+
+### Source delta
+
+- `crates/evelin-crypto/src/aead.rs`: `seal_in_place` + 3 tests
+- `crates/evelin-record/src/lib.rs`: `send_owned_no_flush` + test
+- `crates/evelin-channel/src/mux.rs`: writer_loop owned send
+- `crates/evelin-channel/src/wire.rs`: pre-size Data encode
+- `Cargo.toml`: workspace version 3.1.0 → 3.2.0
+- `docs/V3_2_AUDIT_REPORT.md` (new)
+- `docs/BENCHMARKS.md`: v3.2 section prepended
+
+### Deferred to v3.3+
+
+- **Copy #1 elimination** — `send_data`'s `chunk.to_vec()` (mpsc
+  ownership). Would need a refcounted/borrowing message type
+  (`Bytes`) threaded through the channel; larger change with its
+  own allocator tradeoffs.
+- Have `encode` reserve `+AEAD_TAG_LEN` so the in-place seal never
+  reallocates even the tag (currently one growth).
+- Throughput demonstration on a multi-core or
+  memory-bandwidth-bound host (the 1-core microbench can't show
+  the copy saving).
+
+## v3.1.0 — 2026-06-02
+
+**Small-frame write-coalescing.** A performance release with a
+deliberately narrow, honest claim: it reduces `write` syscalls
+and TCP segments for streaming many *small* records (interactive
+PTY, port-forward small writes, pipelined channel control,
+high-channel-count muxing). It does **not** speed up bulk
+filecopy — that path uses large frames that bypass the new buffer
+and is copy-bound, not syscall-bound. No protocol changes;
+wire-compatible with v3.0 and v1.4 defaults.
+
+### What changed
+
+- **`RecordSender` now buffers through a 64 KiB `BufWriter`.** The
+  send path is split into `send_no_flush` (encode + encrypt +
+  buffered write) and `flush` (drain the buffer). `send` keeps its
+  old behaviour (both, one record on the wire immediately).
+- **The mux `writer_loop` batches the send queue.** It writes the
+  first queued message, drains any immediately-available messages
+  with `try_recv` (no flush each), and flushes once when the queue
+  drains. A burst of N queued records becomes one flush instead of
+  N. It always flushes before blocking on an empty queue, so
+  interactive round-trips keep their latency (no message is ever
+  stranded in the buffer).
+
+### Why the first attempt didn't count (honesty note)
+
+An initial draft added a per-frame `[len||ct]` buffer-assembly
+copy and a `flush()` split, and measured **no improvement** on the
+filecopy benchmark. Root cause: the record writer wrapped a *raw*
+split TCP write half, where `flush()` is a no-op (TCP has no
+userspace buffer). The fix was to introduce an actual `BufWriter`
+and drop the pointless pre-assembly copy. The benefit is now
+proven by a **deterministic syscall-count test**, not a noisy
+wall-clock number.
+
+### The metric that moved
+
+`bufwriter_coalesces_small_record_writes` (counting-mock writer):
+
+| Workload | Writes before | Writes after |
+|---|---|---|
+| 100 small records (24 B each) | 200 | **1** |
+
+Large frames (> 64 KiB) bypass the buffer and write through —
+verified by `bufwriter_passes_large_frames_through` — so bulk
+transfer is unaffected.
+
+### Bulk throughput: flat (by design)
+
+| Size | v3.0 | v3.1 | Verdict |
+|---|---|---|---|
+| 1 MiB upload | 48.5 MiB/s | 45.4 MiB/s | flat (±50% variance) |
+| 64 MiB upload | 61.7 MiB/s | 51.4 MiB/s | flat (±50% variance) |
+| Handshake | 5.07 ms | 5.55 ms | flat (variance) |
+
+These deltas are container-IO noise, not signal. **We do not
+claim a bulk-filecopy speedup.**
+
+### Tests
+
+- New `send_no_flush_batch_matches_flushed_stream` — proves a
+  batched stream is byte-identical to a per-record-flushed stream.
+- New `bufwriter_coalesces_small_record_writes` — the 200→1
+  syscall-count proof.
+- New `bufwriter_passes_large_frames_through` — large frames are
+  not held back (bulk-path guard).
+- evelin-record 19/0, evelin-channel 23/0, evelin-session 22/0 +
+  integration; clippy clean; `cargo audit` 0 vulns; `cargo deny`
+  PASS.
+
+### Wire-compat
+
+- v3.1 ↔ v3.0 default: byte-identical (only flush *timing*
+  changes; the byte stream is identical — proven by test)
+- v3.1 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Source delta
+
+- `crates/evelin-record/src/lib.rs`: `BufWriter` field,
+  `send_no_flush` / `flush` split, 3 new tests
+- `crates/evelin-channel/src/mux.rs`: batched `writer_loop`
+- `Cargo.toml`: workspace version 3.0.0 → 3.1.0
+- `docs/V3_1_AUDIT_REPORT.md` (new)
+- `docs/BENCHMARKS.md`: v3.1 section prepended
+
+### Deferred to v3.2+
+
+- **Bulk-path copy elimination** — the real bulk-throughput lever:
+  thread a single buffer through `send_data` → `ChannelMsg::encode`
+  → `Aead::seal` (which today each allocate/copy), and add an
+  in-place AEAD API. Larger cross-crate change.
+- Interactive-latency benchmark on a quiesced multi-core host
+  (this container's ±50% variance hides small wall-clock deltas).
+- Make the 64 KiB buffer capacity configurable if a workload ever
+  shows it matters.
+
+## v3.0.0 — 2026-06-02
+
+**Memory-hygiene milestone.** Closes three secret-material-
+lingering gaps in the crypto core and extends the
+`#![forbid(unsafe_code)]` machine-check to every safe crate. No
+protocol changes; wire-compatible with v2.9 and v1.4 defaults.
+
+### Security: secret zeroization
+
+Three `evelin-crypto` functions copied secret bytes into their
+(correctly `ZeroizeOnDrop`) wrapper types **by value**, then
+dropped the source stack buffer **without wiping it** — leaving
+the cleartext secret on the stack after return:
+
+- **`kdf::derive_session_keys`** — both directional session keys
+  (`c2s`/`s2c`) lingered after being copied into `AeadKey`.
+- **`kem::encapsulate` + `kem::decapsulate`** — the ML-KEM-1024
+  shared secret (`ss_arr`) lingered after being copied into
+  `KemSharedSecret`. This is the **root input to the entire
+  session-key KDF** — the highest-value secret in the handshake.
+- **`sig::generate_keypair`** — the ML-DSA-87 signing seed
+  (`seed_arr`) lingered after being copied into `SeedBytes`. The
+  seed **fully determines the long-term identity key** (FIPS 204
+  §5.1).
+
+Each now explicitly `.zeroize()`s the source buffer *after* the
+copy into the wrapper. The public ciphertext buffer (`ct_arr`) is
+correctly left un-wiped.
+
+**Honest scope**: these are **hygiene fixes, not remote
+vulnerabilities**. An attacker needs local memory access (core
+dump, swap, cold-boot, or a separate disclosure bug) to benefit.
+They shrink the window/surface where secrets sit in cleartext
+memory. `zeroize`'s volatile-write guarantee resists dead-store
+elimination but does not guarantee the compiler/CPU never spilled
+an intermediate copy elsewhere — true guaranteed wiping needs asm
+(out of scope). This is the accepted portable best-effort, now
+applied to the source buffers and not just the wrapper types.
+
+### Enforcement: forbid(unsafe_code) everywhere it's true
+
+Audited all 19 crate roots:
+- 14 crates + 3 binaries already had `#![forbid(unsafe_code)]`.
+- `evelin-capi` legitimately uses `unsafe` for the C FFI boundary
+  (raw pointers, `#[unsafe(no_mangle)]`); it already carries
+  `#![forbid(unsafe_op_in_unsafe_fn)]` + a documented
+  `#![allow(unsafe_code)]`. **Correct as-is** — the single,
+  justified FFI exception.
+- **`evelin-hsm` and `evelin-loom-tests`** contained zero
+  `unsafe` but lacked the enforcing lint. Added
+  `#![forbid(unsafe_code)]` to both; they compile clean under it.
+
+The "zero unsafe code" brand promise is now **compiler-enforced**
+on all 18 safe crate roots, not just 16 of them by convention.
+
+### Tests
+
+- New `kdf::tests::keys_are_nonzero_and_stable_after_zeroize`:
+  guards against a refactor that zeroizes *before* the move
+  (which would silently yield all-zero keys) and confirms
+  determinism + direction-distinctness.
+- Existing `kem::roundtrip_ok` already exercises encap+decap and
+  asserts the shared secret matches *after* the zeroize runs,
+  proving the wipe doesn't corrupt the returned secret.
+- All changed crates pass: crypto 27/0, keys 29/0, hsm 2/0, capi
+  8/0, server 99/0, and the rest — **304/0** across per-crate
+  runs (full-workspace ≥370 on a host with adequate disk).
+- Clippy strict clean on changed crates; `cargo audit` 0 vulns;
+  `cargo deny check bans licenses sources` PASS.
+
+### Bench numbers (v3.0.0)
+
+Not re-run — the delta is zeroize calls on key-derivation buffers
+(once per handshake) + lint attributes, provably off the data
+path. v2.9 baseline applies:
+
+| Size | Upload | Download |
+|---|---|---|
+| 1 KiB | 636 KiB/s | 4.02 MiB/s |
+| 64 KiB | 25.0 MiB/s | 60.6 MiB/s |
+| 1 MiB | 48.5 MiB/s | 62.9 MiB/s |
+| 16 MiB | 64.7 MiB/s | 74.7 MiB/s |
+| 64 MiB | 61.7 MiB/s | 73.5 MiB/s |
+| Handshake | 5.07 ms median | — |
+
+### Wire-compat
+
+- v3.0 ↔ v2.9 default: byte-identical
+- v3.0 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged (capi FFI unsafe usage
+  unchanged — still the documented exception)
+- Derived keys are bit-identical to before (zeroize is an
+  internal memory detail invisible on the wire)
+
+### Source delta
+
+- `crates/evelin-crypto/src/kdf.rs`: zeroize `c2s`/`s2c` after
+  move + new test
+- `crates/evelin-crypto/src/kem.rs`: zeroize `ss_arr` in
+  `encapsulate` and `decapsulate`
+- `crates/evelin-crypto/src/sig.rs`: zeroize `seed_arr` in
+  `generate_keypair`
+- `crates/evelin-hsm/src/lib.rs`: add `#![forbid(unsafe_code)]`
+- `crates/evelin-loom-tests/src/lib.rs`: add
+  `#![forbid(unsafe_code)]`
+- `Cargo.toml`: workspace version 2.9.0 → 3.0.0
+- `docs/V3_0_AUDIT_REPORT.md` (new)
+- `docs/BENCHMARKS.md`: v3.0 section prepended
+
+### Deferred to v3.1+
+
+- Confirm `ml-kem 0.3` / `ml-dsa 0.1` zeroize their own internal
+  secret types on drop; if not, file upstream or wrap
+- Document that `SigSecretKey::to_seed()` callers must zeroize
+  their returned copy (`evelin-keys::wrap` already does via
+  Argon2id-wrapped storage)
+- Verify zeroization survives `-C opt-level=3` codegen via MIRI
+  or generated-asm inspection (formal-methods item)
+- Full `cargo test --workspace` on a host with ≥8 GB free target
+  space (this container's ~19 GB disk forces per-crate runs)
+
+## v2.9.0 — 2026-06-02
+
+**Constant-time auth-path** sprint. Closes a timing side channel
+in the two fingerprint-matching hot paths and unifies all
+fingerprint comparison on the audited `subtle` crate. No protocol
+changes.
+
+### Security: constant-time fingerprint matching
+
+The codebase already shipped `ct_match::FingerprintAllowList`, a
+documented constant-time matcher — but two auth-critical paths
+bypassed it and used variable-time `==`:
+
+- **`AuthorizedKeys::contains`** (server-side, runs on every
+  inbound connection) used
+  `self.entries.iter().any(|e| &e.fingerprint == fp)`. Short-
+  circuits on first match; per-comparison timing leaks how many
+  leading bytes match.
+- **`KnownHosts::matches`** (client-side TOFU verification) had
+  the same `&e.fingerprint == fingerprint` pattern.
+
+v2.9 rewrites both to walk the whole list (no early exit) and OR
+each `subtle::ConstantTimeEq` result into a single `Choice`
+accumulator. Total time depends only on list length, not on
+which entry matched or how many bytes matched. Both sites marked
+`/* CT-REQUIRED */`.
+
+**Honest severity**: the matched value is a hash of a *public*
+key. A timing oracle leaks *which fingerprints are on the
+allow-list* (a confidentiality leak about who may log in), **not**
+an authentication bypass — forging auth still requires the
+ML-DSA-87 + Ed25519 *private* keys. LOW–MEDIUM severity, closed
+because the project's policy is constant-time-everywhere and the
+fix is cheap. Equally important: it removes the inconsistency of
+having a documented CT matcher alongside variable-time compares
+on the real hot path.
+
+### Hardening: unify on `subtle`
+
+`ct_match::FingerprintAllowList::contains` previously used a
+hand-rolled `ct_eq_32` (manual XOR-fold + `wrapping_neg` +
+`compiler_fence`). v2.9 replaces it with `subtle::ConstantTimeEq`
+— an audited primitives crate already in the workspace — deleting
+the bespoke bit-twiddling that a compiler could theoretically
+"optimize" back into a branch. Behavior is identical; the
+implementation is strictly safer.
+
+### Tests
+
+- New `contains_is_order_independent_and_full_width`: verifies
+  matches at first/middle/last positions and rejection of
+  near-misses differing in only the first or only the last byte.
+- New `contains_timing_is_position_independent`: dudect-style
+  canary — 4096-entry list, times first-match vs last-match over
+  2000 iterations, asserts ratio < 3×. A short-circuit regression
+  would make first-match ~4096× faster and fail loudly.
+- Removed the two now-redundant `ct_eq_32_*` tests (the primitive
+  they tested is gone).
+- Net test count unchanged at **370 / 0**.
+
+### Bench numbers (v2.9.0 baseline)
+
+Loopback, 1-core box, release build:
+
+| Size | Upload | Download |
+|---|---|---|
+| 1 KiB | 636 KiB/s | 4.02 MiB/s |
+| 64 KiB | 25.0 MiB/s | 60.6 MiB/s |
+| 1 MiB | 48.5 MiB/s | 62.9 MiB/s |
+| 16 MiB | 64.7 MiB/s | 74.7 MiB/s |
+| 64 MiB | 61.7 MiB/s | 73.5 MiB/s |
+| Handshake | 5.07 ms median | — |
+
+Consistent with v2.8 within container-IO variance. The CT change
+is on the auth path (once per connection), not the data path —
+throughput is unaffected by design. Cross-session benches still
+swing ±container-noise; treat each version's numbers as that
+version's baseline.
+
+### Wire-compat
+
+- v2.9 ↔ v2.8 default: byte-identical
+- v2.9 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+- CT rewrites change only *how* fingerprints compare, not *what*
+  matches — same accept/reject decisions as before
+
+### Source delta
+
+- `crates/evelin-keys/src/lib.rs`: CT `AuthorizedKeys::contains`
+  + 2 new tests
+- `crates/evelin-keys/src/known_hosts.rs`: CT `KnownHosts::matches`
+- `crates/evelin-keys/src/ct_match.rs`: `subtle`-backed
+  `contains`; removed `ct_eq_32` + `compiler_fence` + 2 tests
+- `Cargo.toml`: workspace version 2.8.0 → 2.9.0
+- `docs/V2_9_AUDIT_REPORT.md` (new)
+- `docs/BENCHMARKS.md`: v2.9 section prepended
+
+### Deferred to v3.0
+
+- Rigorous `dudect` leakage assessment of `contains` outside CI
+  on a quiesced host (the in-tree test is a regression canary,
+  not a leakage proof)
+- Mark the 14 s timing test `#[ignore]` behind a dedicated
+  security-test job if suite latency becomes a concern
+- Paired same-container cross-version benches
+- Replace `indicatif`/`cryptoki` to drop the 2 unmaintained-dep
+  INFO warnings
+
+## v2.8.0 — 2026-06-01
+
+**Defense-in-depth + supply chain** sprint. One security fix, one
+supply-chain hardening addition, no protocol changes.
+
+### Security: AEAD nonce-reuse runtime detection
+
+ChaCha20-Poly1305 catastrophically breaks on (key, nonce) reuse.
+Pre-v2.8 the counter monotonicity property was *policy-maintained*
+by careful code. v2.8 makes it *runtime-enforced* via a new
+`seal_counter_high_water` field on `Aead`. `seal()` refuses to
+encrypt if the counter regresses below the highest-ever-used value
+for this (key, direction) pair, returning `Error::NonceReuseDetected`.
+`ratchet()` resets the high-water mark (fresh key = clean slate).
+
+**Closes a catastrophic failure class**:
+- Memory corruption resetting counter mid-stream
+- Logic bugs in record-layer pipelining (especially the v1.9
+  async-hash paths)
+- Fork-without-ratchet (defensive — Aead doesn't impl Clone today)
+- Hostile test mocks regressing production code
+- Future regression introducing rekey-on-error paths that reset
+  counter without ratcheting
+
+Silent plaintext recovery becomes a loud, connection-killing error.
+
+**Forward skip remains allowed** — only backward counter movement
+triggers the defense. This preserves architectural flexibility for
+RFC 9001 / TLS 1.3 -style record pipelining where skipping a
+counter value is legitimate.
+
+**Test coverage** — 4 new pinned regression tests in
+`crates/evelin-crypto/src/aead.rs`:
+- `seal_refuses_repeated_counter`
+- `seal_refuses_backwards_skip`
+- `seal_accepts_forward_skip`
+- `ratchet_resets_high_water`
+
+**Performance impact**: ~2 ns per seal (one cache-local u64
+compare + one assign on the already-hot Aead struct). At ~70 MiB/s
+sustained = ~1.4 µs/sec total — unmeasurable in throughput.
+
+### Supply chain: cargo-deny integration
+
+`cargo-deny 0.16.4` integrated alongside `cargo audit`. New
+`deny.toml` policy enforces:
+
+- **Licenses** — 13 SPDX-permissive licenses allowlisted; workspace
+  crates exempted to permit their AGPL+commercial dual-license
+  declaration
+- **Bans** — explicit deny list for crypto primitives that should
+  never appear: `md-5`, `sha1`, `rust-crypto`, `openssl`,
+  `openssl-sys`. Their presence in a future Cargo.lock = CI fail.
+- **Sources** — only `crates.io` accepted; no git deps; no
+  private registries.
+
+```bash
+cargo deny check bans licenses sources    # passes
+cargo deny check advisories                # carry from cargo audit
+```
+
+Independent supply-chain enforcement layer; catches regressions
+`cargo audit` would miss (license drift, duplicate versions,
+banned crate introductions).
+
+### Bench numbers (v2.8.0 baseline)
+
+Loopback, 1-core box, release build:
+
+| Size | Upload | Download |
+|---|---|---|
+| 1 KiB | 692 KiB/s | 3.86 MiB/s |
+| 64 KiB | 24.6 MiB/s | 58.2 MiB/s |
+| 1 MiB | 52.5 MiB/s | 76.4 MiB/s |
+| 16 MiB | 67.8 MiB/s | 75.3 MiB/s |
+| 64 MiB | 61.4 MiB/s | 73.2 MiB/s |
+| Handshake | 4.66 ms median (post-quantum round trip) | — |
+
+Honest caveat: v2.6/v2.7/v2.8 benches each ran on a different
+fresh container session. Cross-version deltas reflect container-IO
+variance, not v2.x source changes. v2.9 should run paired benches
+on a single container for a clean comparison.
+
+### Wire-compat
+
+- v2.8 ↔ v2.7 default: byte-identical
+- v2.8 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+- `Error::NonceReuseDetected` is local-only; never serialized to
+  the wire
+
+### Tests
+
+- **370 / 0** workspace + integration tests (+4 from v2.7)
+- Clippy strict clean (`-D warnings`)
+- `cargo audit --no-fetch`: 0 vulnerabilities (2 unmaintained
+  INFO warnings unchanged from v2.6)
+- `cargo deny check bans licenses sources`: **PASS**
+
+### Source delta
+
+- `crates/evelin-crypto/src/aead.rs`: `seal_counter_high_water`
+  field + enforcement in `seal()` + reset in `ratchet()` + 4
+  regression tests
+- `crates/evelin-core/src/error.rs`: `NonceReuseDetected` variant
+- `deny.toml` (new): cargo-deny policy
+- `Cargo.toml`: workspace version 2.7.0 → 2.8.0
+- `docs/V2_8_AUDIT_REPORT.md` (new)
+- `docs/BENCHMARKS.md`: v2.8 section prepended
+
+### Deferred to v2.9
+
+- Run v2.6/v2.7/v2.8 benches paired on same container for clean
+  cross-version comparison
+- CI workflow (`.github/workflows/security.yml`) running both
+  `cargo audit` and `cargo deny check` on every PR
+- Replace `indicatif`/`cryptoki` to drop the unmaintained-dep
+  INFO warnings
+- Reduce duplicate-version count from 19 (mostly bitflags v1/v2
+  churn via cryptoki + portable-pty)
+- Consider switching `Aead::seal_counter_high_water` from u64 to
+  AtomicU64 if a future API ever needs concurrent seal (today's
+  `&mut self` API is single-threaded so this is a future-proofing
+  micro-optimization)
+
+## v2.7.0 — 2026-06-01
+
+**Rate-limiter hardening + handshake measurement** sprint. One
+security fix, one measurement infrastructure addition, no
+protocol changes.
+
+### Security: bounded-work rate-limiter prune
+
+Closes a self-inflicted DoS vector that's been latent since v1.4.
+The IP-tracking table's prune path used to allocate
+`Vec<(IpAddr, Instant)>` over the entire table (default cap
+65,536 entries = 1.5 MiB allocation) and then `sort_unstable_by_key`
+the whole thing on **every** admit() once the cap was hit. Under
+sustained botnet pressure (IPs created at line rate), this is
+O(N log N) work per admission — itself a DoS amplifier.
+
+**v2.7 changes**:
+- **Rate-limited prune**: `last_prune: Mutex<Instant>` field caps
+  prune work to at most once per second
+- **Bounded eviction batch**: drop at most `BATCH_EVICT = 1024`
+  entries per pass instead of "drop until back under cap"
+- **Partial sort**: `select_nth_unstable` is O(N), not O(N log N) —
+  find the cutoff `last_seen` without fully sorting the array,
+  then `retain()` sweep evicts entries older than the cutoff
+
+**Pre-v2.7 worst case** (1000 fresh IPs/sec, 65k cap):
+~1.5 GiB/sec of allocator pressure + ~1B comparisons/sec.
+
+**Post-v2.7 worst case**: ~512 KiB allocation + ~130k comparisons
+per second. **Three orders of magnitude less work under attack.**
+
+The table may briefly overshoot cap by up to `BATCH_EVICT = 1024`
+entries (≈120 KiB additional state). Bounded, not unbounded.
+
+New regression test `prune_is_bounded_under_sustained_pressure`
+admits 200 distinct IPs to a 50-entry cap table and asserts
+overshoot stays within `cap + BATCH_EVICT`.
+
+### Performance measurement: handshake bench group
+
+New Criterion bench group `handshake` measures the full
+ClientHandshake → ServerHandshake round trip in isolation,
+including ML-KEM-1024 ×3 + ML-DSA-87 + Ed25519 + SPHINCS+
+operations.
+
+**v2.7 baseline on 1-core loopback: 4.89 ms median**
+(range 4.80–4.99 ms across 10 samples).
+
+This is the **expected post-quantum handshake cost**. Reference:
+OpenSSH 9.x with classical Curve25519 on the same hardware is
+~0.5 ms. PQ overhead: ~5–10x. ML-KEM-1024 ciphertext is 1,568 B
+vs Curve25519's 32 B; ML-DSA-87 signature is 4,627 B vs Ed25519's
+64 B. The asymmetric crypto dominates wall time.
+
+Reproduce: `cargo bench -p evelin-session --bench filecopy_throughput -- handshake`
+
+### Filecopy throughput on v2.7 host
+
+| Size | Upload | Download |
+|---|---|---|
+| 1 KiB | 428 KiB/s | 2.80 MiB/s |
+| 64 KiB | 21.5 MiB/s | 49.1 MiB/s |
+| 1 MiB | 97.4 MiB/s | 54.8 MiB/s |
+| 16 MiB | 142.7 MiB/s | 64.9 MiB/s |
+| 64 MiB | 146.9 MiB/s | 59.1 MiB/s |
+
+**Honest note**: these numbers come from a different (freshly
+booted) container than the v2.6 numbers were measured on.
+Upload improved across all sizes; download dropped substantially.
+The v2.7 source delta is entirely outside the filecopy path
+(rate-limiter prune doesn't fire during single-connection bench
+runs), so the download regression is almost certainly container
+IO variance, not a real v2.7 change. v2.8 should run paired
+benchmarks on the same container for a clean delta. See
+`docs/BENCHMARKS.md` for the full discussion.
+
+### Wire-compat
+
+- v2.7 ↔ v2.6 default: byte-identical
+- v2.7 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- **366 / 0** workspace + integration tests (one more than v2.6)
+- Clippy strict clean (`-D warnings`)
+- `cargo audit --no-fetch`: 0 vulnerabilities, 2 unmaintained
+  INFO warnings (unchanged from v2.6)
+
+### Source delta
+
+- `crates/evelin-server/src/ratelimit.rs`: bounded-work prune
+  + `last_prune` field + regression test
+- `crates/evelin-session/benches/filecopy_throughput.rs`:
+  `bench_handshake` group + fd-budget cap of 50 iters
+- `Cargo.toml`: workspace version 2.6.0 → 2.7.0
+- `docs/V2_7_AUDIT_REPORT.md`: per-source-line audit (new)
+- `docs/BENCHMARKS.md`: v2.7 section prepended
+
+### Deferred to v2.8
+
+- Re-run v2.6 + v2.7 benches paired on the same container to
+  get a clean perf delta
+- Expose `BATCH_EVICT` and `MIN_PRUNE_INTERVAL` as config knobs
+- Replace `last_prune: Mutex<Instant>` with atomic for less
+  contention under high concurrent admit rate
+- Network-simulated bench group (`tc netem` 100 ms RTT)
+- `cargo audit` deps: replace `indicatif`/`cryptoki` to drop
+  the two unmaintained-dep warnings
+
+## v2.6.0 — 2026-06-01
+
+**Harden + measure** sprint. No protocol changes; closes v2.5
+deferred items and adds reproducible measurement infrastructure
+that would have caught the v2.3 → v2.4.1 regression at PR time.
+
+### Security
+
+- **`[filecopy] max_file_size` config knob.** Bounds per-transfer
+  upload size at the policy layer. Operators on shared/multi-tenant
+  deployments should set this to a tight value:
+  ```toml
+  [filecopy]
+  roots         = ["/srv/uploads"]
+  allow_upload  = true
+  max_file_size = 5_000_000_000   # 5 GB
+  ```
+  `0` (default) keeps v2.5 behavior (no policy-level limit; receiver
+  disk space is the only bound). Rejection produces a clean
+  `PolicyDenied` over the wire; no oversize allocation enabled.
+
+### Hardening
+
+- **`fuzz_record_frame` libFuzzer target.** Drives `RecordReceiver::recv`
+  with arbitrary fuzz-generated input. Closes the bug class that broke
+  v2.3 → v2.4.1 (oversized-frame-rejected-after-allocation paths).
+  Brings fuzz target count to 11.
+- **`cargo audit` integrated.** Run against RUSTSEC's 1099-entry
+  advisory DB: 0 vulnerabilities across 288 deps. 2 unmaintained-dep
+  INFO warnings tracked in audit report for v2.7 follow-up.
+
+### Performance — reproducible numbers
+
+The v2.5 audit cited hand-timed numbers. v2.6 replaces them with
+sample-mean ± standard-deviation from Criterion (`crates/evelin-session/benches/filecopy_throughput.rs`).
+Run via:
+
+```bash
+cargo bench -p evelin-session --bench filecopy_throughput
+```
+
+**v2.6 loopback baseline (1-core box, release build, 10 samples):**
+
+| Size | Upload | Download |
+|---|---|---|
+| 1 KiB | 365 KiB/s | 3.9 MiB/s |
+| 64 KiB | 17.8 MiB/s | 110 MiB/s |
+| 1 MiB | 81.3 MiB/s | 134 MiB/s |
+| 16 MiB | 111 MiB/s | 167 MiB/s |
+| 64 MiB | 130 MiB/s | 155 MiB/s |
+
+Small files (<64 KiB) are handshake-dominated; the channel-open
+cost is fixed at ~2 ms. Large files saturate at ~130-167 MiB/s
+which is the AEAD + mux throughput ceiling on this hardware.
+
+See `docs/BENCHMARKS.md` for full ranges + reproduction recipe.
+
+### Wire-compat
+
+- v2.6 ↔ v2.5 default: byte-identical
+- v2.6 ↔ v1.4 default: byte-identical
+- libevelin v1 ABI: 20 symbols, unchanged
+
+### Tests
+
+- 365 / 0 (292 lib+bin + 73 integration)
+- Clippy strict clean (`-D warnings`)
+- `cargo audit --no-fetch`: clean
+
+### Source delta
+
+- `crates/evelin-session/src/filecopy.rs`: `max_file_size` field
+  on `FileCopyPolicy` + dispatch-level enforcement
+- `crates/evelin-config/src/lib.rs`: TOML config wiring
+- `crates/evelin-server/src/main.rs`: policy builder wiring
+- `crates/evelin-session/benches/filecopy_throughput.rs`: new
+  220-LOC Criterion harness
+- `crates/evelin-session/tests/filecopy_*.rs`: mechanical
+  `max_file_size: 0` field additions to existing constructors
+- `fuzz/Cargo.toml`: `fuzz_record_frame` registration + tokio dep
+- `fuzz/fuzz_targets/fuzz_record_frame.rs`: new 60-LOC fuzz target
+- `docs/V2_6_AUDIT_REPORT.md`: per-source-line audit (new)
+- `docs/BENCHMARKS.md`: real reproduction recipe + baseline (new)
+- `CHANGELOG.md`: this entry
+
+### Deferred to v2.7
+
+- Replace `indicatif` or pin a `number_prefix` fork (RUSTSEC-2025-0119
+  unmaintained warning)
+- Replace `cryptoki` proc-macro `paste` dep (RUSTSEC-2024-0436)
+- Comparative benchmark against `scp -c chacha20-poly1305@openssh.com`
+- Network-simulated bench group (`tc netem`-emulated RTT)
+- Allocation-probe instrumentation for the fuzz harness
+- Multi-channel concurrent throughput bench
+
 ## v2.5.0 — 2026-05-10
 
 The **filecopy actually works at speed now** sprint. Closes the

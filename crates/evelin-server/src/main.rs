@@ -44,7 +44,31 @@ use clap::Parser;
 use evelin_channel::{InboundOpen, Mux};
 use evelin_config::ServerConfig;
 use evelin_core::{Error, Result};
-use evelin_handshake::{ServerHandshake, FINISH_LEN, HELLO_CLIENT_LEN};
+use evelin_handshake::{cap, log2_for_kib, Capabilities, ServerHandshake, FINISH_LEN};
+
+/// Build the server's protocol-v2 capability offer from config, or
+/// `None` for strict protocol v1 (the byte-identical default). The
+/// server only accepts v2 clients when it has an offer.
+///
+/// Build the server's protocol-v2 capability offer from config.
+/// v4.1: the advertised max accept frame comes from `max_frame_kib`
+/// (validated at startup); the negotiated `min` gates the record
+/// layer on both ends (since v4.0.0/dev.4).
+fn build_server_offer(max_protocol_version: u16, max_frame_kib: u32) -> Option<Capabilities> {
+    if max_protocol_version < 2 {
+        return None;
+    }
+    // run_check validated max_frame_kib (power of two in [16,1024]);
+    // a failure here is a programming error, not an input error.
+    let log2 = log2_for_kib(max_frame_kib)
+        .expect("max_frame_kib validated at startup");
+    let mut s = Capabilities::new();
+    s.set_u8(cap::MAX_FRAME_LOG2, log2)
+        .expect("two-entry offer is within capability limits");
+    s.set_flag(cap::REKEY)
+        .expect("two-entry offer is within capability limits");
+    Some(s)
+}
 use evelin_keys::{generate_identity_file, load_identity_file, AuthorizedKeys};
 use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::exec::{handle_session_server, AllowList, SessionConfig};
@@ -138,6 +162,32 @@ fn run_check(cfg: &ServerConfig, init_will_create: bool) -> Result<()> {
     let _: SocketAddr = cfg.bind.parse().map_err(|e| {
         Error::Config(format!("bind address {:?} does not parse: {e}", cfg.bind))
     })?;
+
+    // v4.0: protocol version must be 1 (v1 only) or 2 (also accept
+    // opt-in v2 clients). Reject anything else rather than silently
+    // treating it as v1.
+    if cfg.max_protocol_version == 0 || cfg.max_protocol_version > 2 {
+        return Err(Error::Config(format!(
+            "max_protocol_version must be 1 or 2, got {}",
+            cfg.max_protocol_version
+        )));
+    }
+
+    // v4.1: the advertised max frame must be exactly representable
+    // on the wire and honourable by the record layer — a power of
+    // two in [16, 1024] KiB. No silent rounding.
+    if log2_for_kib(cfg.max_frame_kib).is_none() {
+        return Err(Error::Config(format!(
+            "max_frame_kib must be a power of two in [16, 1024], got {}",
+            cfg.max_frame_kib
+        )));
+    }
+    if cfg.max_frame_kib != 1024 && cfg.max_protocol_version < 2 {
+        warn!(
+            max_frame_kib = cfg.max_frame_kib,
+            "max_frame_kib is only used by protocol v2; set max_protocol_version = 2 for it to take effect"
+        );
+    }
 
     // 2 + 3. Identity key.
     let id_fp = if cfg.identity_key.exists() {
@@ -415,6 +465,14 @@ struct ServerPolicies {
     /// v1.3.0: per-session request rate buckets are constructed
     /// per-connection from this config.
     session_rate: session_rate::SessionRateConfig,
+    /// v4.0: maximum protocol version this server accepts (1 = v1
+    /// only, byte-identical; 2 = also accept opt-in v2 clients).
+    max_protocol_version: u16,
+    /// v4.1: largest record frame this server will ACCEPT, in KiB
+    /// (validated at startup: power of two in [16, 1024]).
+    /// Advertised in the v2 offer; the negotiated `min` becomes the
+    /// live record frame size.
+    max_frame_kib: u32,
 }
 
 impl ServerPolicies {
@@ -438,6 +496,8 @@ impl ServerPolicies {
             allow_roots: cfg.filecopy.roots.clone(),
             allow_download: cfg.filecopy.allow_download,
             allow_upload: cfg.filecopy.allow_upload,
+            // v2.6: operator-configurable per-transfer cap.
+            max_file_size: cfg.filecopy.max_file_size,
         };
         let mut rev_pairs: Vec<(String, u16)> = Vec::new();
         for entry in &cfg.reverse_forward.allow {
@@ -466,6 +526,8 @@ impl ServerPolicies {
                 forward_per_sec: cfg.session_rate.forward_per_sec,
                 burst_multiplier: cfg.session_rate.burst_multiplier,
             },
+            max_protocol_version: cfg.max_protocol_version,
+            max_frame_kib: cfg.max_frame_kib,
         }
     }
 }
@@ -981,8 +1043,12 @@ async fn handle_conn(
     sock.set_nodelay(true)?;
     let peer_addr = sock.peer_addr()?;
 
-    let mut hc_buf = vec![0u8; HELLO_CLIENT_LEN];
-    sock.read_exact(&mut hc_buf).await?;
+    // v4.0: build the server's v2 capability offer from config.
+    // `None` (max_protocol_version == 1) ⇒ strict v1, byte-identical.
+    let server_offer = build_server_offer(policies.max_protocol_version, policies.max_frame_kib);
+    let accept_v2 = server_offer.is_some();
+    let hc_buf =
+        evelin_handshake::framing::read_hello_client(&mut sock, accept_v2).await?;
 
     let identity = evelin_crypto::SigSecretKey::from_seed(&identity_seed);
 
@@ -998,7 +1064,7 @@ async fn handle_conn(
         });
 
     let (server_st, hs_bytes) =
-        ServerHandshake::respond(identity, &hc_buf, &authorize)?;
+        ServerHandshake::respond(identity, &hc_buf, &authorize, server_offer)?;
 
     use tokio::io::AsyncWriteExt;
     sock.write_all(&hs_bytes).await?;
@@ -1042,8 +1108,15 @@ async fn handle_conn(
     };
 
     let (read_half, write_half) = sock.into_split();
-    let sender = RecordSender::new(write_half, out.outbound);
-    let receiver = RecordReceiver::new(read_half, out.inbound);
+    let mut sender = RecordSender::new(write_half, out.outbound);
+    let mut receiver = RecordReceiver::new(read_half, out.inbound);
+    // v4.0 (Sprint 4): apply the negotiated MAX_FRAME_LOG2. Both
+    // peers derived the same value from their transcript-bound
+    // offers; v1 connections negotiate nothing and keep the default.
+    if let Some(bytes) = out.negotiated.max_frame_bytes() {
+        sender.set_max_frame_len(bytes);
+        receiver.set_max_frame_len(bytes);
+    }
 
     // Start the multiplexer. This spawns the reader/writer
     // tasks; we just need to drain inbound channel-opens.

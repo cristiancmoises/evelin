@@ -7,7 +7,7 @@
 | Connect two computers right now (no Forgejo, no Docker) | [`QUICKSTART.md`](QUICKSTART.md) |
 | Deploy on a self-hosted Forgejo + Docker setup | [`../INSTALL.md`](../INSTALL.md) |
 | Operate an Evelin server day-to-day (config, logs, rotation) | [`OPERATIONS.md`](OPERATIONS.md) |
-| Understand what's been validated and how | [`../verification/VALIDATION_REPORT.md`](../verification/VALIDATION_REPORT.md) |
+| Understand what's been validated and how | [`../verification/VERIFICATION_STATUS.md`](../verification/VERIFICATION_STATUS.md) |
 | Report a vulnerability | [`../SECURITY.md`](../SECURITY.md) |
 | See what changed | [`../CHANGELOG.md`](../CHANGELOG.md) |
 | Read the protocol overview | [`../README.md`](../README.md) — *Architecture* and *Handshake* sections |

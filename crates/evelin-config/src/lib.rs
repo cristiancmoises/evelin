@@ -37,6 +37,23 @@ pub struct ServerConfig {
     #[serde(default = "default_bind")]
     pub bind: String,
 
+    /// v4.0: maximum protocol version this server will accept. `1`
+    /// (default) = strict protocol v1 only, byte-identical wire. `2`
+    /// = also accept opt-in protocol v2 clients (transcript-bound
+    /// capability negotiation); v1 clients still negotiate v1.
+    #[serde(default = "default_max_protocol_version")]
+    pub max_protocol_version: u16,
+
+    /// v4.1: largest record frame this side will ACCEPT, in KiB —
+    /// advertised in the protocol-v2 capability offer (the live
+    /// value becomes min(ours, peer's)). Must be a power of two in
+    /// [16, 1024]; anything else is rejected at startup (no silent
+    /// rounding). Only meaningful with max_protocol_version = 2;
+    /// ignored on v1 connections. Default: 1024 (the pre-v4.1
+    /// behaviour, byte-identical offer).
+    #[serde(default = "default_max_frame_kib")]
+    pub max_frame_kib: u32,
+
     /// Path to the server's identity-key file.
     pub identity_key: PathBuf,
 
@@ -178,6 +195,12 @@ pub struct RuntimeCfg {
 }
 
 fn default_blocking_threads() -> usize { 512 }
+/// v4.0: default maximum protocol version (1 = strict v1).
+fn default_max_protocol_version() -> u16 { 1 }
+/// v4.1: default advertised max frame = 1 MiB (the record-layer
+/// build default; keeps the default v2 offer byte-identical to
+/// v4.0.0).
+fn default_max_frame_kib() -> u32 { 1024 }
 // v2.1: pipeline depth 1 → 16 to enable parallel AEAD decode +
 // 16-deep streaming filecopy throughput. Operators with low-RAM
 // hosts can dial down via [runtime] pipeline_depth.
@@ -543,6 +566,18 @@ pub struct FileCopyPolicyCfg {
     pub allow_download: bool,
     #[serde(default)]
     pub allow_upload: bool,
+    /// v2.6: per-transfer file-size cap in bytes. `0` (the default)
+    /// means "no policy-level limit"; the receiver's disk space is
+    /// the only bound. Operators on shared/multi-tenant hosts should
+    /// set a tight value, e.g. `5_000_000_000` for 5 GB.
+    ///
+    /// Example TOML:
+    ///   [filecopy]
+    ///   roots         = ["/srv/uploads"]
+    ///   allow_upload  = true
+    ///   max_file_size = 5_000_000_000
+    #[serde(default)]
+    pub max_file_size: u64,
 }
 
 /// Reverse-forward (`-R` style) policy.
@@ -617,6 +652,20 @@ fn default_shell() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClientConfig {
+    /// v4.0: maximum protocol version this client will offer. `1`
+    /// (default) = protocol v1 only, byte-identical wire. `2` =
+    /// offer opt-in protocol v2 (transcript-bound capability
+    /// negotiation); a v1-only server still completes as v1.
+    #[serde(default = "default_max_protocol_version")]
+    pub max_protocol_version: u16,
+
+    /// v4.1: largest record frame this client will ACCEPT, in KiB —
+    /// advertised in the protocol-v2 capability offer (the live
+    /// value becomes min(ours, peer's)). Power of two in [16, 1024];
+    /// rejected at startup otherwise. Ignored on v1. Default: 1024.
+    #[serde(default = "default_max_frame_kib")]
+    pub max_frame_kib: u32,
+
     /// `addr:port` of the server.
     pub server_addr: String,
 
@@ -760,6 +809,8 @@ unknown_field = 7
     fn fingerprint_decodes() {
         let c = ClientConfig {
             server_addr: "x:1".into(),
+            max_protocol_version: 1,
+            max_frame_kib: 1024,
             identity_key: "x".into(),
             server_fingerprint: "00".repeat(32),
             known_hosts: None,
@@ -773,6 +824,8 @@ unknown_field = 7
     fn empty_fingerprint_returns_none() {
         let c = ClientConfig {
             server_addr: "x:1".into(),
+            max_protocol_version: 1,
+            max_frame_kib: 1024,
             identity_key: "x".into(),
             server_fingerprint: String::new(),
             known_hosts: None,

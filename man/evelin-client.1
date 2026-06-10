@@ -49,6 +49,111 @@ FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
 Protocol v1 first appeared in evelin 1.0.0.
 .Pp
 .Bl -tag -width Ds
+.It v4.1.0 (2026-06-10)
+Adds
+.Sy max_frame_kib
+\(see
+.Xr evelin.conf 5 \)
+and strict protocol-v2 offer validation; corrects four v4.0.0
+defects \(see V4_0_0_ERRATA\).
+.It v4.0.0 (2026-06-09)
+Adds opt-in protocol v2: transcript-bound, downgrade-resistant
+capability negotiation \(set
+.Sy max_protocol_version = 2
+in the client config\).  Negotiates a maximum record frame size with
+the server.  Default config stays protocol v1, byte-identical on the
+wire.
+.It v3.9 (2026-06-02)
+Bug fix (no behaviour change): made the file-copy, reverse-forward,
+and agent wire decoders overflow-safe on 32-bit targets
+\(checked arithmetic on peer-supplied length fields; the v3.6
+Parser::take class\).
+.It v3.8 (2026-06-02)
+Security-assurance + honesty release (no behaviour change): added
+CI-integrated property/fuzz tests for the channel wire parser
+(~470k inputs, never-panic + roundtrip), and removed aspirational
+formal models for an unshipped protocol.
+.It v3.7 (2026-06-02)
+Performance-doc correction (no behaviour change): added a committed
+ChaCha20-Poly1305 microbenchmark \(~1.13 GiB/s seal, already
+AVX2\); corrected the prior "AEAD-bound" claim \(bulk loopback is
+core-contention-bound on a 1-core box, ~16-24x below the cipher\).
+.It v3.6 (2026-06-02)
+Hardening: the channel-message parser primitive is now
+overflow-safe \(checked_add\), closing a latent 32-bit panic path
+on malformed decrypted frames.  No behaviour change on valid input.
+.It v3.5 (2026-06-02)
+Documentation correction (no behaviour change): the formal-
+verification status is now stated accurately \(5 Tamarin lemmas +
+8 ProVerif queries machine-checked; others stated/aspirational\)
+in verification/VERIFICATION_STATUS.md.  A test keeps the counts
+honest.
+.It v3.4 (2026-06-02)
+Documentation correction (no behaviour change): the EVLN-EXT-1.5
+extension bitfield is a provided-but-unwired primitive \(not
+exchanged on the wire by the shipping client/server\); frame size
+is a fixed 1 MiB build default, not negotiated.  A regression test
+pins this.
+.It v3.3 (2026-06-02)
+Documentation correction (no behaviour change): the handshake
+performs a single ML-KEM-1024 encapsulation and a single ML-DSA-87
+signature per side \(no triple-KEM, no X25519, no Ed25519, no
+SPHINCS+\).  A regression test pins this construction.
+.It v3.2 (2026-06-02)
+Send-path allocation/copy reduction:
+.Nm Aead::seal_in_place
+encrypts in place (no fresh ciphertext buffer) and the channel
+mux hands owned buffers straight to it, removing one full-frame
+copy + allocation per record.
+Wire-identical to v3.1.
+.It v3.1 (2026-06-02)
+Small-frame write-coalescing:
+.Nm RecordSender
+now buffers through a 64 KiB
+.Xr BufWriter 3
+so bursts of small records (interactive shells, port-forward
+traffic, pipelined control messages) collapse into far fewer
+write syscalls.
+Large frames bypass the buffer; bulk transfer is unchanged.
+.It v3.0 (2026-06-02)
+Secret-zeroization hardening across the crypto core: session
+keys, the ML-KEM shared secret, and the ML-DSA-87 signing seed
+are now wiped from their source stack buffers after being copied
+into their zero-on-drop wrappers.
+.Nm forbid(unsafe_code)
+is now enforced on all safe crate roots.
+.It v2.9 (2026-06-02)
+Constant-time fingerprint matching on the auth hot paths.
+.Nm KnownHosts::matches
+(client TOFU check) and the server's authorized-key lookup now
+use
+.Xr subtle 3
+constant-time comparison instead of variable-time
+.Ql == ,
+closing a low-severity timing side channel.
+.It v2.8 (2026-06-01)
+AEAD nonce-reuse runtime defense.
+.Nm Aead::seal
+now refuses to encrypt if the counter regresses below the
+highest-ever-used value for the (key, direction) pair, returning
+.Em NonceReuseDetected .
+Closes a catastrophic failure class (silent plaintext recovery)
+under memory corruption or logic bugs.
+.Xr cargo-deny 1
+supply-chain policy integrated.
+.It v2.7 (2026-06-01)
+Bounded-work rate-limiter prune (closes a self-inflicted DoS
+amplifier under botnet pressure).  New handshake-only Criterion
+bench group: 4.89 ms median for the full PQ handshake on
+1-core loopback.
+.It v2.6 (2026-06-01)
+Harden + measure sprint.  Configurable
+.Cm filecopy.max_file_size
+policy.  New
+.Em fuzz_record_frame
+target.  Reproducible Criterion benchmarks: 130 MiB/s upload,
+167 MiB/s download peak on loopback.  cargo audit clean across
+288 dependencies.
 .It v2.5 (2026-05-10)
 Filecopy at full link rate.  Record-layer default frame cap
 raised to 1 MiB on both sender and receiver, finally fixing

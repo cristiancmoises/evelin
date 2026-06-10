@@ -34,6 +34,9 @@
 //!    advertised extensions across threads is consistent.
 
 #![cfg(loom)]
+// v3.0: loom test harness contains no `unsafe`; enforce the
+// workspace-wide "zero unsafe code" promise here too.
+#![forbid(unsafe_code)]
 
 use loom::sync::Arc;
 use loom::sync::atomic::{AtomicU32, AtomicBool, Ordering};

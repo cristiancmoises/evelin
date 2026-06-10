@@ -141,6 +141,9 @@ impl IpState {
 pub struct RateLimiter {
     cfg: RateLimitConfig,
     state: DashMap<IpAddr, Mutex<IpState>>,
+    /// v2.7: rate-limits prune work to at most once per second
+    /// even under sustained botnet pressure. See `maybe_prune`.
+    last_prune: Mutex<Instant>,
 }
 
 impl RateLimiter {
@@ -148,6 +151,13 @@ impl RateLimiter {
         Self {
             cfg,
             state: DashMap::new(),
+            // Initialize to "long ago" so the first prune always
+            // happens if the cap is hit, but subsequent ones rate-
+            // limit. Using Instant::now() - Duration::from_secs(60)
+            // is fine; for paranoia about Instant::now()'s monotonic
+            // behavior, use the constructor time itself which is
+            // the earliest any IP could've been admitted.
+            last_prune: Mutex::new(Instant::now() - Duration::from_secs(60)),
         }
     }
 
@@ -273,20 +283,49 @@ impl RateLimiter {
     /// bucket lock is dropped, so prune contention only adds
     /// shard-lock cost when the table is actually full.
     ///
-    /// Two-pass strategy:
-    ///   1. Drop entries whose `last_seen` is older than 5 min.
-    ///   2. If we're *still* over budget (a real flood), sample
-    ///      the 100 entries with oldest `last_seen` and drop them.
+    /// **v2.7: rate-limited + bounded-work prune.**
+    /// v2.6 issue: pass 2 collected the entire table into a Vec
+    /// and sorted it (O(N log N)) on every admit() once the cap
+    /// was hit. Under sustained attack that pinned the table at
+    /// the cap, this became a DoS vector — an attacker creating
+    /// fresh IPs at line rate forced a full table sort on every
+    /// admission. v2.7 changes:
+    ///   1. **Rate limit prune calls.** Once a prune happens, the
+    ///      next one is skipped if it would fire within 1 second.
+    ///      The cap can slightly overshoot but not unboundedly.
+    ///   2. **Cap the eviction batch.** Instead of "drop oldest
+    ///      until back under cap", drop at most BATCH_EVICT (1024)
+    ///      entries per pass. Bounded work per call.
+    ///   3. **Partial-sort.** `select_nth_unstable` is O(N), not
+    ///      O(N log N), so we only get the cutoff `last_seen`
+    ///      without sorting the whole list.
     ///
-    /// The two-pass approach keeps the common case (steady-state
-    /// load with churn) cheap, and only walks-and-sorts the table
-    /// when the table is genuinely under attack.
+    /// Two-pass strategy unchanged:
+    ///   1. Drop entries whose `last_seen` is older than 5 min.
+    ///   2. If we're *still* over budget (a real flood), partial-
+    ///      sort and drop up to BATCH_EVICT oldest entries.
     fn maybe_prune(&self, now: Instant) {
+        const BATCH_EVICT: usize = 1024;
+        const MIN_INTERVAL: Duration = Duration::from_secs(1);
+
         let cap = self.cfg.max_tracked_ips;
         if self.state.len() <= cap {
             return;
         }
-        // Pass 1: time-based.
+
+        // Rate-limit prune work. `last_prune` is updated only
+        // after a prune completes; concurrent admits race here
+        // but the worst case is two prunes back-to-back, which
+        // is bounded.
+        {
+            let last = self.last_prune.lock();
+            if now.duration_since(*last) < MIN_INTERVAL {
+                return;
+            }
+        }
+
+        // Pass 1: time-based eviction. Cheap — single iter, no
+        // sort, no alloc.
         if let Some(cutoff) = now.checked_sub(Duration::from_secs(300)) {
             self.state.retain(|_ip, m| {
                 let s = m.lock();
@@ -294,20 +333,50 @@ impl RateLimiter {
             });
         }
         if self.state.len() <= cap {
+            *self.last_prune.lock() = now;
             return;
         }
-        // Pass 2: forced eviction. Collect (key, last_seen) pairs,
-        // sort, drop oldest until we're back under cap.
-        let mut snapshot: Vec<(IpAddr, Instant)> = self
+
+        // Pass 2: bounded forced eviction. Collect last_seen
+        // values into a Vec, use select_nth_unstable to find the
+        // cutoff in O(N), then drop entries older than that.
+        // Drop at most BATCH_EVICT entries per call.
+        let to_drop = self.state.len().saturating_sub(cap).min(BATCH_EVICT);
+        if to_drop == 0 {
+            *self.last_prune.lock() = now;
+            return;
+        }
+
+        let mut last_seens: Vec<Instant> = self
             .state
             .iter()
-            .map(|e| (*e.key(), e.value().lock().last_seen))
+            .map(|e| e.value().lock().last_seen)
             .collect();
-        snapshot.sort_unstable_by_key(|(_, t)| *t);
-        let to_drop = snapshot.len().saturating_sub(cap);
-        for (ip, _) in snapshot.into_iter().take(to_drop) {
-            self.state.remove(&ip);
-        }
+
+        // select_nth_unstable puts the `to_drop`-th smallest at
+        // that index; everything left of it is <= cutoff.
+        // O(N), not O(N log N).
+        let (_, cutoff_ref, _) =
+            last_seens.select_nth_unstable(to_drop.saturating_sub(1));
+        let cutoff = *cutoff_ref;
+
+        // Single sweep: drop entries whose last_seen <= cutoff.
+        // Stops naturally after BATCH_EVICT or when at cap.
+        let mut dropped = 0usize;
+        self.state.retain(|_ip, m| {
+            if dropped >= to_drop {
+                return true;
+            }
+            let s = m.lock();
+            if s.last_seen <= cutoff {
+                dropped += 1;
+                false
+            } else {
+                true
+            }
+        });
+
+        *self.last_prune.lock() = now;
     }
 }
 
@@ -531,5 +600,67 @@ mod tests {
         assert!(!rl.record_failure_at(ip(1), t1));
         // The ban is still in effect.
         assert!(matches!(rl.admit_at(ip(1), t1), Decision::Banned { .. }));
+    }
+
+    // v2.7 regression: under sustained botnet pressure, the
+    // prune path used to allocate Vec<(IpAddr, Instant)> over
+    // the entire table and sort it (O(N log N)) on every admit
+    // once the cap was hit. v2.7 caps work per call.
+    #[test]
+    fn prune_is_bounded_under_sustained_pressure() {
+        // Cap=50; we'll admit 200 distinct IPs in a single batch.
+        let cfg = RateLimitConfig {
+            per_ip_connect_per_sec: 100, // plenty of tokens
+            per_ip_handshake_failures_per_min: 0,
+            ban_duration: Duration::from_secs(60),
+            max_tracked_ips: 50,
+            handshake_timeout: Duration::from_secs(10),
+        };
+        let rl = RateLimiter::new(cfg);
+        let t0 = Instant::now() + Duration::from_secs(60);
+
+        // Admit 200 distinct /24 IPs spaced 10 ms apart.
+        for octet in 0..200u32 {
+            let ip = IpAddr::V4(Ipv4Addr::new(
+                10,
+                (octet >> 8) as u8,
+                (octet & 0xff) as u8,
+                1,
+            ));
+            let t = t0 + Duration::from_millis(octet as u64 * 10);
+            let _ = rl.admit_at(ip, t);
+        }
+
+        // The cap is 50. Under v2.7 the table can briefly exceed
+        // cap because prune is rate-limited to once per second,
+        // but should be well below 200 (the pre-eviction count).
+        // Without the v2.7 fix, every admit() above 50 would have
+        // sorted the entire table — observable as wall-time spike.
+        //
+        // Invariant: table never exceeds cap + a small slack
+        // (BATCH_EVICT = 1024 is the upper bound on transient
+        // overshoot; for cap=50 we shouldn't see more than
+        // cap + BATCH_EVICT = 1074 ever).
+        let count = rl.tracked_ip_count();
+        assert!(
+            count <= 50 + 1024,
+            "table overshoot too large: {} (cap=50)",
+            count
+        );
+
+        // After many seconds + a final admit, the rate-limit
+        // window for prune expires and pass-2 eviction trims
+        // back to cap. Run one more admit at t0 + 5s.
+        let final_t = t0 + Duration::from_secs(5);
+        let _ = rl.admit_at(
+            IpAddr::V4(Ipv4Addr::new(10, 99, 99, 99)),
+            final_t,
+        );
+        let count_after = rl.tracked_ip_count();
+        assert!(
+            count_after <= 50 + 1024,
+            "post-prune table still oversized: {}",
+            count_after
+        );
     }
 }

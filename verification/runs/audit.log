@@ -3,27 +3,27 @@ date: 2026-05-05T18:18:13+00:00
 rustc: rustc 1.95.0 (59807616e 2026-04-14)
 
 --- cargo tree --workspace --depth 1 ---
-evelin-channel v0.1.0 (/home/claude/evelin/crates/evelin-channel)
-├── evelin-core v0.1.0 (/home/claude/evelin/crates/evelin-core)
-├── evelin-record v0.1.0 (/home/claude/evelin/crates/evelin-record)
+evelin-channel v0.1.0 (/home/build/evelin/crates/evelin-channel)
+├── evelin-core v0.1.0 (/home/build/evelin/crates/evelin-core)
+├── evelin-record v0.1.0 (/home/build/evelin/crates/evelin-record)
 ├── thiserror v2.0.18
 ├── tokio v1.52.2
 └── tracing v0.1.44
 [dev-dependencies]
-├── evelin-crypto v0.1.0 (/home/claude/evelin/crates/evelin-crypto)
+├── evelin-crypto v0.1.0 (/home/build/evelin/crates/evelin-crypto)
 └── tokio v1.52.2 (*)
 
-evelin-client v0.1.0 (/home/claude/evelin/crates/evelin-client)
+evelin-client v0.1.0 (/home/build/evelin/crates/evelin-client)
 ├── clap v4.6.1
-├── evelin-channel v0.1.0 (/home/claude/evelin/crates/evelin-channel) (*)
-├── evelin-config v0.1.0 (/home/claude/evelin/crates/evelin-config)
-├── evelin-core v0.1.0 (/home/claude/evelin/crates/evelin-core) (*)
-├── evelin-crypto v0.1.0 (/home/claude/evelin/crates/evelin-crypto) (*)
-├── evelin-handshake v0.1.0 (/home/claude/evelin/crates/evelin-handshake)
+├── evelin-channel v0.1.0 (/home/build/evelin/crates/evelin-channel) (*)
+├── evelin-config v0.1.0 (/home/build/evelin/crates/evelin-config)
+├── evelin-core v0.1.0 (/home/build/evelin/crates/evelin-core) (*)
+├── evelin-crypto v0.1.0 (/home/build/evelin/crates/evelin-crypto) (*)
+├── evelin-handshake v0.1.0 (/home/build/evelin/crates/evelin-handshake)
 │   [dev-dependencies]
-├── evelin-keys v0.1.0 (/home/claude/evelin/crates/evelin-keys)
-├── evelin-record v0.1.0 (/home/claude/evelin/crates/evelin-record) (*)
-├── evelin-session v0.1.0 (/home/claude/evelin/crates/evelin-session)
+├── evelin-keys v0.1.0 (/home/build/evelin/crates/evelin-keys)
+├── evelin-record v0.1.0 (/home/build/evelin/crates/evelin-record) (*)
+├── evelin-session v0.1.0 (/home/build/evelin/crates/evelin-session)
 │   [dev-dependencies]
 ├── hex v0.4.3
 ├── sha2 v0.10.9
@@ -32,47 +32,47 @@ evelin-client v0.1.0 (/home/claude/evelin/crates/evelin-client)
 ├── tracing v0.1.44 (*)
 └── tracing-subscriber v0.3.23
 
-evelin-config v0.1.0 (/home/claude/evelin/crates/evelin-config) (*)
+evelin-config v0.1.0 (/home/build/evelin/crates/evelin-config) (*)
 
-evelin-core v0.1.0 (/home/claude/evelin/crates/evelin-core) (*)
+evelin-core v0.1.0 (/home/build/evelin/crates/evelin-core) (*)
 
-evelin-crypto v0.1.0 (/home/claude/evelin/crates/evelin-crypto) (*)
+evelin-crypto v0.1.0 (/home/build/evelin/crates/evelin-crypto) (*)
 
-evelin-handshake v0.1.0 (/home/claude/evelin/crates/evelin-handshake) (*)
+evelin-handshake v0.1.0 (/home/build/evelin/crates/evelin-handshake) (*)
 
-evelin-hsm v0.1.0 (/home/claude/evelin/crates/evelin-hsm)
+evelin-hsm v0.1.0 (/home/build/evelin/crates/evelin-hsm)
 ├── cryptoki v0.10.0
-├── evelin-core v0.1.0 (/home/claude/evelin/crates/evelin-core) (*)
+├── evelin-core v0.1.0 (/home/build/evelin/crates/evelin-core) (*)
 ├── thiserror v2.0.18 (*)
 └── tracing v0.1.44 (*)
 [dev-dependencies]
 ├── ed25519-dalek v2.2.0
 └── hex v0.4.3
 
-evelin-keys v0.1.0 (/home/claude/evelin/crates/evelin-keys) (*)
+evelin-keys v0.1.0 (/home/build/evelin/crates/evelin-keys) (*)
 
-evelin-record v0.1.0 (/home/claude/evelin/crates/evelin-record) (*)
+evelin-record v0.1.0 (/home/build/evelin/crates/evelin-record) (*)
 
-evelin-server v0.1.0 (/home/claude/evelin/crates/evelin-server)
+evelin-server v0.1.0 (/home/build/evelin/crates/evelin-server)
 ├── clap v4.6.1 (*)
-├── evelin-channel v0.1.0 (/home/claude/evelin/crates/evelin-channel) (*)
-├── evelin-config v0.1.0 (/home/claude/evelin/crates/evelin-config) (*)
-├── evelin-core v0.1.0 (/home/claude/evelin/crates/evelin-core) (*)
-├── evelin-crypto v0.1.0 (/home/claude/evelin/crates/evelin-crypto) (*)
-├── evelin-handshake v0.1.0 (/home/claude/evelin/crates/evelin-handshake) (*)
-├── evelin-keys v0.1.0 (/home/claude/evelin/crates/evelin-keys) (*)
-├── evelin-record v0.1.0 (/home/claude/evelin/crates/evelin-record) (*)
-├── evelin-session v0.1.0 (/home/claude/evelin/crates/evelin-session) (*)
+├── evelin-channel v0.1.0 (/home/build/evelin/crates/evelin-channel) (*)
+├── evelin-config v0.1.0 (/home/build/evelin/crates/evelin-config) (*)
+├── evelin-core v0.1.0 (/home/build/evelin/crates/evelin-core) (*)
+├── evelin-crypto v0.1.0 (/home/build/evelin/crates/evelin-crypto) (*)
+├── evelin-handshake v0.1.0 (/home/build/evelin/crates/evelin-handshake) (*)
+├── evelin-keys v0.1.0 (/home/build/evelin/crates/evelin-keys) (*)
+├── evelin-record v0.1.0 (/home/build/evelin/crates/evelin-record) (*)
+├── evelin-session v0.1.0 (/home/build/evelin/crates/evelin-session) (*)
 ├── hex v0.4.3
 ├── thiserror v2.0.18 (*)
 ├── tokio v1.52.2 (*)
 ├── tracing v0.1.44 (*)
 └── tracing-subscriber v0.3.23 (*)
 [dev-dependencies]
-├── evelin-crypto v0.1.0 (/home/claude/evelin/crates/evelin-crypto) (*)
+├── evelin-crypto v0.1.0 (/home/build/evelin/crates/evelin-crypto) (*)
 └── hex v0.4.3
 
-evelin-session v0.1.0 (/home/claude/evelin/crates/evelin-session) (*)
+evelin-session v0.1.0 (/home/build/evelin/crates/evelin-session) (*)
 
 cargo-audit: not installed
   install: cargo install cargo-audit --locked
@@ -81,4 +81,4 @@ cargo-deny: not installed
   install: cargo install cargo-deny --locked
 
 === audit complete ===
-log: /home/claude/evelin/verification/runs/audit.log
+log: /home/build/evelin/verification/runs/audit.log

@@ -36,9 +36,9 @@ fn tamper_at_offset_must_reject(off: usize) {
         });
 
     let (client_st, hc_bytes) =
-        ClientHandshake::start(client_id, &client_auth).unwrap();
+        ClientHandshake::start(client_id, &client_auth, None).unwrap();
     let (_server_st, mut hs_bytes) =
-        ServerHandshake::respond(server_id, &hc_bytes, &server_auth).unwrap();
+        ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
     assert_eq!(hs_bytes.len(), HELLO_SERVER_LEN);
     assert!(off < hs_bytes.len(), "test bug: offset out of range");
 
@@ -103,9 +103,9 @@ fn mitm_substitute_entirely_different_server_id_is_rejected() {
         });
 
     let (client_st, hc_bytes) =
-        ClientHandshake::start(client_id, &client_auth).unwrap();
+        ClientHandshake::start(client_id, &client_auth, None).unwrap();
     let (_server_st, mut hs_bytes) =
-        ServerHandshake::respond(server_id, &hc_bytes, &server_auth).unwrap();
+        ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
 
     let attacker_id = sig::generate_keypair(&mut rng);
     let attacker_pk_bytes = attacker_id.public_key().to_bytes();
@@ -139,9 +139,9 @@ fn mitm_replay_old_hello_server_is_rejected() {
                 if fp == &client_fp { Ok(()) } else { Err(Error::Unauthorized) }
             });
         let (_client_st, hc_bytes) =
-            ClientHandshake::start(client_id, &client_auth).unwrap();
+            ClientHandshake::start(client_id, &client_auth, None).unwrap();
         let (_server_st, hs_bytes) =
-            ServerHandshake::respond(server_id, &hc_bytes, &server_auth).unwrap();
+            ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
         hs_bytes
     };
 
@@ -154,7 +154,7 @@ fn mitm_replay_old_hello_server_is_rejected() {
             if fp == &server_fp_b { Ok(()) } else { Err(Error::Unauthorized) }
         });
     let (client_st_b, _hc_b_bytes) =
-        ClientHandshake::start(client_id_b, &allow_b).unwrap();
+        ClientHandshake::start(client_id_b, &allow_b, None).unwrap();
 
     if client_st_b.finish(&hs_a).is_ok() {
         panic!(
@@ -180,9 +180,9 @@ fn mitm_truncated_hello_server_is_rejected() {
             if fp == &client_fp { Ok(()) } else { Err(Error::Unauthorized) }
         });
     let (client_st, hc_bytes) =
-        ClientHandshake::start(client_id, &client_auth).unwrap();
+        ClientHandshake::start(client_id, &client_auth, None).unwrap();
     let (_server_st, mut hs_bytes) =
-        ServerHandshake::respond(server_id, &hc_bytes, &server_auth).unwrap();
+        ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
     hs_bytes.pop();
     if client_st.finish(&hs_bytes).is_ok() {
         panic!("truncated HelloServer was accepted — must reject!");
@@ -205,9 +205,9 @@ fn mitm_oversize_hello_server_is_rejected() {
             if fp == &client_fp { Ok(()) } else { Err(Error::Unauthorized) }
         });
     let (client_st, hc_bytes) =
-        ClientHandshake::start(client_id, &client_auth).unwrap();
+        ClientHandshake::start(client_id, &client_auth, None).unwrap();
     let (_server_st, mut hs_bytes) =
-        ServerHandshake::respond(server_id, &hc_bytes, &server_auth).unwrap();
+        ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
     hs_bytes.push(0x42);
     if client_st.finish(&hs_bytes).is_ok() {
         panic!("oversize HelloServer was accepted — must reject!");

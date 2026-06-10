@@ -1,0 +1,129 @@
+(*
+ * SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+ *
+ * Evelin protocol v2 capability negotiation -- ProVerif model.
+ *
+ * STATUS: STATED, NOT machine-checked. Written to match the SHIPPED
+ * protocol-v2 handshake (v4.0.0-dev.2 .. dev.4). It has NOT been run
+ * through proverif in this repository's CI (no prover binary in the
+ * build environment). A STATED query is a claim about intended
+ * design, not a verified property of the code. Do not call this
+ * model "proved" until a release ceremony runs `proverif
+ * evelin-v2-negotiation.pv` to completion and the log is referenced
+ * in VERIFICATION_STATUS.md.
+ *
+ * Models the v2 addition: a capability block in each hello BODY,
+ * bound by the signed transcript (NOT in the unauthenticated
+ * header). Secrecy / authentication of the session key are the same
+ * as the primary model (evelin.pv) since the KEX and signatures are
+ * unchanged; the v2-specific queries below concern downgrade
+ * resistance of the negotiated capabilities.
+ *
+ * Verify (when a prover is available):  proverif evelin-v2-negotiation.pv
+ *)
+
+free c: channel.
+
+type skey.
+type pkey.
+type kemsk.
+type kempk.
+type caps.   (* opaque capability block, carried in the signed body *)
+
+(* signatures *)
+fun pk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checksign(sign(m,k), pk(k)) = m.
+
+(* KEM *)
+fun kempub(kemsk): kempk.
+fun kemencap(kempk): bitstring.        (* ciphertext *)
+fun kemss(kempk): bitstring [private]. (* shared secret carried by ct *)
+reduc forall dk: kemsk; kemdecap(kemencap(kempub(dk)), dk) = kemss(kempub(dk)).
+
+(* hash / kdf *)
+fun h(bitstring): bitstring.
+fun kdf(bitstring): bitstring.
+
+(* domain-separated v2 transcript labels *)
+const L_HC: bitstring.  (* "evelin/2/hello-client" *)
+const L_HS: bitstring.  (* "evelin/2/hello-server" *)
+const L_FIN: bitstring. (* "evelin/2/finish"        *)
+
+(* events for the downgrade-resistance queries *)
+event ClientOffered(caps).
+event ClientAccepted(caps, caps).   (* (caps_C as sent, caps_S as received) *)
+event ServerSawClient(caps).
+event ServerAccepted(caps, caps).   (* (caps_C as received, caps_S as sent) *)
+
+(* secrecy test value, keyed by the session key *)
+free secretMsg: bitstring [private].
+
+(* ---- Client ---- *)
+let clientProc(ltkC: skey, pkS: pkey, capsC: caps) =
+    new eph: kemsk;
+    new nC: bitstring;
+    let ek = kempub(eph) in
+    let hcBody = (ek, pk(ltkC), nC, capsC) in
+    event ClientOffered(capsC);
+    out(c, (L_HC, hcBody));
+    in(c, (=L_HS, hsBody: bitstring, sigS: bitstring));
+    let (pkS2: pkey, ct: bitstring, nS: bitstring, capsS: caps) = hsBody in
+    let tPartial = h((L_HC, hcBody, L_HS, hsBody)) in
+    (* verify server signature over the v2 partial transcript *)
+    let =tPartial = checksign(sigS, pkS) in
+    let ss = kemdecap(ct, eph) in
+    let tFull = h((tPartial, L_FIN)) in
+    let sigC = sign(tFull, ltkC) in
+    let sk = kdf((ss, tFull)) in
+    event ClientAccepted(capsC, capsS);
+    out(c, (L_FIN, sigC));
+    out(c, senc_stub(secretMsg, sk)).
+
+(* ---- Server ---- *)
+let serverProc(ltkS: skey, pkC: pkey, capsS: caps) =
+    in(c, (=L_HC, hcBody: bitstring));
+    let (ek: kempk, pkC2: pkey, nC: bitstring, capsC: caps) = hcBody in
+    event ServerSawClient(capsC);
+    new nS: bitstring;
+    let ct = kemencap(ek) in
+    let ss = kemss(ek) in
+    let hsBody = (pk(ltkS), ct, nS, capsS) in
+    let tPartial = h((L_HC, hcBody, L_HS, hsBody)) in
+    let sigS = sign(tPartial, ltkS) in
+    out(c, (L_HS, hsBody, sigS));
+    in(c, (=L_FIN, sigC: bitstring));
+    let tFull = h((tPartial, L_FIN)) in
+    let =tFull = checksign(sigC, pkC) in
+    let sk = kdf((ss, tFull)) in
+    event ServerAccepted(capsC, capsS).
+
+(* trivial symmetric stub so the secret-message output typechecks *)
+fun senc_stub(bitstring, bitstring): bitstring.
+
+(* ============================================================
+ * Queries (STATED -- not yet machine-checked).
+ * ============================================================ *)
+
+(* Q1: downgrade resistance -- if the client accepts with caps
+ *     (cC, cS), a server accepted with the same caps pair. *)
+query cC: caps, cS: caps;
+    event(ClientAccepted(cC, cS)) ==> event(ServerAccepted(cC, cS)).
+
+(* Q2: the server's view of the client caps matches what the client
+ *     actually offered. *)
+query cC: caps, cS: caps;
+    event(ServerAccepted(cC, cS)) ==> event(ClientOffered(cC)).
+
+(* Q3: secrecy of the session-protected message (carried over from
+ *     the primary model; the caps block does not weaken it). *)
+query attacker(secretMsg).
+
+(* main *)
+process
+    new ltkC: skey;
+    new ltkS: skey;
+    new capsC: caps;
+    new capsS: caps;
+    ( ! clientProc(ltkC, pk(ltkS), capsC) )
+  | ( ! serverProc(ltkS, pk(ltkC), capsS) )

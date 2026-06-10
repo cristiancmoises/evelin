@@ -1,0 +1,221 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+ *
+ * Evelin protocol v2 capability negotiation -- Tamarin Prover model.
+ *
+ * STATUS: STATED, NOT machine-checked. This model is written to
+ * match the SHIPPED protocol-v2 handshake (evelin-handshake +
+ * evelin-negotiation, shipped in v4.0.0-dev.2 .. dev.4), unlike the
+ * aspirational extension models deleted in v3.8 which described an
+ * unshipped protocol. It has NOT been run through tamarin-prover in
+ * this repository's CI because no prover binary is available in the
+ * build environment. A STATED lemma is a claim about intended
+ * design, not a verified property of the code. Do not describe this
+ * model as "verified" anywhere until a release ceremony runs
+ * `tamarin-prover --prove evelin-v2-negotiation.spthy` to
+ * completion and the run log is referenced in VERIFICATION_STATUS.md.
+ *
+ * What v2 adds over the primary model (evelin.spthy):
+ *
+ *   The HelloClient and HelloServer BODIES each carry a capability
+ *   block `caps`. Crucially the block is part of the body that is
+ *   fed into the signed transcript -- it is NOT in the unauthenticated
+ *   header. The server signs sig_S over a transcript that includes
+ *   the client's caps as received; the client verifies that
+ *   signature against its own transcript that includes the caps as
+ *   sent; the client then signs sig_C over the full transcript.
+ *
+ *     C -> S:  HelloClient { ek_eph, pk_C, n_C, caps_C }
+ *     S -> C:  HelloServer { pk_S, ct, n_S, caps_S,
+ *                            sig_S( H( hello_client_body
+ *                                      || hello_server_body_unsigned ) ) }
+ *     C -> S:  Finish      { sig_C( H( ... || finish_label ) ) }
+ *
+ *   v2 transcript labels are domain-separated from v1
+ *   ("evelin/2/hello-client", ...), so a v1 transcript and a v2
+ *   transcript over the same fields never collide.
+ *
+ * Property of interest (beyond the primary model's secrecy /
+ * agreement / PFS, which carry over unchanged because the KEX and
+ * signatures are identical):
+ *
+ *   - caps_agreement / downgrade resistance: if a client completes a
+ *     v2 session believing it offered caps_C and received caps_S,
+ *     then the server it agreed with received exactly caps_C and
+ *     sent exactly caps_S. An adversary who strips or alters either
+ *     capability block in flight cannot make both parties accept --
+ *     the signatures are over the transcript that includes the caps,
+ *     so a mismatch makes verification fail. This is the symbolic
+ *     analogue of the data-level byte-flip test
+ *     (`any_byte_flip_changes_or_breaks_decode`) and the live
+ *     downgrade test (`downgrade_v2_to_v1_by_mitm_aborts`).
+ *
+ * Symbolic abstractions: identical to the primary model.
+ *   - ML-KEM-1024  -> generic IND-CCA KEM via aenc/adec
+ *   - ML-DSA-87    -> generic UF-CMA signatures via builtins: signing
+ *   - HKDF-SHA-512 -> kdf/1 with no equational theory
+ *   - caps         -> an opaque term carried in, and bound by, the
+ *                     signed transcript hash (modeled by inclusion in
+ *                     the signed message, exactly as in the code).
+ *
+ * Verify (when a prover is available):
+ *   tamarin-prover --prove evelin-v2-negotiation.spthy
+ * Expected once run: every lemma "verified".
+ */
+
+theory EvelinV2Negotiation
+begin
+
+builtins: asymmetric-encryption, signing
+
+functions: kdf/1, h/1
+
+// ============================================================
+// Long-term identity-key registration (as primary model).
+// ============================================================
+
+rule Register_Identity:
+    [ Fr(~ltk) ]
+  --[ Once($A) ]->
+    [ !Ltk($A, ~ltk),
+      !Pk($A, pk(~ltk)),
+      Out(pk(~ltk)) ]
+
+// Adversary may compromise a long-term key (for PFS reasoning).
+rule Compromise_Ltk:
+    [ !Ltk($A, ltk) ]
+  --[ Compromise($A) ]->
+    [ Out(ltk) ]
+
+// ============================================================
+// Client sends HelloClient including its capability block caps_C.
+// ============================================================
+
+rule Client_Hello:
+    let ek = pk(~eph)
+        hc_body = <ek, pk(ltkC), ~nC, $capsC>   // caps_C in the signed body
+    in
+    [ Fr(~eph), Fr(~nC), !Ltk($C, ltkC) ]
+  --[ ClientStart($C, ek, ~nC, $capsC) ]->
+    [ Out(<'hello_client_v2', hc_body>),
+      St_Client_1($C, ltkC, ~eph, ~nC, $capsC) ]
+
+// ============================================================
+// Server receives HelloClient, replies HelloServer with caps_S,
+// and signs over the v2 transcript that includes BOTH caps blocks.
+// ============================================================
+
+rule Server_Respond:
+    let ek = pk(eph)
+        hc_body = <ek, pk(ltkC), nC, capsC>
+        ct = aenc(~ss, ek)
+        hs_body_unsigned = <pk(ltkS), ct, ~nS, $capsS>
+        transcript_partial = h(<'evelin/2/hello-client', hc_body,
+                                'evelin/2/hello-server', hs_body_unsigned>)
+        sigS = sign(transcript_partial, ltkS)
+    in
+    [ In(<'hello_client_v2', hc_body>),
+      Fr(~ss), Fr(~nS), !Ltk($S, ltkS) ]
+  --[ ServerRespond($S, $capsS, capsC, transcript_partial),
+      ServerCapsSeen($S, capsC, $capsS) ]->
+    [ Out(<'hello_server_v2', hs_body_unsigned, sigS>),
+      St_Server_1($S, ltkS, ~ss, nC, ~nS, capsC, $capsS, transcript_partial) ]
+
+// ============================================================
+// Client receives HelloServer, verifies sigS over ITS OWN
+// transcript view (its caps_C as sent, server caps_S as received),
+// decapsulates, and sends Finish signed over the full transcript.
+// ============================================================
+
+rule Client_Finish:
+    let ek = pk(~eph)
+        hc_body = <ek, pk(ltkC), ~nC, capsC>
+        hs_body_unsigned = <pkS, ct, nS, capsS>
+        transcript_partial = h(<'evelin/2/hello-client', hc_body,
+                                'evelin/2/hello-server', hs_body_unsigned>)
+        ss = adec(ct, ~eph)
+        transcript_full = h(<transcript_partial, 'evelin/2/finish'>)
+        sigC = sign(transcript_full, ltkC)
+        sesskey = kdf(<ss, transcript_full>)
+    in
+    [ St_Client_1($C, ltkC, ~eph, ~nC, capsC),
+      In(<'hello_server_v2', hs_body_unsigned, sigS>),
+      !Pk($S, pkS) ]
+  --[ Eq(verify(sigS, transcript_partial, pkS), true),
+      ClientAccept($C, $S, capsC, capsS, sesskey),
+      ClientCapsAgreed($C, capsC, capsS),
+      SessKeyC($C, sesskey) ]->
+    [ Out(<'finish_v2', sigC>),
+      St_Client_done($C, $S, sesskey) ]
+
+// ============================================================
+// Server receives Finish, verifies sigC over the full transcript.
+// ============================================================
+
+rule Server_Finalize:
+    let transcript_full = h(<transcript_partial, 'evelin/2/finish'>)
+        sesskey = kdf(<ss, transcript_full>)
+    in
+    [ St_Server_1($S, ltkS, ss, nC, nS, capsC, capsS, transcript_partial),
+      In(<'finish_v2', sigC>),
+      !Pk($C, pkC) ]
+  --[ Eq(verify(sigC, transcript_full, pkC), true),
+      ServerAccept($S, $C, capsC, capsS, sesskey),
+      ServerCapsAgreed($S, capsC, capsS),
+      SessKeyS($S, sesskey) ]->
+    [ St_Server_done($S, $C, sesskey) ]
+
+// ============================================================
+// Restrictions
+// ============================================================
+
+restriction Equality:
+    "All x y #i. Eq(x, y) @ #i ==> x = y"
+
+restriction OnceOnly:
+    "All A #i #j. Once(A) @ #i & Once(A) @ #j ==> #i = #j"
+
+// ============================================================
+// Lemmas (STATED -- not yet machine-checked).
+// ============================================================
+
+// 1. Sanity: a full v2 session can complete.
+lemma v2_exec:
+    exists-trace
+    "Ex C S cC cS k #i #j.
+        ClientAccept(C, S, cC, cS, k) @ #i
+      & ServerAccept(S, C, cC, cS, k) @ #j"
+
+// 2. Capability agreement / downgrade resistance: if a client
+//    accepts a v2 session with caps (cC, cS), then some server
+//    accepted with the SAME caps pair. An adversary cannot make the
+//    client believe a (cC, cS) the server did not also commit to,
+//    because both signatures cover the transcript containing the
+//    caps. Stripping/altering a caps block changes one side's
+//    transcript and breaks the corresponding signature.
+lemma v2_caps_agreement:
+    "All C S cC cS k #i.
+        ClientAccept(C, S, cC, cS, k) @ #i
+      ==> (Ex #j. ServerCapsAgreed(S, cC, cS) @ #j)
+        | (Ex #c. Compromise(S) @ #c)
+        | (Ex #c. Compromise(C) @ #c)"
+
+// 3. The server's recorded view of the client caps equals what the
+//    client offered, unless an identity was compromised. (The dual
+//    direction of caps agreement.)
+lemma v2_server_sees_client_caps:
+    "All S cC cS #i.
+        ServerCapsAgreed(S, cC, cS) @ #i
+      ==> (Ex C #j. ClientCapsAgreed(C, cC, cS) @ #j)
+        | (Ex A #c. Compromise(A) @ #c)"
+
+// 4. Session-key agreement carries over from the primary model: if
+//    both accept with the same key, they agree on the caps bound
+//    into that key's transcript.
+lemma v2_key_binds_caps:
+    "All C S cC cS cC2 cS2 k #i #j.
+        ClientAccept(C, S, cC, cS, k) @ #i
+      & ServerAccept(S, C, cC2, cS2, k) @ #j
+      ==> cC = cC2 & cS = cS2"
+
+end

@@ -11,7 +11,7 @@
 //! they exercise the smallest code path that contains the defense
 //! and assert the invariant directly.
 //!
-//! See `docs/V1_7_AUDIT_REPORT.md` for the threat model these
+//! See CHANGELOG v1.7 and the v1.7 release artifacts for the threat model these
 //! tests instantiate.
 //!
 //! ## How to read a failing test

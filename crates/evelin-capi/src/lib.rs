@@ -492,7 +492,7 @@ async fn connect_inner(
     };
 
     let (client_st, hc_bytes) =
-        ClientHandshake::start(identity, &allow).map_err(map_core_err)?;
+        ClientHandshake::start(identity, &allow, None).map_err(map_core_err)?;
     write_half.write_all(&hc_bytes).await.map_err(|_| EVLN_E_IO)?;
     write_half.flush().await.map_err(|_| EVLN_E_IO)?;
 

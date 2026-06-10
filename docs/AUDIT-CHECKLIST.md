@@ -250,7 +250,7 @@ Convention:
 - [x] **Probe:** Two consecutive runs of the canonical
   `tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@1714824000 -czf …`
   produce the same SHA-256.
-- [x] **Documented in** `verification/V0.2-REPORT.md`.
+- [x] **Documented in** `verification/VERIFICATION_STATUS.md` and the per-release audit reports shipped with each release.
 
 ### F2. No `unsafe` Rust
 
@@ -354,7 +354,7 @@ Convention:
 - [x] `docs/SECURITY-FILECOPY.md` — sub-protocol-specific deep dive
 - [x] `docs/OPERATING.md` — production deployment
 - [x] `docs/AUDIT-CHECKLIST.md` — this document
-- [x] `verification/V0.2-REPORT.md` — sprint outcome + tarball SHA
+- [x] `verification/VERIFICATION_STATUS.md` and the per-release audit reports shipped with each release — sprint outcome + tarball SHA
 
 ## Known gaps as of v0.2.0
 

@@ -115,6 +115,7 @@ async fn upload_refuses_when_destination_is_a_symlink() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 
@@ -158,6 +159,7 @@ async fn upload_with_setuid_bit_strips_it() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 
@@ -214,6 +216,7 @@ async fn corrupted_upload_leaves_destination_path_untouched() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 
@@ -265,6 +268,7 @@ async fn upload_outside_allowed_root_is_rejected() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 
@@ -301,6 +305,7 @@ async fn upload_path_traversal_is_rejected() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 

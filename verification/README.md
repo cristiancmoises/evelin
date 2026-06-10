@@ -7,26 +7,44 @@ Evelin v0.1's protocol design.
 
 ```
 verification/
-├── README.md            (this file)
+├── README.md                 (this file)
+├── VERIFICATION_STATUS.md    (single source of truth: per-lemma/query status)
 ├── tamarin/
-│   └── evelin.spthy     (Tamarin Prover model — 5 lemmas)
+│   └── evelin.spthy          (primary handshake model — 8 lemmas)
 ├── proverif/
-│   └── evelin.pv        (ProVerif model — 8 queries)
+│   └── evelin.pv             (primary handshake model — 10 queries)
 └── reproducibility/
-    └── verify.sh        (deterministic-build verifier)
+    └── verify.sh             (deterministic-build verifier)
 ```
 
-## Tamarin
+> **Read `VERIFICATION_STATUS.md` first.** It is the authoritative,
+> machine-checked (by `evelin-core`'s `formal_status` test)
+> inventory of which lemmas/queries are PROVEN vs merely STATED.
+> This file is a human overview; where they disagree, the manifest
+> and the model files win.
 
-Verifies five lemmas:
+## Tamarin — primary handshake model (`tamarin/evelin.spthy`)
 
-| Lemma                              | What it proves                                            |
-|------------------------------------|-----------------------------------------------------------|
-| `session_key_secrecy`              | Derived keys are not learned by the network attacker      |
-| `client_key_agrees_with_server`    | Client and server agree on the session keys               |
-| `server_key_agrees_with_client`    | Symmetric agreement from the server side                  |
-| `mutual_authentication`            | Both peers authenticate each other before deriving keys   |
-| `perfect_forward_secrecy`          | Past session keys survive long-term-key compromise        |
+The primary model has **8 lemmas**. The **5 v0.1 lemmas were
+machine-checked** in the v0.1 proof ceremony; the **3 v0.2 lemmas
+are stated but not yet machine-checked** (see
+`runs/v0.2.1-formal-status.md` and `VERIFICATION_STATUS.md`).
+
+| Lemma (actual name in the model) | Status | What it proves |
+|---|---|---|
+| `exec`                       | PROVEN | protocol can complete (sanity) |
+| `secret_session_key`         | PROVEN | session key secret from the network adversary |
+| `agreement_server`           | PROVEN | server agreement ⇒ client started |
+| `agreement_client`           | PROVEN | client agreement ⇒ server started |
+| `perfect_forward_secrecy`    | PROVEN | past keys survive long-term-key compromise |
+| `v02_ratchet_forward_secrecy`| STATED | pre-ratchet key secret after post-ratchet compromise |
+| `v02_agent_binding`          | STATED | agent socket bound to channel id |
+| `v02_filecopy_content_integrity` | STATED | receiver SHA == sender SHA given no AEAD-verify failure |
+
+> Earlier versions of this file listed lemma names
+> (`session_key_secrecy`, `mutual_authentication`, …) that do **not
+> exist** in the model. Those were corrected in v3.5 to the real
+> names above.
 
 Run:
 
@@ -34,24 +52,29 @@ Run:
 tamarin-prover --prove verification/tamarin/evelin.spthy
 ```
 
-Tamarin Prover ≥ 1.10 required. The `--prove` flag attempts all
-lemmas non-interactively. Expected output: `verified` for every
-lemma. Verification time: a few seconds on a workstation.
+Tamarin Prover ≥ 1.10 required. `--prove` attempts all lemmas
+non-interactively. Turning a STATED lemma into PROVEN is done in
+the `.forgejo/workflows/formal-models.yaml` CI job; update
+`VERIFICATION_STATUS.md` with the run-log reference when you do.
 
-## ProVerif
+## ProVerif — primary handshake model (`proverif/evelin.pv`)
 
-Verifies eight queries:
+The primary model has **10 queries**. The **8 v0.1 queries were
+machine-checked**; the **2 v0.2 queries are stated** (new-channel
+modeling was deferred — see `VERIFICATION_STATUS.md`).
 
-| Query | What it proves                                                |
-|-------|---------------------------------------------------------------|
-| Q1    | Session-key secrecy from the client's perspective             |
-| Q2    | Server-to-client authentication (non-injective)               |
-| Q3    | Client-to-server authentication (non-injective)               |
-| Q4    | Injective server authentication (no replay)                   |
-| Q5    | Injective client authentication                               |
-| Q6    | c2s key secrecy from the server's perspective                 |
-| Q7    | s2c key secrecy from the server's perspective                 |
-| Q8    | Both sides derive the same session keys                       |
+| Query | Status | What it proves |
+|---|---|---|
+| Q1 | PROVEN | session-key secrecy (client view) |
+| Q2 | PROVEN | server→client authentication (non-injective) |
+| Q3 | PROVEN | client→server authentication (non-injective) |
+| Q4 | PROVEN | injective server authentication (no replay) |
+| Q5 | PROVEN | injective client authentication |
+| Q6 | PROVEN | c2s key secrecy (server view) |
+| Q7 | PROVEN | s2c key secrecy (server view) |
+| Q8 | PROVEN | both sides derive the same session keys |
+| Q9 | STATED | v0.2 ratchet pre-key secrecy |
+| Q10 | STATED | v0.2 agent-binding |
 
 Run:
 

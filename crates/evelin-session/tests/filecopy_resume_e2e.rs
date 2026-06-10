@@ -82,6 +82,7 @@ async fn resume_upload_completes_correctly() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     });
     let (client_mux, server_mux, mut server_inbound) = paired_muxes().await;
 
@@ -155,6 +156,7 @@ async fn resume_upload_rejects_wrong_prefix_sha() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     });
     let (client_mux, server_mux, mut server_inbound) = paired_muxes().await;
     let server_task = tokio::spawn(async move {
@@ -209,6 +211,7 @@ async fn fresh_upload_then_resume_workflow_completes() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     });
     let (client_mux, server_mux, mut server_inbound) = paired_muxes().await;
     let server_task = tokio::spawn(async move {

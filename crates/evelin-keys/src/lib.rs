@@ -353,13 +353,38 @@ impl AuthorizedKeys {
     }
 
     /// True if `fp` is present.
+    ///
+    /// v2.9 /* CT-REQUIRED */: constant-time over the list. The
+    /// previous implementation used `&e.fingerprint == fp`, whose
+    /// timing leaks how many leading bytes of a supplied
+    /// fingerprint match an authorized entry, and short-circuits
+    /// on the first match (so an early-list hit returns faster
+    /// than a late-list hit).
+    ///
+    /// Threat model honesty: an authorized fingerprint is a hash
+    /// of a *public* key, and an attacker still needs the
+    /// corresponding ML-DSA-87 + Ed25519 *private* keys to
+    /// actually authenticate — so a timing oracle here leaks
+    /// *which fingerprints are on the allow-list* (a confidentiality
+    /// leak about who may log in), not an authentication bypass.
+    /// Lower severity than a key-comparison leak, but the project's
+    /// CT-everywhere policy plus the cheapness of the fix make it
+    /// worth closing. It also removes the prior inconsistency where
+    /// `ct_match::FingerprintAllowList` was the documented
+    /// constant-time matcher yet this hot path bypassed it.
+    ///
+    /// We walk every entry on every call (no early exit) and OR
+    /// the per-entry `subtle::ConstantTimeEq` result into a single
+    /// `Choice` accumulator. Total time depends only on
+    /// `entries.len()`, not on which entry matched.
     pub fn contains(&self, fp: &[u8; 32]) -> bool {
-        // Linear scan; for v0.1 the expected size is small.
-        // O(n) compares with constant-time eq from `subtle`
-        // would be ideal, but knowing whether a *non-secret*
-        // fingerprint is in the list does not benefit from
-        // constant time.
-        self.entries.iter().any(|e| &e.fingerprint == fp)
+        use subtle::ConstantTimeEq;
+        let mut hit = subtle::Choice::from(0u8);
+        for e in &self.entries {
+            // ct_eq over 32 bytes; OR so the loop body always runs.
+            hit |= e.fingerprint.ct_eq(fp);
+        }
+        hit.unwrap_u8() == 1
     }
 
 }
@@ -448,6 +473,104 @@ mod tests {
         let dir = tempdir();
         let ak = AuthorizedKeys::load(&dir.path().join("nope")).unwrap();
         assert!(ak.is_empty());
+    }
+
+    // v2.9: behavioral check that contains() is order-independent.
+    // A constant-time matcher must return the same answer
+    // regardless of WHERE in the list the match is, and must not
+    // be confused by a near-miss (31 of 32 bytes equal).
+    #[test]
+    fn contains_is_order_independent_and_full_width() {
+        let mut ak = AuthorizedKeys::new();
+        ak.insert([0x11u8; 32], "first");
+        ak.insert([0x22u8; 32], "middle");
+        ak.insert([0x33u8; 32], "last");
+
+        // Match at every position.
+        assert!(ak.contains(&[0x11u8; 32]));
+        assert!(ak.contains(&[0x22u8; 32]));
+        assert!(ak.contains(&[0x33u8; 32]));
+
+        // Near-miss: differ only in the LAST byte. A truncated or
+        // short-circuiting comparison could wrongly accept.
+        let mut almost = [0x22u8; 32];
+        almost[31] = 0x23;
+        assert!(!ak.contains(&almost));
+
+        // Near-miss: differ only in the FIRST byte.
+        let mut almost2 = [0x33u8; 32];
+        almost2[0] = 0x32;
+        assert!(!ak.contains(&almost2));
+
+        // No match at all.
+        assert!(!ak.contains(&[0x44u8; 32]));
+
+        // Re-check first after others — order independence.
+        assert!(ak.contains(&[0x11u8; 32]));
+    }
+
+    // v2.9 dudect-style timing sanity. Not a rigorous leakage
+    // test (CI timing is noisy), but catches gross regressions:
+    // matching the FIRST entry must not be dramatically faster
+    // than matching the LAST entry of a long list. If someone
+    // reintroduces `.any(|e| e == fp)` short-circuiting, the
+    // first-match case becomes ~N times faster and this fails.
+    #[test]
+    fn contains_timing_is_position_independent() {
+        use std::time::Instant;
+
+        // Build a long list so short-circuit timing would be
+        // obvious: 4096 entries.
+        let n = 4096usize;
+        let mut ak = AuthorizedKeys::new();
+        for i in 0..n {
+            let mut fp = [0u8; 32];
+            fp[0] = (i & 0xff) as u8;
+            fp[1] = ((i >> 8) & 0xff) as u8;
+            ak.insert(fp, "");
+        }
+        // Target that matches the FIRST entry (i=0).
+        let first = [0u8; 32];
+        // Target that matches the LAST entry (i=n-1).
+        let mut last = [0u8; 32];
+        last[0] = ((n - 1) & 0xff) as u8;
+        last[1] = (((n - 1) >> 8) & 0xff) as u8;
+
+        let iters = 2000u32;
+        // Warm up (page in, prime caches).
+        for _ in 0..200 {
+            std::hint::black_box(ak.contains(std::hint::black_box(&first)));
+            std::hint::black_box(ak.contains(std::hint::black_box(&last)));
+        }
+
+        let t_first = {
+            let start = Instant::now();
+            for _ in 0..iters {
+                std::hint::black_box(ak.contains(std::hint::black_box(&first)));
+            }
+            start.elapsed()
+        };
+        let t_last = {
+            let start = Instant::now();
+            for _ in 0..iters {
+                std::hint::black_box(ak.contains(std::hint::black_box(&last)));
+            }
+            start.elapsed()
+        };
+
+        // With a constant-time walk, t_first ≈ t_last. With a
+        // short-circuiting `==`, t_first would be ~n× faster.
+        // Allow a generous 3× envelope to absorb CI noise; a
+        // short-circuit regression on a 4096-entry list would
+        // blow past this by orders of magnitude.
+        let lo = t_first.as_nanos().min(t_last.as_nanos()).max(1);
+        let hi = t_first.as_nanos().max(t_last.as_nanos());
+        let ratio = hi as f64 / lo as f64;
+        assert!(
+            ratio < 3.0,
+            "contains() timing is position-dependent (ratio {ratio:.2}): \
+             first={t_first:?} last={t_last:?} — possible short-circuit regression"
+        );
     }
 
     #[test]

@@ -23,5 +23,15 @@ subtle.workspace = true
 thiserror.workspace = true
 hex.workspace = true
 
+[dev-dependencies]
+# v3.7: criterion harness for the isolated AEAD throughput bench
+# (per-direction ChaCha20-Poly1305 ceiling). Reproduces the numbers
+# in BENCHMARKS.md's "AEAD in isolation" section.
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "aead_throughput"
+harness = false
+
 [lints]
 workspace = true

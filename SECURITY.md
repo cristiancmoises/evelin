@@ -1,4 +1,4 @@
-# Security policy — Evelin v1.8
+# Security policy — Evelin v4.1
 
 ## Reporting a vulnerability
 
@@ -27,7 +27,7 @@ After the window expires, we publish a security advisory in `docs/advisories/` a
 
 ## In scope
 
-The full surface area shipped by Evelin v1.7:
+The full surface area shipped by Evelin v4.1:
 
 - **Cryptographic correctness** of the handshake (`evelin-handshake`), record layer (`evelin-record`), AEAD construction (`evelin-crypto`), and resumption ticket sealing (`evelin-ticket`).
 - **Authentication bypass**: any path that allows a session to be opened without presenting an authorized identity, or with a different identity than what was authorized.
@@ -38,6 +38,12 @@ The full surface area shipped by Evelin v1.7:
     - BIG_FRAME: memory amplification, unagreed-frame acceptance, length-prefix smuggling.
     - PIPELINE: unbounded buffer growth, sequence desync, AEAD nonce exhaustion under high churn.
     - Prometheus exporter: information leak via metric labels, denial-of-service via /metrics scraping, accidental network exposure when default-bind misconfigured.
+- **The v4.0 protocol-v2 capability negotiation specifically** (opt-in; `max_protocol_version = 2`):
+    - **Capability downgrade / strip / inject**: forcing two peers to agree on a capability set neither offered, or silently stripping a negotiated capability. In scope and tested — the capability block lives in the **signed transcript** (not the unauthenticated header), so altering, stripping, or injecting it breaks the ML-DSA-87 signature and aborts the handshake (`downgrade_v2_to_v1_by_mitm_aborts`, `tampered_client_capabilities_rejected`, `any_byte_flip_changes_or_breaks_decode`).
+    - **Version downgrade**: forcing a v2↔v2 pair down to v1. In scope — a rewritten version with a stripped caps block yields a transcript the originating peer cannot reproduce, so the signature fails.
+    - **Capability-block parsing**: panics, OOB, or integer overflow in `Capabilities::decode` on adversarial bytes. In scope — the decoder is canonical-only with `checked_add` offsets and is property/fuzz-tested (~570k generated inputs, never-panic + roundtrip). v4.1: known capability values are additionally validated strictly (exact shapes; frame advertisements below the 16 KiB v1 base abort) — a malformed offer aborts the handshake coherently on both ends instead of being leniently reinterpreted.
+    - **Negotiated frame-size abuse**: memory amplification or unagreed frame acceptance via `MAX_FRAME_LOG2`. In scope — the negotiated value is transcript-bound and clamped into `[16 KiB, 1 MiB]` by the record layer.
+    - **Honest non-claim**: transcript-binding removes the *silent* downgrade vector only. A network attacker can still drop or delay packets to deny service or stall a connection — that is out of scope for any AEAD transport and is not claimed to be prevented.
 - **Concurrency primitives**: data races, deadlocks, use-after-free in the new `parking_lot` / `dashmap` paths.
 - **Memory safety**: any path reaching `unsafe` outside the documented FFI prologue/epilogue in `evelin-capi`.
 - **Release-process integrity**: tampering with published binaries, the Docker image, the SBOM, or the SHA256SUMS chain.
@@ -48,7 +54,7 @@ The full surface area shipped by Evelin v1.7:
 
 - The lack of FIPS validation. The path is documented; the validation has not been executed.
 - Operator misconfiguration. If the operator binds Prometheus on a public interface, sets `max_frame_len` to 16 GiB, or disables the rate limiter, the resulting exposure is on them.
-- Findings against documentation that describes target / aspirational state. The CHANGELOG, the source tree, and the audit reports (`docs/V1_*_AUDIT_REPORT.md`) describe what's shipped; everything else is aspirational.
+- Findings against documentation that describes target / aspirational state. The CHANGELOG, the source tree, and the current audit report (`docs/V4_1_AUDIT_REPORT.md`) and errata (`docs/V4_0_0_ERRATA.md`) describe what's shipped; everything else is aspirational.
 - Side-channel attacks requiring physical access to the server (rowhammer, voltage glitching, etc).
 - Theoretical key-compromise scenarios that assume bypass of unrelated standards (e.g. "what if SHA-3 is broken").
 

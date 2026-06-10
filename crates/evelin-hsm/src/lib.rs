@@ -35,6 +35,12 @@
 //! implementation supports today, and validates the entire
 //! integration path.
 
+// v3.0: this crate wraps cryptoki's *safe* PKCS#11 API and
+// contains no `unsafe` of its own. Enforce that with the same
+// lint the rest of the workspace uses, so the "zero unsafe code"
+// promise is machine-checked here too (not just by convention).
+#![forbid(unsafe_code)]
+
 use cryptoki::context::{CInitializeArgs, Pkcs11};
 use cryptoki::mechanism::eddsa::{EddsaParams, EddsaSignatureScheme};
 use cryptoki::mechanism::Mechanism;

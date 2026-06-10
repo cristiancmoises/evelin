@@ -87,6 +87,7 @@ async fn upload_with_symlink_in_intermediate_component_is_refused() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
+    max_file_size: 0,
     });
     let server_task = tokio::spawn(async move {
         let p = Arc::clone(&policy);

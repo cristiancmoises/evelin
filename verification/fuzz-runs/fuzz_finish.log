@@ -1,48 +1,48 @@
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:80:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:80:5
    |
 80 |     pub const C2S_KEY: &[u8] = b"evelin v1 c2s key";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
    |
 note: the lint level is defined here
-  --> /home/claude/evelin/crates/evelin-core/src/lib.rs:10:9
+  --> /home/build/evelin/crates/evelin-core/src/lib.rs:10:9
    |
 10 | #![warn(missing_docs, missing_debug_implementations)]
    |         ^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:81:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:81:5
    |
 81 |     pub const S2C_KEY: &[u8] = b"evelin v1 s2c key";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:82:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:82:5
    |
 82 |     pub const EXPORTER: &[u8] = b"evelin v1 exporter";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:89:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:89:5
    |
 89 |     pub const HELLO_CLIENT: &[u8] = b"evelin/1/hello-client";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:90:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:90:5
    |
 90 |     pub const HELLO_SERVER: &[u8] = b"evelin/1/hello-server";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:91:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:91:5
    |
 91 |     pub const FINISH: &[u8] = b"evelin/1/finish";
    |     ^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: `evelin-core` (lib) generated 6 warnings
 warning: unused import: `Error`
- --> /home/claude/evelin/crates/evelin-handshake/src/client.rs:5:30
+ --> /home/build/evelin/crates/evelin-handshake/src/client.rs:5:30
   |
 5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
   |                              ^^^^^
@@ -50,13 +50,13 @@ warning: unused import: `Error`
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused import: `Error`
- --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:5:30
+ --> /home/build/evelin/crates/evelin-handshake/src/server.rs:5:30
   |
 5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
   |                              ^^^^^
 
 warning: field `authorize_client` is never read
-  --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:22:5
+  --> /home/build/evelin/crates/evelin-handshake/src/server.rs:22:5
    |
 17 | pub struct ServerHandshake<'a> {
    |            --------------- field in this struct
@@ -69,50 +69,50 @@ warning: field `authorize_client` is never read
 warning: `evelin-handshake` (lib) generated 3 warnings (run `cargo fix --lib -p evelin-handshake` to apply 2 suggestions)
     Finished `release` profile [optimized + debuginfo] target(s) in 0.06s
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:80:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:80:5
    |
 80 |     pub const C2S_KEY: &[u8] = b"evelin v1 c2s key";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
    |
 note: the lint level is defined here
-  --> /home/claude/evelin/crates/evelin-core/src/lib.rs:10:9
+  --> /home/build/evelin/crates/evelin-core/src/lib.rs:10:9
    |
 10 | #![warn(missing_docs, missing_debug_implementations)]
    |         ^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:81:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:81:5
    |
 81 |     pub const S2C_KEY: &[u8] = b"evelin v1 s2c key";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:82:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:82:5
    |
 82 |     pub const EXPORTER: &[u8] = b"evelin v1 exporter";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:89:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:89:5
    |
 89 |     pub const HELLO_CLIENT: &[u8] = b"evelin/1/hello-client";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:90:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:90:5
    |
 90 |     pub const HELLO_SERVER: &[u8] = b"evelin/1/hello-server";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:91:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:91:5
    |
 91 |     pub const FINISH: &[u8] = b"evelin/1/finish";
    |     ^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: `evelin-core` (lib) generated 6 warnings
 warning: unused import: `Error`
- --> /home/claude/evelin/crates/evelin-handshake/src/client.rs:5:30
+ --> /home/build/evelin/crates/evelin-handshake/src/client.rs:5:30
   |
 5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
   |                              ^^^^^
@@ -120,13 +120,13 @@ warning: unused import: `Error`
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused import: `Error`
- --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:5:30
+ --> /home/build/evelin/crates/evelin-handshake/src/server.rs:5:30
   |
 5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
   |                              ^^^^^
 
 warning: field `authorize_client` is never read
-  --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:22:5
+  --> /home/build/evelin/crates/evelin-handshake/src/server.rs:22:5
    |
 17 | pub struct ServerHandshake<'a> {
    |            --------------- field in this struct
@@ -138,12 +138,12 @@ warning: field `authorize_client` is never read
 
 warning: `evelin-handshake` (lib) generated 3 warnings (run `cargo fix --lib -p evelin-handshake` to apply 2 suggestions)
     Finished `release` profile [optimized + debuginfo] target(s) in 0.06s
-     Running `fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_finish -artifact_prefix=/home/claude/evelin/fuzz/artifacts/fuzz_finish/ -max_total_time=30 -print_final_stats=1 /home/claude/evelin/fuzz/corpus/fuzz_finish`
+     Running `fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_finish -artifact_prefix=/home/build/evelin/fuzz/artifacts/fuzz_finish/ -max_total_time=30 -print_final_stats=1 /home/build/evelin/fuzz/corpus/fuzz_finish`
 INFO: Running with entropic power schedule (0xFF, 100).
 INFO: Seed: 3661867545
 INFO: Loaded 1 modules   (344 inline 8-bit counters): 344 [0x558133f42670, 0x558133f427c8), 
 INFO: Loaded 1 PC tables (344 PCs): 344 [0x558133f427c8,0x558133f43d48), 
-INFO:        0 files found in /home/claude/evelin/fuzz/corpus/fuzz_finish
+INFO:        0 files found in /home/build/evelin/fuzz/corpus/fuzz_finish
 INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
 INFO: A corpus is not provided, starting from an empty corpus
 #2	INITED cov: 21 ft: 22 corp: 1/1b exec/s: 0 rss: 44Mb

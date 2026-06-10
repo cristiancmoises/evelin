@@ -170,11 +170,23 @@ pub fn decode_request(buf: &[u8]) -> Result<FileCopyRequest, FileCopyError> {
     };
     let path_len =
         u32::from_be_bytes(buf[1..5].try_into().unwrap()) as usize;
-    if buf.len() < 5 + path_len + 8 + 4 {
-        return Err(FileCopyError::BadParams);
-    }
+    // v3.9: cap path_len BEFORE any arithmetic with it, and use
+    // checked_add for the length check. `path_len` is peer-supplied
+    // (u32, up to ~4 GiB); on a 32-bit target `5 + path_len + 8 + 4`
+    // can overflow usize — which panics in debug builds (the
+    // overflow happens on the check line itself, ahead of the cap)
+    // and wraps in release. Same overflow class as the v3.6
+    // Parser::take fix. Capping first then using checked_add makes
+    // the bounds check sound on every target.
     if path_len > MAX_PATH_LEN {
         return Err(FileCopyError::PathTooLong(path_len));
+    }
+    let need = 5usize
+        .checked_add(path_len)
+        .and_then(|v| v.checked_add(8 + 4))
+        .ok_or(FileCopyError::BadParams)?;
+    if buf.len() < need {
+        return Err(FileCopyError::BadParams);
     }
     let path = std::str::from_utf8(&buf[5..5 + path_len])
         .map_err(|_| FileCopyError::BadParams)?
@@ -185,7 +197,12 @@ pub fn decode_request(buf: &[u8]) -> Result<FileCopyRequest, FileCopyError> {
 
     let (resume_offset, resume_prefix_sha) = if op == FileCopyOp::UploadResume {
         let off = mode_off + 4;
-        if buf.len() < off + 8 + 32 {
+        // off is already bounded (path_len <= MAX_PATH_LEN), but keep
+        // the resume-tail length check overflow-safe for consistency.
+        let need_resume = off
+            .checked_add(8 + 32)
+            .ok_or(FileCopyError::BadParams)?;
+        if buf.len() < need_resume {
             return Err(FileCopyError::BadParams);
         }
         let off_val = u64::from_be_bytes(buf[off..off + 8].try_into().unwrap());
@@ -217,6 +234,17 @@ pub struct FileCopyPolicy {
     pub allow_download: bool,
     /// Write access toggle.
     pub allow_upload: bool,
+    /// v2.6: maximum per-transfer file size in bytes. Operators
+    /// on shared/multi-tenant deployments should configure this
+    /// to bound disk usage; `0` (the Default) means "no policy-
+    /// level limit" — the receiver's disk space is the only
+    /// bound.
+    ///
+    /// Note this is the POLICY cap; v2.5's `MAX_FILE_SIZE` const
+    /// (= u64::MAX) is the absolute upper bound. The effective
+    /// cap on any transfer is `min(MAX_FILE_SIZE, max_file_size)`
+    /// when `max_file_size != 0`.
+    pub max_file_size: u64,
 }
 
 impl FileCopyPolicy {
@@ -339,6 +367,20 @@ pub async fn handle_filecopy_server(
     policy: &FileCopyPolicy,
 ) -> Result<(), FileCopyError> {
     let real_path = policy.check(req.op, Path::new(&req.path))?;
+    // v2.6: enforce policy-level max_file_size cap for uploads.
+    // The absolute MAX_FILE_SIZE ceiling (u64::MAX) is checked
+    // in server_receive_upload; this is the operator-configurable
+    // policy that allows tighter bounds on shared/multi-tenant
+    // hosts (the v2.5 R-2 deferral).
+    if policy.max_file_size != 0
+        && matches!(req.op, FileCopyOp::Upload | FileCopyOp::UploadResume)
+        && req.size > policy.max_file_size
+    {
+        return Err(FileCopyError::PolicyDenied(format!(
+            "upload size {} exceeds policy max_file_size {}",
+            req.size, policy.max_file_size
+        )));
+    }
     match req.op {
         FileCopyOp::Upload => server_receive_upload(mux, handle, &real_path, req).await,
         FileCopyOp::Download => server_send_download(mux, handle, &real_path).await,
@@ -1505,6 +1547,50 @@ fn constant_time_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
 mod tests {
     use super::*;
 
+    // v3.9: a peer-supplied path_len near u32::MAX must be rejected
+    // cleanly (Err), never panic. Before v3.9 the length check
+    // `buf.len() < 5 + path_len + 8 + 4` did unchecked usize addition,
+    // which panics on overflow in a debug build on 32-bit targets
+    // (the overflow happens before the MAX_PATH_LEN cap). This test
+    // would have panicked under those conditions; now it returns Err.
+    #[test]
+    fn decode_request_huge_path_len_rejected_not_panic() {
+        let mut bad = vec![0u8]; // op = Upload
+        bad.extend_from_slice(&0xFFFF_FFFFu32.to_be_bytes()); // path_len ~4 GiB
+        // no path/size/mode bytes follow
+        let r = decode_request(&bad);
+        assert!(matches!(r, Err(FileCopyError::PathTooLong(_)) | Err(FileCopyError::BadParams)));
+    }
+
+    // A path_len that is large-but-under-cap with a truncated buffer
+    // must also be a clean BadParams (the checked length test), not a
+    // slice panic.
+    #[test]
+    fn decode_request_truncated_after_path_len_rejected() {
+        let plen = (MAX_PATH_LEN - 1) as u32;
+        let mut bad = vec![0u8];
+        bad.extend_from_slice(&plen.to_be_bytes());
+        // claim a big path but provide nothing after the header
+        let r = decode_request(&bad);
+        assert!(matches!(r, Err(FileCopyError::BadParams)));
+    }
+
+    // UploadResume with a truncated resume tail must be rejected, not
+    // panic on the sha/offset slices.
+    #[test]
+    fn decode_request_resume_truncated_tail_rejected() {
+        let path = b"/x";
+        let mut bad = vec![2u8]; // op = UploadResume
+        bad.extend_from_slice(&(path.len() as u32).to_be_bytes());
+        bad.extend_from_slice(path);
+        bad.extend_from_slice(&0u64.to_be_bytes()); // size
+        bad.extend_from_slice(&0u32.to_be_bytes()); // mode
+        // resume requires +8 (offset) +32 (sha); provide only 4 bytes
+        bad.extend_from_slice(&[0u8; 4]);
+        let r = decode_request(&bad);
+        assert!(matches!(r, Err(FileCopyError::BadParams)));
+    }
+
     #[test]
     fn encode_decode_roundtrip_upload() {
         let req = FileCopyRequest {
@@ -1573,6 +1659,7 @@ mod tests {
             allow_roots: vec![root.clone()],
             allow_download: true,
             allow_upload: true,
+            max_file_size: 0,
         };
         // Try to download /etc/passwd via .. — we expect denial
         // because the canonicalised path doesn't start with root.

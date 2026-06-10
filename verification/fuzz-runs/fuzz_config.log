@@ -1,48 +1,48 @@
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:80:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:80:5
    |
 80 |     pub const C2S_KEY: &[u8] = b"evelin v1 c2s key";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
    |
 note: the lint level is defined here
-  --> /home/claude/evelin/crates/evelin-core/src/lib.rs:10:9
+  --> /home/build/evelin/crates/evelin-core/src/lib.rs:10:9
    |
 10 | #![warn(missing_docs, missing_debug_implementations)]
    |         ^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:81:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:81:5
    |
 81 |     pub const S2C_KEY: &[u8] = b"evelin v1 s2c key";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:82:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:82:5
    |
 82 |     pub const EXPORTER: &[u8] = b"evelin v1 exporter";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:89:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:89:5
    |
 89 |     pub const HELLO_CLIENT: &[u8] = b"evelin/1/hello-client";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:90:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:90:5
    |
 90 |     pub const HELLO_SERVER: &[u8] = b"evelin/1/hello-server";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:91:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:91:5
    |
 91 |     pub const FINISH: &[u8] = b"evelin/1/finish";
    |     ^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: `evelin-core` (lib) generated 6 warnings
 warning: unused import: `Error`
- --> /home/claude/evelin/crates/evelin-handshake/src/client.rs:5:30
+ --> /home/build/evelin/crates/evelin-handshake/src/client.rs:5:30
   |
 5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
   |                              ^^^^^
@@ -50,13 +50,13 @@ warning: unused import: `Error`
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused import: `Error`
- --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:5:30
+ --> /home/build/evelin/crates/evelin-handshake/src/server.rs:5:30
   |
 5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
   |                              ^^^^^
 
 warning: field `authorize_client` is never read
-  --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:22:5
+  --> /home/build/evelin/crates/evelin-handshake/src/server.rs:22:5
    |
 17 | pub struct ServerHandshake<'a> {
    |            --------------- field in this struct
@@ -69,50 +69,50 @@ warning: field `authorize_client` is never read
 warning: `evelin-handshake` (lib) generated 3 warnings (run `cargo fix --lib -p evelin-handshake` to apply 2 suggestions)
     Finished `release` profile [optimized + debuginfo] target(s) in 0.06s
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:80:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:80:5
    |
 80 |     pub const C2S_KEY: &[u8] = b"evelin v1 c2s key";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
    |
 note: the lint level is defined here
-  --> /home/claude/evelin/crates/evelin-core/src/lib.rs:10:9
+  --> /home/build/evelin/crates/evelin-core/src/lib.rs:10:9
    |
 10 | #![warn(missing_docs, missing_debug_implementations)]
    |         ^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:81:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:81:5
    |
 81 |     pub const S2C_KEY: &[u8] = b"evelin v1 s2c key";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:82:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:82:5
    |
 82 |     pub const EXPORTER: &[u8] = b"evelin v1 exporter";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:89:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:89:5
    |
 89 |     pub const HELLO_CLIENT: &[u8] = b"evelin/1/hello-client";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:90:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:90:5
    |
 90 |     pub const HELLO_SERVER: &[u8] = b"evelin/1/hello-server";
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: missing documentation for a constant
-  --> /home/claude/evelin/crates/evelin-core/src/protocol.rs:91:5
+  --> /home/build/evelin/crates/evelin-core/src/protocol.rs:91:5
    |
 91 |     pub const FINISH: &[u8] = b"evelin/1/finish";
    |     ^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: `evelin-core` (lib) generated 6 warnings
 warning: unused import: `Error`
- --> /home/claude/evelin/crates/evelin-handshake/src/client.rs:5:30
+ --> /home/build/evelin/crates/evelin-handshake/src/client.rs:5:30
   |
 5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
   |                              ^^^^^
@@ -120,13 +120,13 @@ warning: unused import: `Error`
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused import: `Error`
- --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:5:30
+ --> /home/build/evelin/crates/evelin-handshake/src/server.rs:5:30
   |
 5 | use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
   |                              ^^^^^
 
 warning: field `authorize_client` is never read
-  --> /home/claude/evelin/crates/evelin-handshake/src/server.rs:22:5
+  --> /home/build/evelin/crates/evelin-handshake/src/server.rs:22:5
    |
 17 | pub struct ServerHandshake<'a> {
    |            --------------- field in this struct
@@ -138,12 +138,12 @@ warning: field `authorize_client` is never read
 
 warning: `evelin-handshake` (lib) generated 3 warnings (run `cargo fix --lib -p evelin-handshake` to apply 2 suggestions)
     Finished `release` profile [optimized + debuginfo] target(s) in 0.06s
-     Running `fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config -artifact_prefix=/home/claude/evelin/fuzz/artifacts/fuzz_config/ -max_total_time=30 -print_final_stats=1 /home/claude/evelin/fuzz/corpus/fuzz_config`
+     Running `fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config -artifact_prefix=/home/build/evelin/fuzz/artifacts/fuzz_config/ -max_total_time=30 -print_final_stats=1 /home/build/evelin/fuzz/corpus/fuzz_config`
 INFO: Running with entropic power schedule (0xFF, 100).
 INFO: Seed: 2645369381
 INFO: Loaded 1 modules   (14349 inline 8-bit counters): 14349 [0x556c5f007f60, 0x556c5f00b76d), 
 INFO: Loaded 1 PC tables (14349 PCs): 14349 [0x556c5f00b770,0x556c5f043840), 
-INFO:      744 files found in /home/claude/evelin/fuzz/corpus/fuzz_config
+INFO:      744 files found in /home/build/evelin/fuzz/corpus/fuzz_config
 INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
 INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #745	INITED cov: 2213 ft: 4883 corp: 628/12822b exec/s: 0 rss: 59Mb
@@ -159,7 +159,7 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #2724	REDUCE cov: 2213 ft: 4886 corp: 629/12782b lim: 147 exec/s: 0 rss: 66Mb L: 60/140 MS: 2 ChangeBinInt-EraseBytes-
 #2777	REDUCE cov: 2213 ft: 4886 corp: 629/12779b lim: 147 exec/s: 0 rss: 66Mb L: 137/140 MS: 3 EraseBytes-ChangeBinInt-CrossOver-
 #2828	REDUCE cov: 2213 ft: 4886 corp: 629/12773b lim: 147 exec/s: 0 rss: 67Mb L: 23/140 MS: 1 EraseBytes-
-	NEW_FUNC[1/1]: 0x556c5ef139c0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x21b9c0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/1]: 0x556c5ef139c0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x21b9c0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #2999	NEW    cov: 2216 ft: 4889 corp: 630/12790b lim: 147 exec/s: 0 rss: 67Mb L: 17/140 MS: 1 ShuffleBytes-
 #3045	REDUCE cov: 2216 ft: 4889 corp: 630/12779b lim: 147 exec/s: 0 rss: 67Mb L: 57/140 MS: 1 EraseBytes-
 #3066	NEW    cov: 2216 ft: 4890 corp: 631/12845b lim: 147 exec/s: 0 rss: 67Mb L: 66/140 MS: 1 EraseBytes-
@@ -204,7 +204,7 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #11824	REDUCE cov: 2249 ft: 4959 corp: 648/13350b lim: 161 exec/s: 0 rss: 88Mb L: 30/140 MS: 2 CMP-EraseBytes- DE: "\013\000\000\000\000\000\000\000"-
 #12595	NEW    cov: 2249 ft: 4962 corp: 649/13435b lim: 168 exec/s: 0 rss: 89Mb L: 85/140 MS: 1 InsertByte-
 #12942	REDUCE cov: 2249 ft: 4962 corp: 649/13434b lim: 168 exec/s: 0 rss: 90Mb L: 27/140 MS: 2 ChangeBit-EraseBytes-
-	NEW_FUNC[1/1]: 0x556c5ef081f0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x2101f0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/1]: 0x556c5ef081f0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x2101f0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #12944	NEW    cov: 2263 ft: 4989 corp: 650/13454b lim: 168 exec/s: 0 rss: 90Mb L: 20/140 MS: 2 EraseBytes-CrossOver-
 #12986	REDUCE cov: 2263 ft: 4989 corp: 650/13430b lim: 168 exec/s: 0 rss: 90Mb L: 55/140 MS: 2 ChangeBit-EraseBytes-
 #13517	REDUCE cov: 2263 ft: 4989 corp: 650/13424b lim: 168 exec/s: 0 rss: 92Mb L: 26/140 MS: 1 EraseBytes-
@@ -286,8 +286,8 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #33616	NEW    cov: 2309 ft: 5231 corp: 674/14433b lim: 210 exec/s: 33616 rss: 135Mb L: 69/163 MS: 1 CMP- DE: "\000\000\000\000"-
 #33837	REDUCE cov: 2309 ft: 5231 corp: 674/14426b lim: 210 exec/s: 33837 rss: 136Mb L: 13/163 MS: 1 EraseBytes-
 #34378	REDUCE cov: 2309 ft: 5231 corp: 674/14409b lim: 210 exec/s: 34378 rss: 137Mb L: 30/163 MS: 1 EraseBytes-
-	NEW_FUNC[1/4]: 0x556c5eed11f0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1d91f0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
-	NEW_FUNC[2/4]: 0x556c5ef21cd0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x229cd0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/4]: 0x556c5eed11f0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1d91f0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[2/4]: 0x556c5ef21cd0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x229cd0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #34450	NEW    cov: 2333 ft: 5255 corp: 675/14437b lim: 210 exec/s: 34450 rss: 137Mb L: 28/163 MS: 2 EraseBytes-CrossOver-
 #34527	REDUCE cov: 2333 ft: 5255 corp: 675/14436b lim: 210 exec/s: 34527 rss: 137Mb L: 36/163 MS: 2 InsertByte-EraseBytes-
 #34599	NEW    cov: 2333 ft: 5256 corp: 676/14461b lim: 210 exec/s: 34599 rss: 138Mb L: 25/163 MS: 2 ChangeByte-CrossOver-
@@ -394,7 +394,7 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #59683	REDUCE cov: 2363 ft: 5397 corp: 717/16196b lim: 224 exec/s: 29841 rss: 190Mb L: 102/200 MS: 2 ChangeBit-CopyPart-
 #59981	REDUCE cov: 2363 ft: 5397 corp: 717/16193b lim: 224 exec/s: 29990 rss: 191Mb L: 125/200 MS: 3 ShuffleBytes-EraseBytes-CopyPart-
 #60242	REDUCE cov: 2363 ft: 5397 corp: 717/16191b lim: 224 exec/s: 30121 rss: 192Mb L: 7/200 MS: 1 EraseBytes-
-	NEW_FUNC[1/1]: 0x556c5eeb24b0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1ba4b0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/1]: 0x556c5eeb24b0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1ba4b0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #60438	NEW    cov: 2383 ft: 5436 corp: 718/16207b lim: 224 exec/s: 30219 rss: 192Mb L: 16/200 MS: 1 PersAutoDict- DE: "server_addr"-
 #60724	REDUCE cov: 2383 ft: 5436 corp: 718/16206b lim: 224 exec/s: 30362 rss: 193Mb L: 2/200 MS: 1 EraseBytes-
 #60970	REDUCE cov: 2383 ft: 5436 corp: 718/16205b lim: 224 exec/s: 30485 rss: 193Mb L: 12/200 MS: 1 EraseBytes-
@@ -509,7 +509,7 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #86036	REDUCE cov: 2399 ft: 5548 corp: 749/16Kb lim: 283 exec/s: 28678 rss: 251Mb L: 5/200 MS: 1 EraseBytes-
 #86037	REDUCE cov: 2399 ft: 5548 corp: 749/16Kb lim: 283 exec/s: 28679 rss: 251Mb L: 13/200 MS: 1 EraseBytes-
 #86119	REDUCE cov: 2399 ft: 5548 corp: 749/16Kb lim: 283 exec/s: 28706 rss: 251Mb L: 34/200 MS: 2 ShuffleBytes-EraseBytes-
-	NEW_FUNC[1/1]: 0x556c5ef11ce0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x219ce0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/1]: 0x556c5ef11ce0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x219ce0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #86215	NEW    cov: 2412 ft: 5576 corp: 750/16Kb lim: 283 exec/s: 28738 rss: 251Mb L: 59/200 MS: 1 CopyPart-
 #86673	REDUCE cov: 2412 ft: 5576 corp: 750/16Kb lim: 283 exec/s: 28891 rss: 252Mb L: 79/200 MS: 3 PersAutoDict-PersAutoDict-EraseBytes- DE: "\377\377\377\026"-"server_addr"-
 #86724	REDUCE cov: 2412 ft: 5576 corp: 750/16Kb lim: 283 exec/s: 28908 rss: 252Mb L: 8/200 MS: 1 EraseBytes-
@@ -547,7 +547,7 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #94003	REDUCE cov: 2425 ft: 5613 corp: 761/17Kb lim: 291 exec/s: 31334 rss: 270Mb L: 74/200 MS: 1 CrossOver-
 #94090	REDUCE cov: 2425 ft: 5613 corp: 761/17Kb lim: 291 exec/s: 31363 rss: 270Mb L: 135/200 MS: 2 CMP-EraseBytes- DE: "server_addr"-
 #95112	REDUCE cov: 2425 ft: 5613 corp: 761/17Kb lim: 299 exec/s: 31704 rss: 272Mb L: 25/200 MS: 2 ChangeByte-EraseBytes-
-	NEW_FUNC[1/1]: 0x556c5ef05600  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x20d600) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/1]: 0x556c5ef05600  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x20d600) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #95562	NEW    cov: 2448 ft: 5636 corp: 762/17Kb lim: 299 exec/s: 31854 rss: 273Mb L: 20/200 MS: 5 CrossOver-PersAutoDict-EraseBytes-CopyPart-CMP- DE: "\001\000\000\012"-"log_level"-
 #95668	NEW    cov: 2448 ft: 5638 corp: 763/17Kb lim: 299 exec/s: 31889 rss: 273Mb L: 11/200 MS: 1 ChangeByte-
 #95774	REDUCE cov: 2448 ft: 5638 corp: 763/17Kb lim: 299 exec/s: 31924 rss: 273Mb L: 11/200 MS: 1 EraseBytes-
@@ -593,7 +593,7 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #104590	REDUCE cov: 2448 ft: 5662 corp: 773/18Kb lim: 307 exec/s: 34863 rss: 298Mb L: 35/249 MS: 1 EraseBytes-
 #104761	REDUCE cov: 2448 ft: 5662 corp: 773/18Kb lim: 307 exec/s: 34920 rss: 298Mb L: 24/249 MS: 1 EraseBytes-
 #104847	REDUCE cov: 2448 ft: 5662 corp: 773/18Kb lim: 307 exec/s: 34949 rss: 298Mb L: 9/249 MS: 1 EraseBytes-
-	NEW_FUNC[1/1]: 0x556c5ef3dc70  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x245c70) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/1]: 0x556c5ef3dc70  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x245c70) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #105037	NEW    cov: 2465 ft: 5679 corp: 774/18Kb lim: 307 exec/s: 35012 rss: 299Mb L: 66/249 MS: 5 ShuffleBytes-ChangeBit-InsertByte-PersAutoDict-CrossOver- DE: "\177\000"-
 #105050	REDUCE cov: 2465 ft: 5679 corp: 774/18Kb lim: 307 exec/s: 35016 rss: 299Mb L: 234/234 MS: 3 ChangeASCIIInt-CopyPart-CrossOver-
 #105091	REDUCE cov: 2465 ft: 5679 corp: 774/18Kb lim: 307 exec/s: 35030 rss: 299Mb L: 64/234 MS: 1 EraseBytes-
@@ -1163,8 +1163,8 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #249773	REDUCE cov: 2567 ft: 6274 corp: 906/27Kb lim: 533 exec/s: 31221 rss: 469Mb L: 16/458 MS: 1 EraseBytes-
 #249954	REDUCE cov: 2567 ft: 6274 corp: 906/27Kb lim: 533 exec/s: 31244 rss: 469Mb L: 26/458 MS: 1 EraseBytes-
 #250000	REDUCE cov: 2567 ft: 6274 corp: 906/27Kb lim: 533 exec/s: 31250 rss: 469Mb L: 9/458 MS: 1 EraseBytes-
-	NEW_FUNC[1/7]: 0x556c5eee0d40  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1e8d40) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
-	NEW_FUNC[2/7]: 0x556c5eeffdd0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x207dd0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/7]: 0x556c5eee0d40  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1e8d40) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[2/7]: 0x556c5eeffdd0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x207dd0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #250051	REDUCE cov: 2615 ft: 6331 corp: 907/27Kb lim: 533 exec/s: 31256 rss: 469Mb L: 11/458 MS: 1 CMP- DE: "\015\012"-
 #250687	REDUCE cov: 2615 ft: 6331 corp: 907/27Kb lim: 533 exec/s: 31335 rss: 470Mb L: 15/458 MS: 1 EraseBytes-
 #250698	REDUCE cov: 2615 ft: 6331 corp: 907/27Kb lim: 533 exec/s: 31337 rss: 470Mb L: 14/458 MS: 1 EraseBytes-
@@ -1247,7 +1247,7 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #274534	REDUCE cov: 2620 ft: 6450 corp: 923/29Kb lim: 551 exec/s: 30503 rss: 476Mb L: 23/458 MS: 1 EraseBytes-
 #274590	REDUCE cov: 2620 ft: 6450 corp: 923/29Kb lim: 551 exec/s: 30510 rss: 476Mb L: 28/458 MS: 1 EraseBytes-
 #274822	NEW    cov: 2620 ft: 6454 corp: 924/30Kb lim: 551 exec/s: 30535 rss: 476Mb L: 418/458 MS: 2 CopyPart-CopyPart-
-	NEW_FUNC[1/1]: 0x556c5ee963c0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x19e3c0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/1]: 0x556c5ee963c0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x19e3c0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #276014	NEW    cov: 2629 ft: 6463 corp: 925/30Kb lim: 560 exec/s: 30668 rss: 476Mb L: 12/458 MS: 2 ChangeBit-CopyPart-
 #276271	REDUCE cov: 2629 ft: 6463 corp: 925/30Kb lim: 560 exec/s: 30696 rss: 476Mb L: 61/458 MS: 2 ChangeBit-EraseBytes-
 #276562	REDUCE cov: 2629 ft: 6463 corp: 925/30Kb lim: 560 exec/s: 30729 rss: 476Mb L: 26/458 MS: 1 EraseBytes-
@@ -1370,8 +1370,8 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #309021	REDUCE cov: 2644 ft: 6573 corp: 951/35Kb lim: 596 exec/s: 30902 rss: 484Mb L: 27/589 MS: 1 EraseBytes-
 #309177	REDUCE cov: 2644 ft: 6573 corp: 951/35Kb lim: 596 exec/s: 30917 rss: 484Mb L: 77/589 MS: 1 EraseBytes-
 #309600	REDUCE cov: 2644 ft: 6573 corp: 951/35Kb lim: 596 exec/s: 30960 rss: 484Mb L: 426/589 MS: 3 CMP-CopyPart-EraseBytes- DE: "server_fingerprint"-
-	NEW_FUNC[1/2]: 0x556c5eeeaad0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1f2ad0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
-	NEW_FUNC[2/2]: 0x556c5eefa4b0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x2024b0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/2]: 0x556c5eeeaad0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1f2ad0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[2/2]: 0x556c5eefa4b0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x2024b0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #310491	NEW    cov: 2665 ft: 6594 corp: 952/35Kb lim: 596 exec/s: 31049 rss: 484Mb L: 10/589 MS: 1 CopyPart-
 #310753	REDUCE cov: 2665 ft: 6594 corp: 952/35Kb lim: 596 exec/s: 31075 rss: 484Mb L: 3/589 MS: 2 InsertByte-EraseBytes-
 #310884	REDUCE cov: 2665 ft: 6594 corp: 952/35Kb lim: 596 exec/s: 31088 rss: 484Mb L: 4/589 MS: 1 EraseBytes-
@@ -1478,7 +1478,7 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #344075	REDUCE cov: 2668 ft: 6708 corp: 969/38Kb lim: 668 exec/s: 31279 rss: 489Mb L: 162/611 MS: 1 EraseBytes-
 #344282	REDUCE cov: 2668 ft: 6708 corp: 969/38Kb lim: 668 exec/s: 31298 rss: 489Mb L: 70/611 MS: 2 ShuffleBytes-EraseBytes-
 #344303	REDUCE cov: 2668 ft: 6708 corp: 969/38Kb lim: 668 exec/s: 31300 rss: 489Mb L: 36/611 MS: 1 EraseBytes-
-	NEW_FUNC[1/1]: 0x556c5ef479d0  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x24f9d0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/1]: 0x556c5ef479d0  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x24f9d0) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #344340	REDUCE cov: 2680 ft: 6720 corp: 970/38Kb lim: 668 exec/s: 31303 rss: 489Mb L: 19/611 MS: 2 ChangeASCIIInt-PersAutoDict- DE: "1-9999999"-
 #344782	REDUCE cov: 2680 ft: 6720 corp: 970/38Kb lim: 668 exec/s: 31343 rss: 489Mb L: 5/611 MS: 2 InsertByte-EraseBytes-
 #344788	REDUCE cov: 2680 ft: 6720 corp: 970/38Kb lim: 668 exec/s: 31344 rss: 489Mb L: 28/611 MS: 1 EraseBytes-
@@ -1539,8 +1539,8 @@ INFO: seed corpus: files: 744 min: 1b max: 141b total: 15831b rss: 44Mb
 #359834	REDUCE cov: 2702 ft: 6770 corp: 979/38Kb lim: 686 exec/s: 29986 rss: 489Mb L: 14/611 MS: 3 ChangeByte-ChangeByte-EraseBytes-
 #360026	REDUCE cov: 2702 ft: 6770 corp: 979/38Kb lim: 686 exec/s: 30002 rss: 489Mb L: 8/611 MS: 2 ChangeByte-EraseBytes-
 #362422	REDUCE cov: 2702 ft: 6770 corp: 979/38Kb lim: 704 exec/s: 30201 rss: 489Mb L: 12/611 MS: 1 EraseBytes-
-	NEW_FUNC[1/3]: 0x556c5eecec50  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1d6c50) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
-	NEW_FUNC[2/3]: 0x556c5eee2b50  (/home/claude/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1eab50) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[1/3]: 0x556c5eecec50  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1d6c50) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
+	NEW_FUNC[2/3]: 0x556c5eee2b50  (/home/build/evelin/fuzz/target/x86_64-unknown-linux-gnu/release/fuzz_config+0x1eab50) (BuildId: 6145bef63d418a8c11ea54c840f60a6f7eaa61f8)
 #362563	REDUCE cov: 2717 ft: 6789 corp: 980/38Kb lim: 704 exec/s: 30213 rss: 489Mb L: 58/611 MS: 1 CopyPart-
 #362869	REDUCE cov: 2717 ft: 6789 corp: 980/38Kb lim: 704 exec/s: 30239 rss: 489Mb L: 15/611 MS: 1 EraseBytes-
 #363480	REDUCE cov: 2717 ft: 6789 corp: 980/38Kb lim: 704 exec/s: 30290 rss: 489Mb L: 8/611 MS: 1 EraseBytes-

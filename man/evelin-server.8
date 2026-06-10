@@ -52,13 +52,96 @@ FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
 .Sh HISTORY
 Protocol v1 first appeared in evelin 1.0.0.
 .Pp
-v2.5 raised the record-layer default frame cap to 1 MiB on
-both sender and receiver, fixing the v2.3 throughput
-regression and finally letting filecopy run at link rate.
-Added
+v4.1 adds max_frame_kib (operator-tunable v2 frame advertisement,
+default 1024 = byte-identical) and strict v2 offer validation;
+corrects four v4.0.0 defects (see V4_0_0_ERRATA).
+v4.0 adds opt-in protocol v2 (transcript-bound capability
+negotiation; set max_protocol_version = 2 to accept v2 clients and
+negotiate a record frame size).  A v2-capable server still accepts
+v1 clients with a byte-identical v1 handshake; default config is v1
+only.
+v3.9 fixed an integer-overflow class in the file-copy,
+reverse-forward, and agent wire decoders: peer-supplied u32 length
+fields now use checked arithmetic, so a crafted params blob cannot
+overflow a bounds check and panic on a 32-bit target.  LOW
+severity, no behaviour change on valid input.
+v3.8 added broad property/fuzz coverage for the channel wire
+parser (never-panic guarantee over ~470k inputs, encode/decode
+roundtrip) and removed the aspirational extension/hybrid formal
+models that described an unshipped protocol.  No behaviour change.
+v3.7 added a reproducible AEAD throughput benchmark and corrected
+the documentation claim that bulk transfer was AEAD-compute-bound:
+ChaCha20-Poly1305 runs ~1.13 GiB/s \(AVX2\), ~16-24x faster than
+the single-core loopback filecopy number, which is bound by core
+contention, not the cipher.  No behaviour change.
+v3.6 hardened the channel-message parser: take() uses checked
+arithmetic so a malformed decrypted frame cannot wrap a length
+offset on 32-bit targets \(linux-armv7\) and panic.  No behaviour
+change on valid input.
+v3.5 corrected the headline formal-verification claim: the core
+handshake has 5 Tamarin lemmas + 8 ProVerif queries machine-
+checked; remaining lemmas/queries are stated or aspirational \(see
+verification/VERIFICATION_STATUS.md\).  No behaviour change.
+v3.4 corrected documentation that described the EVLN-EXT-1.5
+extension negotiation as an active, transcript-bound on-wire
+exchange: the shipping code does not negotiate extensions \(the
+record layer uses fixed 1 MiB build defaults\), so there is no
+on-wire negotiation to downgrade.  No behaviour change.
+v3.3 corrected documentation that overstated the handshake
+construction: the transport uses a single ML-KEM-1024 encapsulation
+and a single ML-DSA-87 signature per side, pinned by a regression
+test \(no behaviour change\).
+v3.2 reduced send-path allocations and copies: the AEAD layer
+gained an in-place seal so the channel mux no longer allocates a
+fresh full-frame ciphertext buffer per record (wire-identical).
+v3.1 added small-frame write-coalescing: the record sender
+buffers through a 64 KiB
+.Xr BufWriter 3
+and the channel-mux writer loop flushes once per queued burst,
+cutting per-record write syscalls for interactive and
+high-channel-count workloads.  Large frames bypass the buffer so
+bulk transfer is unchanged.
+v3.0 closed three secret-material-lingering gaps in the crypto
+core (session keys, ML-KEM shared secret, ML-DSA-87 signing seed)
+by zeroizing the source stack buffers after copying into their
+zero-on-drop wrappers, and extended
+.Nm forbid(unsafe_code)
+enforcement to every safe crate.  v2.9 made the server's
+authorized-key fingerprint lookup
+.Pq Nm AuthorizedKeys::contains
+constant-time using
+.Xr subtle 3 ,
+closing a low-severity timing side channel that leaked which
+fingerprints were on the allow-list.  v2.8 added a runtime
+nonce-reuse defense to the AEAD layer:
+.Nm Aead::seal
+now refuses to encrypt if the counter regresses, returning
+.Em NonceReuseDetected .
+Closes a catastrophic plaintext-recovery failure class.
+Integrated
+.Xr cargo-deny 1
+supply-chain policy alongside the existing
+.Xr cargo-audit 1
+CVE scanning.
+v2.7 hardened the rate-limiter against a self-inflicted DoS
+amplifier (full-table sort on every admit once the IP table
+hit its cap); v2.7 caps prune work at O(N) with bounded
+batch size and once-per-second rate limit.  Added a
+handshake-only Criterion bench group: 4.89 ms median for the
+full post-quantum handshake on 1-core loopback.
+v2.6 added operator-configurable
+.Cm filecopy.max_file_size
+policy, a libFuzzer target covering the record-layer decode path,
+and a reproducible Criterion benchmark harness producing real
+throughput numbers (130 MiB/s upload, 167 MiB/s download peak on
+loopback).  Clean
+.Xr cargo-audit 1
+across 288 dependencies.  v2.5 raised the record-layer default
+frame cap to 1 MiB on both sender and receiver, fixing the v2.3
+throughput regression.  Added
 .Fl Fl install-systemd-override
-subcommand to write the correct override.conf for
-shell-as-root deployments.  Live progress bar in the
+subcommand to write the correct override.conf for shell-as-root
+deployments.  Live progress bar in the
 .Nm ev cp
 CLI.  See
 .Pa CHANGELOG.md

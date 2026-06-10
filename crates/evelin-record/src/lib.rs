@@ -30,7 +30,7 @@ pub mod parallel_aead;
 use evelin_core::{Error, Result, protocol::{MAX_FRAME_LEN, MAX_FRAME_LEN_BIG}};
 use evelin_crypto::Aead;
 use evelin_crypto::aead::AEAD_TAG_LEN;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufWriter};
 
 const LENGTH_PREFIX: usize = 4;
 
@@ -43,7 +43,16 @@ pub const DEFAULT_RATCHET_BYTES: u64 = 1024 * 1024 * 1024;
 /// `send` produces exactly one framed encrypted record.
 #[derive(Debug)]
 pub struct RecordSender<W> {
-    writer: W,
+    /// v3.1: wrapped in a `BufWriter` so streaming many small
+    /// records (interactive shells, port-forward traffic,
+    /// pipelined channel-control messages) coalesces into far
+    /// fewer `write` syscalls and TCP segments. The mux writer
+    /// loop drives this via `send_no_flush` + `flush`. Large
+    /// records (e.g. 1 MiB filecopy chunks) exceed the buffer
+    /// capacity and are written straight through with no extra
+    /// copy (tokio `BufWriter` passes oversized writes through),
+    /// so bulk transfer is unaffected.
+    writer: BufWriter<W>,
     aead: Aead,
     bytes_since_ratchet: u64,
     ratchet_threshold: u64,
@@ -67,7 +76,12 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
     /// codec produced by the handshake.
     pub fn new(writer: W, aead: Aead) -> Self {
         Self {
-            writer,
+            // v3.1: 64 KiB buffer. Big enough to coalesce many
+            // small interactive/control records into one syscall,
+            // small enough that 1 MiB bulk frames bypass it. This
+            // does not change the wire format — only how many
+            // syscalls produce the identical byte stream.
+            writer: BufWriter::with_capacity(64 * 1024, writer),
             aead,
             bytes_since_ratchet: 0,
             ratchet_threshold: DEFAULT_RATCHET_BYTES,
@@ -109,6 +123,14 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
         self.max_frame_len
     }
 
+    /// v4.1: largest plaintext one record can carry —
+    /// `max_frame_len() - AEAD_TAG_LEN`, the exact bound `send`
+    /// enforces. Callers (e.g. the channel mux) size payloads
+    /// against this instead of duplicating the tag arithmetic.
+    pub fn max_plaintext_len(&self) -> usize {
+        self.max_frame_len.saturating_sub(AEAD_TAG_LEN)
+    }
+
     /// Set the negotiated pipeline depth (v1.6+).
     ///
     /// Clamped to `[1, 64]`. Default 1 (= v1.5 behaviour). When
@@ -127,24 +149,97 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
     /// Send a single record. The plaintext must fit within
     /// `max_frame_len() - AEAD_TAG_LEN` bytes. Auto-ratchets when
     /// the byte count crosses the threshold.
+    ///
+    /// This flushes the underlying writer before returning, so a
+    /// single `send` is immediately on the wire. For streaming
+    /// many records back-to-back, prefer [`send_no_flush`] +
+    /// [`flush`] to coalesce writes (v3.1).
     pub async fn send(&mut self, plaintext: &[u8]) -> Result<()> {
+        self.send_no_flush(plaintext).await?;
+        self.writer.flush().await?;
+        Ok(())
+    }
+
+    /// Encode + encrypt + write one record **without flushing**.
+    ///
+    /// v3.1: factored out of [`send`] so a streaming writer can
+    /// push several records into the underlying writer's buffer
+    /// and flush once when the send queue drains, instead of
+    /// forcing a syscall + TCP segment per record. The wire bytes
+    /// are byte-for-byte identical to `send`; only the flush
+    /// timing differs. Auto-ratchets identically.
+    ///
+    /// The length prefix and ciphertext are written with a single
+    /// `write_all` (one contiguous buffer) rather than two calls,
+    /// halving the per-record write count even before any
+    /// higher-level batching.
+    pub async fn send_no_flush(&mut self, plaintext: &[u8]) -> Result<()> {
         if plaintext.len() > self.max_frame_len.saturating_sub(AEAD_TAG_LEN) {
             return Err(Error::FrameTooLarge(plaintext.len()));
         }
         let ct = self.aead.seal(plaintext)?;
         let len = u32::try_from(ct.len()).map_err(|_| Error::FrameTooLarge(ct.len()))?;
+        // Two writes (length prefix, then ciphertext). The writer
+        // is a BufWriter (v3.1), so for small frames both land in
+        // the userspace buffer and coalesce into a single syscall
+        // at flush time. Large frames that exceed the buffer
+        // capacity bypass it and write directly (zero extra copy) —
+        // tokio's BufWriter passes oversized writes straight
+        // through. This is why we do NOT pre-assemble a combined
+        // [len||ct] buffer: that would force a copy of every large
+        // frame for no syscall benefit (large frames are already
+        // one write each).
         self.writer.write_all(&len.to_be_bytes()).await?;
         self.writer.write_all(&ct).await?;
-        self.writer.flush().await?;
         self.bytes_since_ratchet =
             self.bytes_since_ratchet.saturating_add(plaintext.len() as u64);
-        // Ratchet AFTER sending the record — both sides then
+        // Ratchet AFTER writing the record — both sides then
         // ratchet at the same boundary because the receiver
         // counts bytes the same way.
         if self.bytes_since_ratchet >= self.ratchet_threshold {
             self.aead.ratchet();
             self.bytes_since_ratchet = 0;
         }
+        Ok(())
+    }
+
+    /// Encode-in-hand + encrypt-in-place + write one record,
+    /// **without flushing**, consuming an owned plaintext buffer.
+    ///
+    /// v3.2: zero-extra-allocation send path. The caller hands us
+    /// the plaintext as an owned `Vec` (e.g. the already-allocated
+    /// output of `ChannelMsg::encode`); we encrypt it in place
+    /// (appending the tag) via [`Aead::seal_in_place`] and write
+    /// it, instead of calling `seal` (which would allocate a fresh
+    /// full-frame ciphertext `Vec` and copy into it). For bulk
+    /// transfer this removes one full-frame allocation + copy per
+    /// record.
+    ///
+    /// Wire output is byte-for-byte identical to [`send_no_flush`].
+    /// Auto-ratchets identically.
+    pub async fn send_owned_no_flush(&mut self, mut plaintext: Vec<u8>) -> Result<()> {
+        let pt_len = plaintext.len();
+        if pt_len > self.max_frame_len.saturating_sub(AEAD_TAG_LEN) {
+            return Err(Error::FrameTooLarge(pt_len));
+        }
+        // Encrypt in place: `plaintext` becomes ciphertext||tag.
+        self.aead.seal_in_place(&mut plaintext)?;
+        let len =
+            u32::try_from(plaintext.len()).map_err(|_| Error::FrameTooLarge(plaintext.len()))?;
+        self.writer.write_all(&len.to_be_bytes()).await?;
+        self.writer.write_all(&plaintext).await?;
+        self.bytes_since_ratchet = self.bytes_since_ratchet.saturating_add(pt_len as u64);
+        if self.bytes_since_ratchet >= self.ratchet_threshold {
+            self.aead.ratchet();
+            self.bytes_since_ratchet = 0;
+        }
+        Ok(())
+    }
+
+    /// Flush the underlying writer. Pair with [`send_no_flush`]
+    /// when streaming (v3.1).
+    pub async fn flush(&mut self) -> Result<()> {
+        self.writer.flush().await?;
         Ok(())
     }
 
@@ -155,8 +250,15 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
 
     /// Consume and return the underlying writer (for graceful
     /// shutdown by the caller).
+    ///
+    /// v3.1: the writer is internally a `BufWriter`; this returns
+    /// the inner writer WITHOUT an async flush (callers that need
+    /// buffered bytes on the wire must `flush().await` first).
+    /// `BufWriter::into_inner` here discards only already-written
+    /// buffer state; in practice the mux flushes after every
+    /// burst, so the buffer is empty at shutdown.
     pub fn into_inner(self) -> W {
-        self.writer
+        self.writer.into_inner()
     }
 }
 
@@ -312,6 +414,88 @@ mod tests {
         }
     }
 
+    // v3.1: a batch of records written with `send_no_flush` (one
+    // flush at the end) must deserialize identically to the same
+    // records written with `send` (flush each). This pins the
+    // write-coalescing optimization: batching changes flush timing
+    // ONLY, never the wire bytes or the AEAD sequence.
+    #[tokio::test]
+    async fn send_no_flush_batch_matches_flushed_stream() {
+        // Stream A: flush every record (old behaviour).
+        let (sa, ra) = pair_codecs();
+        let (wa, rda) = duplex(1024 * 1024);
+        let mut sender_a = RecordSender::new(wa, sa);
+        let mut recv_a = RecordReceiver::new(rda, ra);
+
+        // Stream B: no-flush per record, one flush at the end.
+        let (sb, rb) = pair_codecs();
+        let (wb, rdb) = duplex(1024 * 1024);
+        let mut sender_b = RecordSender::new(wb, sb);
+        let mut recv_b = RecordReceiver::new(rdb, rb);
+
+        let payloads: Vec<Vec<u8>> =
+            (0..32u8).map(|i| vec![i; 1 + i as usize * 37]).collect();
+
+        // Write A (flush each).
+        for pt in &payloads {
+            sender_a.send(pt).await.unwrap();
+        }
+        // Write B (batch, flush once).
+        for pt in &payloads {
+            sender_b.send_no_flush(pt).await.unwrap();
+        }
+        sender_b.flush().await.unwrap();
+
+        // Both receivers must decode the identical sequence.
+        for pt in &payloads {
+            let ga = recv_a.recv().await.unwrap();
+            let gb = recv_b.recv().await.unwrap();
+            assert_eq!(&ga, pt, "flushed stream mismatch");
+            assert_eq!(&gb, pt, "batched stream mismatch");
+            assert_eq!(ga, gb, "batched stream diverged from flushed stream");
+        }
+    }
+
+    // v3.2: `send_owned_no_flush` (seal-in-place) must produce a
+    // stream byte-identical to `send` (allocating seal). Decode
+    // both and assert equality, including a large bulk frame that
+    // exercises the zero-copy path.
+    #[tokio::test]
+    async fn send_owned_matches_flushed_stream() {
+        let (sa, ra) = pair_codecs();
+        let (wa, rda) = duplex(4 * 1024 * 1024);
+        let mut sender_a = RecordSender::new(wa, sa);
+        let mut recv_a = RecordReceiver::new(rda, ra);
+
+        let (sb, rb) = pair_codecs();
+        let (wb, rdb) = duplex(4 * 1024 * 1024);
+        let mut sender_b = RecordSender::new(wb, sb);
+        let mut recv_b = RecordReceiver::new(rdb, rb);
+
+        let payloads: Vec<Vec<u8>> = vec![
+            vec![0u8; 1],
+            vec![1u8; 100],
+            vec![2u8; 64 * 1024],
+            vec![3u8; 512 * 1024], // large: exercises seal_in_place bulk path
+        ];
+
+        for pt in &payloads {
+            sender_a.send(pt).await.unwrap();
+        }
+        for pt in &payloads {
+            sender_b.send_owned_no_flush(pt.clone()).await.unwrap();
+        }
+        sender_b.flush().await.unwrap();
+
+        for pt in &payloads {
+            let ga = recv_a.recv().await.unwrap();
+            let gb = recv_b.recv().await.unwrap();
+            assert_eq!(&ga, pt);
+            assert_eq!(&gb, pt, "owned-send payload mismatch");
+            assert_eq!(ga, gb, "owned-send stream diverged from seal stream");
+        }
+    }
+
     #[tokio::test]
     async fn oversized_frame_rejected_at_send() {
         // v2.5: the default cap is now MAX_FRAME_LEN_BIG. To test
@@ -327,6 +511,52 @@ mod tests {
     }
 
     // === v1.6 BIG_FRAME ===
+
+    // v3.4: pin the ACTUAL live behaviour so the (currently unwired)
+    // `EVLN-EXT-1.5` extension claims cannot silently drift into a
+    // broken state. The shipping client/server do NOT negotiate frame
+    // size on the wire — they construct the record layer at the fixed
+    // build-time default. This test asserts:
+    //   1. a fresh sender AND a fresh receiver both default to the
+    //      SAME fixed size (MAX_FRAME_LEN_BIG), with no negotiation,
+    //      no advertisement, and no peer input;
+    //   2. that size is the 1 MiB build default, identical on both
+    //      ends — which is why an active attacker has no on-wire
+    //      negotiation to downgrade.
+    //
+    // If a future version introduces real extension negotiation that
+    // changes the frame size based on a wire exchange, this test will
+    // need updating — and that is the moment to also fold the
+    // advertised bytes into the signed transcript (see the REQUIRED
+    // property documented in `evelin-ext`).
+    #[tokio::test]
+    async fn live_frame_size_is_fixed_default_not_negotiated() {
+        let (s1, r1) = pair_codecs();
+        let (a, b) = duplex(MAX_FRAME_LEN_BIG * 2);
+        // Construct exactly as the live path does: new() with no
+        // negotiation step, no peer advertisement consulted.
+        let sender = RecordSender::new(a, s1);
+        let receiver = RecordReceiver::new(b, r1);
+
+        // Both ends default to the SAME fixed size.
+        assert_eq!(
+            sender.max_frame_len(),
+            MAX_FRAME_LEN_BIG,
+            "live sender frame size must be the fixed build default"
+        );
+        assert_eq!(
+            receiver.max_frame_len(),
+            MAX_FRAME_LEN_BIG,
+            "live receiver frame size must be the fixed build default"
+        );
+        assert_eq!(
+            sender.max_frame_len(),
+            receiver.max_frame_len(),
+            "sender and receiver must agree on frame size WITHOUT any negotiation"
+        );
+        // The fixed default is 1 MiB (MAX_FRAME_LEN_BIG since v2.5).
+        assert_eq!(MAX_FRAME_LEN_BIG, 1024 * 1024);
+    }
 
     #[tokio::test]
     async fn big_frame_default_now_accepts_large() {
@@ -522,5 +752,112 @@ mod tests {
             let got = receiver.recv().await.unwrap();
             assert_eq!(&got, want, "record {i}");
         }
+    }
+
+    // v3.1: prove the BufWriter actually coalesces small-record
+    // writes into fewer underlying `poll_write` calls. We wrap a
+    // write-counting sink and stream 100 tiny records with
+    // `send_no_flush`, flushing once at the end. Without buffering
+    // this would be ~200 writes (length + ciphertext per record);
+    // with the 64 KiB BufWriter the 100 small records pack into a
+    // handful of underlying writes. This is the deterministic
+    // measurement behind the v3.1 syscall-reduction claim (wall-
+    // clock on loopback is too noisy to show it, but the syscall
+    // count is exact).
+    #[derive(Default)]
+    struct CountingSink {
+        writes: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        bytes: usize,
+    }
+    impl tokio::io::AsyncWrite for CountingSink {
+        fn poll_write(
+            mut self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+            buf: &[u8],
+        ) -> std::task::Poll<std::io::Result<usize>> {
+            self.writes
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.bytes += buf.len();
+            std::task::Poll::Ready(Ok(buf.len()))
+        }
+        fn poll_flush(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+        fn poll_shutdown(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn bufwriter_coalesces_small_record_writes() {
+        use std::sync::atomic::Ordering;
+        let (send, _recv) = pair_codecs();
+        let writes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let sink = CountingSink {
+            writes: writes.clone(),
+            bytes: 0,
+        };
+        let mut sender = RecordSender::new(sink, send);
+
+        // 100 tiny records (24 bytes plaintext → 40 bytes ct + 4
+        // len = 44 bytes/record = 4.4 KiB total, well under the
+        // 64 KiB buffer).
+        for _ in 0..100 {
+            sender.send_no_flush(&[0xABu8; 24]).await.unwrap();
+        }
+        let before_flush = writes.load(Ordering::Relaxed);
+        sender.flush().await.unwrap();
+        let after_flush = writes.load(Ordering::Relaxed);
+
+        // Before flush: the buffer absorbed everything, so the
+        // underlying sink saw ZERO writes (4.4 KiB << 64 KiB).
+        assert_eq!(
+            before_flush, 0,
+            "small records should be buffered, not written through; saw {before_flush} writes"
+        );
+        // After flush: a single underlying write drains the buffer.
+        assert!(
+            after_flush <= 2,
+            "flush should drain in 1 (maybe 2) underlying writes, saw {after_flush}"
+        );
+        // Contrast with the old behaviour: 100 records × 2 writes
+        // (len + ct) with a per-record flush = 200 writes. We went
+        // from 200 to {after_flush}.
+        assert!(after_flush < 200);
+    }
+
+    #[tokio::test]
+    async fn bufwriter_passes_large_frames_through() {
+        use std::sync::atomic::Ordering;
+        // A frame larger than the 64 KiB buffer must NOT be held
+        // back — BufWriter writes oversized payloads straight
+        // through. This guards bulk-transfer behaviour (1 MiB
+        // filecopy chunks must not incur an extra buffering copy
+        // or stall).
+        let (send, _recv) = pair_codecs();
+        let writes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let sink = CountingSink {
+            writes: writes.clone(),
+            bytes: 0,
+        };
+        let mut sender = RecordSender::new(sink, send);
+        // 256 KiB plaintext → ciphertext exceeds the 64 KiB buffer.
+        sender
+            .send_no_flush(&vec![0x5Au8; 256 * 1024])
+            .await
+            .unwrap();
+        // The large ciphertext bypassed the buffer (at least one
+        // direct write happened before any flush).
+        let w = writes.load(Ordering::Relaxed);
+        assert!(
+            w >= 1,
+            "large frame should pass through to the sink, saw {w} writes"
+        );
     }
 }

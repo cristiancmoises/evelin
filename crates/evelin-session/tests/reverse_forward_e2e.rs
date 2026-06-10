@@ -104,7 +104,7 @@ async fn reverse_forward_round_trip_over_real_tcp() {
                 Err(evelin_core::Error::Unauthorized)
             }
         };
-        let (server_st, hs_bytes) = ServerHandshake::respond(identity, &hc, &allow).unwrap();
+        let (server_st, hs_bytes) = ServerHandshake::respond(identity, &hc, &allow, None).unwrap();
         sock.write_all(&hs_bytes).await.unwrap();
         sock.flush().await.unwrap();
         let mut fin = vec![0u8; FINISH_LEN];
@@ -153,7 +153,7 @@ async fn reverse_forward_round_trip_over_real_tcp() {
             Err(evelin_core::Error::Unauthorized)
         }
     };
-    let (client_st, hc_bytes) = ClientHandshake::start(client_id, &allow_server).unwrap();
+    let (client_st, hc_bytes) = ClientHandshake::start(client_id, &allow_server, None).unwrap();
     sock.write_all(&hc_bytes).await.unwrap();
     sock.flush().await.unwrap();
 

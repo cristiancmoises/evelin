@@ -134,10 +134,28 @@ impl KnownHosts {
     }
 
     /// True if there's an entry for this host with this fingerprint.
+    ///
+    /// v2.9 /* CT-REQUIRED */: the fingerprint comparison is
+    /// constant-time. Host-string matching is *not* constant-time
+    /// (hostnames are not secret and vary in length), but once the
+    /// host matches we compare the 32-byte fingerprint with
+    /// `subtle::ConstantTimeEq` rather than `==`. This is the
+    /// client-side server-identity check (trust-on-first-use
+    /// pinning); a timing oracle on the fingerprint compare is
+    /// low-severity (the fingerprint is public) but the project's
+    /// CT-everywhere policy applies.
     pub fn matches(&self, host: &str, fingerprint: &[u8; 32]) -> bool {
-        self.entries
-            .iter()
-            .any(|e| e.host == host && &e.fingerprint == fingerprint)
+        use subtle::ConstantTimeEq;
+        let mut hit = subtle::Choice::from(0u8);
+        for e in &self.entries {
+            // Host equality gates the fingerprint compare, but we
+            // still OR into the accumulator (no early return) so a
+            // matching host late in the list isn't distinguishable
+            // by total time from one early in the list.
+            let host_eq = subtle::Choice::from(u8::from(e.host == host));
+            hit |= e.fingerprint.ct_eq(fingerprint) & host_eq;
+        }
+        hit.unwrap_u8() == 1
     }
 
     /// Append a new entry. Returns the on-disk text written.

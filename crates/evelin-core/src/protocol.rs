@@ -14,6 +14,11 @@ pub const EVELIN_MAGIC: [u8; 4] = *b"EVLN";
 /// Wire-protocol version. v0.1.0 ships v1.
 pub const PROTOCOL_V1: u16 = 1;
 
+/// Protocol version 2 (v4.0): adds a transcript-bound capability
+/// block to the HelloClient/HelloServer bodies. Opt-in; v1 remains
+/// the default and is byte-identical on the wire.
+pub const PROTOCOL_V2: u16 = 2;
+
 /// Length of a per-message nonce field (32 bytes, contributed
 /// by each side and mixed into the transcript).
 pub const NONCE_LEN: usize = 32;
@@ -121,4 +126,18 @@ pub mod transcript_label {
     pub const HELLO_SERVER: &[u8] = b"evelin/1/hello-server";
     /// Transcript label for the client's `Finish` message.
     pub const FINISH: &[u8] = b"evelin/1/finish";
+
+    // v4.0 (protocol v2): distinct labels so a v2 transcript — whose
+    // HelloClient/HelloServer bodies carry an appended, signed
+    // capability block — is domain-separated from a v1 transcript.
+    // A peer parsing one version can never compute a transcript that
+    // collides with the other version's, which (together with the
+    // capability block living in the signed body) is what makes
+    // version/capability downgrade abort the handshake.
+    /// v2 transcript label for the client's first message.
+    pub const HELLO_CLIENT_V2: &[u8] = b"evelin/2/hello-client";
+    /// v2 transcript label for the server's response.
+    pub const HELLO_SERVER_V2: &[u8] = b"evelin/2/hello-server";
+    /// v2 transcript label for the client's `Finish` message.
+    pub const FINISH_V2: &[u8] = b"evelin/2/finish";
 }

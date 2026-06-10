@@ -42,7 +42,56 @@ use evelin_channel::params::{
 use evelin_channel::{InboundOpen, Mux};
 use evelin_config::ClientConfig;
 use evelin_core::{Error, Result};
-use evelin_handshake::{ClientHandshake, HELLO_SERVER_LEN};
+use evelin_handshake::{cap, log2_for_kib, Capabilities, ClientHandshake};
+
+/// Build the client's protocol-v2 capability offer from config, or
+/// `None` for protocol v1 (the byte-identical default).
+///
+/// v4.0 Sprint 3: the negotiated capabilities are computed and
+/// exposed by the handshake, but do not yet gate record-layer
+/// behaviour — `MAX_FRAME_LOG2` actually clamping the record layer
+/// is the next sprint. The client still advertises a frame
+/// preference so the negotiation is meaningful end-to-end and so
+/// servers see a real offer.
+/// Build the client's protocol-v2 capability offer from config.
+/// v4.1: the advertised max accept frame comes from `max_frame_kib`
+/// (validated before connecting); the negotiated `min` gates the
+/// record layer on both ends (since v4.0.0/dev.4).
+fn build_client_offer(max_protocol_version: u16, max_frame_kib: u32) -> Option<Capabilities> {
+    if max_protocol_version < 2 {
+        return None;
+    }
+    // validate_protocol_settings ran before any connection; a
+    // failure here is a programming error, not an input error.
+    let log2 = log2_for_kib(max_frame_kib)
+        .expect("max_frame_kib validated at startup");
+    let mut c = Capabilities::new();
+    c.set_u8(cap::MAX_FRAME_LOG2, log2)
+        .expect("two-entry offer is within capability limits");
+    c.set_flag(cap::REKEY)
+        .expect("two-entry offer is within capability limits");
+    Some(c)
+}
+
+/// v4.1: validate the protocol-negotiation settings once, before
+/// any connection. Mirrors the server's `run_check` (which the
+/// client binary does not have): `max_protocol_version` must be 1
+/// or 2 (closes dev.3 R-2 — previously any value ≥ 2 silently
+/// offered v2), and `max_frame_kib` must be a power of two in
+/// [16, 1024] (no silent rounding).
+fn validate_protocol_settings(max_protocol_version: u16, max_frame_kib: u32) -> Result<()> {
+    if max_protocol_version == 0 || max_protocol_version > 2 {
+        return Err(Error::Config(format!(
+            "max_protocol_version must be 1 or 2, got {max_protocol_version}"
+        )));
+    }
+    if log2_for_kib(max_frame_kib).is_none() {
+        return Err(Error::Config(format!(
+            "max_frame_kib must be a power of two in [16, 1024], got {max_frame_kib}"
+        )));
+    }
+    Ok(())
+}
 use evelin_keys::load_identity_file;
 use evelin_record::{RecordReceiver, RecordSender};
 // v2.5: client_upload / client_download accessed via fully-qualified
@@ -270,6 +319,15 @@ fn install_logging(format: &str, filter: &str) {
 fn main() -> Result<()> {
     let args = Args::parse();
     let cfg = ClientConfig::load(&args.config)?;
+    // v4.1: validate protocol-negotiation settings once, before any
+    // connection (incl. ProxyJump hops, which reuse this cfg).
+    validate_protocol_settings(cfg.max_protocol_version, cfg.max_frame_kib)?;
+    if cfg.max_frame_kib != 1024 && cfg.max_protocol_version < 2 {
+        warn!(
+            max_frame_kib = cfg.max_frame_kib,
+            "max_frame_kib is only used by protocol v2; set max_protocol_version = 2 for it to take effect"
+        );
+    }
     install_logging(&cfg.log_format, &cfg.log_level);
 
     // These subcommands don't open a connection — handle them
@@ -405,7 +463,7 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
     let (mux, state) = match (args.jump.as_ref(), args.proxy_command.as_ref()) {
         (None, None) => {
             let sock = open_tcp_with_timeout(&server_addr, args.connect_timeout).await?;
-            handshake_over::<TcpStream>(sock, identity, expected_fp, &server_addr).await?
+            handshake_over::<TcpStream>(sock, identity, expected_fp, &server_addr, cfg.max_protocol_version, cfg.max_frame_kib).await?
         }
         (None, Some(cmd)) => {
             // ProxyCommand path: spawn /bin/sh -c, attach stdin
@@ -413,7 +471,7 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
             let (host, port) = parse_host_port(&server_addr)?;
             info!(proxy_command = %cmd, "spawning proxy command");
             let transport = open_proxy_command(cmd, &host, port).await?;
-            handshake_over::<ProxyTransport>(transport, identity, expected_fp, &server_addr).await?
+            handshake_over::<ProxyTransport>(transport, identity, expected_fp, &server_addr, cfg.max_protocol_version, cfg.max_frame_kib).await?
         }
         (Some(jump_addr), None) => {
             // Look up jump-host fingerprint in known_hosts.
@@ -436,7 +494,7 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
             let jump_sock = open_tcp_with_timeout(jump_addr, args.connect_timeout).await?;
             let jump_identity = load_identity_file(&cfg.identity_key)?;
             let (jump_mux, _jump_state) =
-                handshake_over::<TcpStream>(jump_sock, jump_identity, jump_fp, jump_addr)
+                handshake_over::<TcpStream>(jump_sock, jump_identity, jump_fp, jump_addr, cfg.max_protocol_version, cfg.max_frame_kib)
                     .await?;
 
             let (host, port) = parse_host_port(&server_addr)?;
@@ -452,7 +510,7 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
                 .map_err(|e| Error::Config(format!("open direct-tcpip via jump: {e}")))?;
             let stream = evelin_channel::ChannelStream::new(handle, jump_mux.clone());
             info!(via = %jump_addr, target = %server_addr, "running nested handshake over jump");
-            handshake_over::<evelin_channel::ChannelStream>(stream, identity, expected_fp, &server_addr).await?
+            handshake_over::<evelin_channel::ChannelStream>(stream, identity, expected_fp, &server_addr, cfg.max_protocol_version, cfg.max_frame_kib).await?
         }
         (Some(_), Some(_)) => {
             // clap's conflicts_with should prevent reaching here.
@@ -631,11 +689,13 @@ async fn handshake_over<T>(
     identity: evelin_crypto::SigSecretKey,
     expected_fp: [u8; 32],
     descriptive_name: &str,
+    max_protocol_version: u16,
+    max_frame_kib: u32,
 ) -> Result<(Mux, ClientSessionState)>
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + 'static,
 {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncWriteExt;
 
     let (read_half, write_half) = tokio::io::split(transport);
     let mut read_half = read_half;
@@ -649,12 +709,16 @@ where
         }
     };
 
-    let (client_st, hc_bytes) = ClientHandshake::start(identity, &allow)?;
+    // v4.0: offer protocol v2 capabilities only when configured.
+    // Default (max_protocol_version == 1) sends a v1 HelloClient,
+    // byte-identical to pre-v4.0.
+    let offer = build_client_offer(max_protocol_version, max_frame_kib);
+    let accept_v2 = offer.is_some();
+    let (client_st, hc_bytes) = ClientHandshake::start(identity, &allow, offer)?;
     write_half.write_all(&hc_bytes).await?;
     write_half.flush().await?;
 
-    let mut hs_buf = vec![0u8; HELLO_SERVER_LEN];
-    read_half.read_exact(&mut hs_buf).await?;
+    let hs_buf = evelin_handshake::framing::read_hello_server(&mut read_half, accept_v2).await?;
     let (mut out, fin_bytes) = client_st.finish(&hs_buf)?;
     write_half.write_all(&fin_bytes).await?;
     write_half.flush().await?;
@@ -665,20 +729,31 @@ where
         "handshake complete"
     );
 
-    let sender = RecordSender::new(write_half, std::mem::replace(
+    let mut sender = RecordSender::new(write_half, std::mem::replace(
         &mut out.outbound,
         evelin_crypto::Aead::new(
             &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
             evelin_core::Direction::ClientToServer,
         ),
     ));
-    let receiver = RecordReceiver::new(read_half, std::mem::replace(
+    let mut receiver = RecordReceiver::new(read_half, std::mem::replace(
         &mut out.inbound,
         evelin_crypto::Aead::new(
             &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
             evelin_core::Direction::ServerToClient,
         ),
     ));
+    // v4.0 (Sprint 4): apply the negotiated MAX_FRAME_LOG2 to the
+    // record layer. Both peers computed the same `min` from their
+    // transcript-bound offers, so both clamp to the same value;
+    // `set_max_frame_len` further clamps into the record layer's
+    // supported [16 KiB, 1 MiB] range. v1 connections negotiate
+    // nothing (`None`) and keep the build default.
+    if let Some(bytes) = out.negotiated.max_frame_bytes() {
+        sender.set_max_frame_len(bytes);
+        receiver.set_max_frame_len(bytes);
+        info!(max_frame_len = sender.max_frame_len(), "v2 negotiated frame size applied");
+    }
     let (mux, inbound, _tasks) = Mux::spawn(sender, receiver);
 
     let state = ClientSessionState::new();

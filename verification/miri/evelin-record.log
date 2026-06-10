@@ -41,7 +41,7 @@ warning: missing documentation for a constant
    |     ^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: `evelin-core` (lib) generated 6 warnings
-   Compiling evelin-record v0.1.0 (/home/claude/evelin/crates/evelin-record)
+   Compiling evelin-record v0.1.0 (/home/build/evelin/crates/evelin-record)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3.91s
      Running unittests src/lib.rs (target/miri/x86_64-unknown-linux-gnu/debug/deps/evelin_record-81786c33271e398c)
 

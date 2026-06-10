@@ -7,7 +7,7 @@
 //! direction tag (see `evelin-core::Direction`). The AEAD key
 //! is derived from the handshake transcript via HKDF.
 
-use chacha20poly1305::aead::{Aead as RcAead, KeyInit};
+use chacha20poly1305::aead::{Aead as RcAead, AeadInPlace, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use evelin_core::{Direction, Error, Result, SESSION_KEY_LEN};
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -59,6 +59,19 @@ pub struct Aead {
     /// We also keep the raw key bytes so we can ratchet later.
     /// Zeroized on Drop and on every `ratchet()`.
     key: [u8; SESSION_KEY_LEN],
+    /// v2.8: highest counter value EVER used to seal under the
+    /// current (key, direction) pair. Reset to 0 by `ratchet()`
+    /// because a fresh key invalidates all prior nonces.
+    ///
+    /// This is a defense-in-depth check: if any code path
+    /// mutates `counter` backwards (memory corruption, logic
+    /// bug, fork-without-ratchet, etc.), `seal()` will refuse
+    /// rather than emit a duplicate nonce. ChaCha20-Poly1305
+    /// catastrophically breaks on (key, nonce) reuse — silent
+    /// plaintext recovery via XOR of two ciphertexts under the
+    /// same keystream block. This makes that class of bug
+    /// impossible-to-trigger rather than impossible-by-policy.
+    seal_counter_high_water: u64,
 }
 
 impl core::fmt::Debug for Aead {
@@ -80,6 +93,9 @@ impl Aead {
             direction,
             counter: 0,
             key: key.0,
+            // v2.8: 0 is sentinel "no seal yet". First seal at
+            // counter=0 will update high-water to 1.
+            seal_counter_high_water: 0,
         }
     }
 
@@ -118,6 +134,10 @@ impl Aead {
         // After ratchet, counter restarts at 0 — the (key,
         // counter) pair is fresh, so nonce reuse is impossible.
         self.counter = 0;
+        // v2.8: fresh key, so the high-water mark from the old
+        // key no longer applies. The defense is per-(key,
+        // direction); a new key starts with a clean slate.
+        self.seal_counter_high_water = 0;
     }
 
     /// Construct the per-frame nonce from the direction tag
@@ -136,17 +156,83 @@ impl Aead {
     /// Encrypt and authenticate `plaintext`. AAD is empty by
     /// design — the direction tag is already part of the
     /// nonce, providing context binding.
+    ///
+    /// v2.8 nonce-reuse defense: refuses to seal if `counter`
+    /// is not strictly greater than `seal_counter_high_water`.
+    /// This makes nonce reuse impossible-to-trigger even under
+    /// memory corruption, logic bugs, or fork-without-ratchet.
     pub fn seal(&mut self, plaintext: &[u8]) -> Result<Vec<u8>> {
         if self.counter == u64::MAX {
             return Err(Error::SequenceExhausted);
+        }
+        // v2.8: defense-in-depth. The current counter must be
+        // strictly greater than every counter previously used to
+        // seal under this (key, direction) pair. Sentinel value
+        // 0 in high_water means "no seal yet"; the first seal
+        // (at counter=0) is allowed by the strict equality check
+        // since 0 == high_water is the initial state.
+        //
+        // The check is: counter must be >= high_water (so first
+        // seal at counter=0 with high_water=0 passes), AND after
+        // sealing we set high_water = counter + 1 (so a second
+        // seal must be at counter >= 1).
+        //
+        // Note: `>=` not `>`. With high_water initialized to 0
+        // and counter starting at 0, the first seal proceeds.
+        // Subsequent seals must have counter equal to the
+        // previously-sealed counter+1 (the normal increment) OR
+        // a higher value (skip-ahead, which is also safe). They
+        // CANNOT use a previously-used counter.
+        if self.counter < self.seal_counter_high_water {
+            return Err(Error::NonceReuseDetected);
         }
         let nonce_bytes = self.nonce();
         let ct = self
             .cipher
             .encrypt(Nonce::from_slice(&nonce_bytes), plaintext)
             .map_err(|_| Error::CryptoOp)?;
+        // Update high-water BEFORE incrementing counter, so the
+        // post-state is: high_water = counter just used + 1.
+        self.seal_counter_high_water = self.counter.saturating_add(1);
         self.counter = self.counter.saturating_add(1);
         Ok(ct)
+    }
+
+    /// Encrypt and authenticate the plaintext currently in `buf`,
+    /// **in place**. On success `buf` is replaced by the
+    /// ciphertext with the 16-byte Poly1305 tag appended
+    /// (`buf.len()` grows by [`AEAD_TAG_LEN`]).
+    ///
+    /// v3.2: this is the zero-extra-allocation counterpart to
+    /// [`seal`]. `seal` calls the RustCrypto `encrypt` convenience
+    /// method, which allocates a fresh ciphertext `Vec` the size
+    /// of the whole frame; for bulk transfer (1 MiB chunks) that
+    /// is a full-frame copy + allocation per record. `seal_in_place`
+    /// encrypts the caller's buffer directly and appends the tag,
+    /// so a streaming writer can reuse one buffer across records
+    /// and avoid both the per-record allocation and the copy.
+    ///
+    /// The nonce-reuse defense, counter monotonicity, and ratchet
+    /// semantics are identical to [`seal`] — this only changes
+    /// where the bytes live, not the cryptographic behaviour. The
+    /// wire output is byte-for-byte identical to `seal`.
+    pub fn seal_in_place(&mut self, buf: &mut Vec<u8>) -> Result<()> {
+        if self.counter == u64::MAX {
+            return Err(Error::SequenceExhausted);
+        }
+        // v2.8 nonce-reuse defense (see `seal`).
+        if self.counter < self.seal_counter_high_water {
+            return Err(Error::NonceReuseDetected);
+        }
+        let nonce_bytes = self.nonce();
+        // encrypt_in_place encrypts `buf` and appends the tag to it.
+        // Empty AAD, matching `seal`.
+        self.cipher
+            .encrypt_in_place(Nonce::from_slice(&nonce_bytes), b"", buf)
+            .map_err(|_| Error::CryptoOp)?;
+        self.seal_counter_high_water = self.counter.saturating_add(1);
+        self.counter = self.counter.saturating_add(1);
+        Ok(())
     }
 
     /// Verify and decrypt `ciphertext`. Returns `CryptoVerify`
@@ -232,6 +318,80 @@ mod tests {
             let pt2 = opener.open(&ct).unwrap();
             assert_eq!(pt.as_slice(), pt2.as_slice());
         }
+    }
+
+    // v3.2: seal_in_place must produce byte-for-byte the same
+    // ciphertext as seal for the same (key, counter, plaintext),
+    // and the result must decrypt cleanly with the standard
+    // opener. This pins wire-compatibility of the zero-copy path.
+    #[test]
+    fn seal_in_place_matches_seal_and_roundtrips() {
+        for n in [0usize, 1, 16, 63, 64, 1024, 64 * 1024] {
+            // Two independent sealers at the same start state.
+            let (mut s_alloc, mut opener) = pair();
+            let (mut s_inplace, _) = pair();
+
+            let pt = vec![0x5au8; n];
+
+            // Allocating seal.
+            let ct_alloc = s_alloc.seal(&pt).unwrap();
+
+            // In-place seal into a reusable buffer.
+            let mut buf = pt.clone();
+            s_inplace.seal_in_place(&mut buf).unwrap();
+
+            // Byte-identical ciphertext (incl. appended tag).
+            assert_eq!(ct_alloc, buf, "n={n}: in-place ct differs from seal");
+            assert_eq!(buf.len(), n + AEAD_TAG_LEN, "n={n}: tag not appended");
+
+            // Decrypts with the normal opener.
+            let pt2 = opener.open(&buf).unwrap();
+            assert_eq!(pt2, pt, "n={n}: in-place ct failed to roundtrip");
+        }
+    }
+
+    // v3.2: the nonce-reuse defense applies to seal_in_place too.
+    #[test]
+    fn seal_in_place_refuses_counter_rewind() {
+        let key = AeadKey([7u8; SESSION_KEY_LEN]);
+        let mut a = Aead::new(&key, Direction::ClientToServer);
+        let mut b1 = vec![1u8; 32];
+        a.seal_in_place(&mut b1).unwrap();
+        // Hostile rewind.
+        a.counter = 0;
+        let mut b2 = vec![2u8; 32];
+        assert!(matches!(
+            a.seal_in_place(&mut b2),
+            Err(Error::NonceReuseDetected)
+        ));
+    }
+
+    // v3.2: deterministic proof of the zero-extra-allocation
+    // property. When the caller pre-reserves room for the tag, the
+    // in-place encrypt must NOT reallocate the buffer — the pointer
+    // and capacity are unchanged. This is the property that lets a
+    // streaming writer reuse one buffer across records and avoid a
+    // per-record full-frame allocation. (Wall-clock throughput on a
+    // shared core is too noisy to show the saved copy; the
+    // allocation behaviour is exact.)
+    #[test]
+    fn seal_in_place_does_not_reallocate_when_tag_reserved() {
+        let key = AeadKey([9u8; SESSION_KEY_LEN]);
+        let mut a = Aead::new(&key, Direction::ClientToServer);
+
+        let n = 64 * 1024;
+        let mut buf = Vec::with_capacity(n + AEAD_TAG_LEN);
+        buf.resize(n, 0x33);
+        let cap_before = buf.capacity();
+        let ptr_before = buf.as_ptr();
+
+        a.seal_in_place(&mut buf).unwrap();
+
+        // Tag appended, length grew by exactly the tag.
+        assert_eq!(buf.len(), n + AEAD_TAG_LEN);
+        // No reallocation: capacity and base pointer unchanged.
+        assert_eq!(buf.capacity(), cap_before, "buffer reallocated (capacity changed)");
+        assert_eq!(buf.as_ptr(), ptr_before, "buffer reallocated (pointer moved)");
     }
 
     #[test]
@@ -341,5 +501,104 @@ mod tests {
             fresh_with_old_key.open(&ct).is_err(),
             "post-ratchet ciphertext must not be decryptable with the original key"
         );
+    }
+
+    // v2.8 defense-in-depth: nonce-reuse detection.
+    //
+    // ChaCha20-Poly1305 catastrophically breaks on (key, nonce)
+    // reuse — two ciphertexts under the same keystream block let
+    // an attacker recover plaintext via XOR. The protocol-level
+    // contract is "counter strictly increases monotonically under
+    // a fixed key", but a memory-corruption bug, a fork without
+    // ratchet, a logic bug in record-layer pipelining, or a hostile
+    // test mock could violate that invariant. v2.8 adds a runtime
+    // check that refuses to seal in any such case.
+
+    #[test]
+    fn seal_refuses_repeated_counter() {
+        let key = AeadKey([42u8; SESSION_KEY_LEN]);
+        let mut a = Aead::new(&key, Direction::ClientToServer);
+
+        // First seal at counter=0: should succeed.
+        let _ct0 = a.seal(b"first").unwrap();
+        // counter is now 1, high_water is 1.
+
+        // Hostile reset: roll counter back to 0 to force nonce reuse.
+        // This simulates either memory corruption, a logic bug, or
+        // a hostile call path. The high_water check should catch it.
+        a.counter = 0;
+        let err = a.seal(b"second-with-reused-counter").unwrap_err();
+        assert!(
+            matches!(err, Error::NonceReuseDetected),
+            "expected NonceReuseDetected, got: {err:?}"
+        );
+    }
+
+    #[test]
+    fn seal_refuses_backwards_skip() {
+        let key = AeadKey([42u8; SESSION_KEY_LEN]);
+        let mut a = Aead::new(&key, Direction::ClientToServer);
+
+        // Seal 5 frames normally. counter=5, high_water=5 after.
+        for i in 0..5u8 {
+            let _ = a.seal(&[i; 16]).unwrap();
+        }
+
+        // Hostile rewind to counter=3 (which has been used).
+        a.counter = 3;
+        let err = a.seal(b"reused").unwrap_err();
+        assert!(matches!(err, Error::NonceReuseDetected));
+
+        // Hostile rewind to counter=4 (also used).
+        a.counter = 4;
+        let err = a.seal(b"reused").unwrap_err();
+        assert!(matches!(err, Error::NonceReuseDetected));
+    }
+
+    #[test]
+    fn seal_accepts_forward_skip() {
+        // Skip-ahead is safe (new nonce never collides with a
+        // previously-used one). Should NOT trigger the defense.
+        let key = AeadKey([42u8; SESSION_KEY_LEN]);
+        let mut a = Aead::new(&key, Direction::ClientToServer);
+
+        let _ = a.seal(b"zero").unwrap(); // counter=0 → 1
+        let _ = a.seal(b"one").unwrap();  // counter=1 → 2
+
+        // Skip ahead to counter=100. This is fine — 100 has never
+        // been used. Subsequent seal at counter=100 should pass.
+        a.counter = 100;
+        let _ = a.seal(b"hundred").expect("forward skip must be allowed");
+        // counter is now 101, high_water is 101.
+
+        // Backwards to 100 (just used) must now fail.
+        a.counter = 100;
+        let err = a.seal(b"reused-100").unwrap_err();
+        assert!(matches!(err, Error::NonceReuseDetected));
+    }
+
+    #[test]
+    fn ratchet_resets_high_water() {
+        // After ratchet(), the high-water mark is meaningful only
+        // relative to the OLD key. The new key has a fresh keystream
+        // space, so the high_water must reset to 0.
+        let key = AeadKey([42u8; SESSION_KEY_LEN]);
+        let mut a = Aead::new(&key, Direction::ClientToServer);
+
+        // Burn through counters 0..10 under the original key.
+        for _ in 0..10 {
+            let _ = a.seal(b"x").unwrap();
+        }
+        // counter=10, high_water=10.
+
+        // Ratchet — fresh key, counter resets to 0, high_water
+        // must also reset to 0 (else the first post-ratchet seal
+        // would fail).
+        a.ratchet();
+        assert_eq!(a.counter, 0);
+
+        // First post-ratchet seal at counter=0 must succeed —
+        // this exact (new_key, 0) pair has never been used.
+        a.seal(b"post-ratchet-first").expect("first post-ratchet seal must succeed");
     }
 }

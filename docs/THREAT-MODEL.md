@@ -56,8 +56,10 @@ WiFi access point, state actor controlling the upstream.
   ML-DSA signatures to the full transcript including the
   ephemeral KEM ciphertext. A MITM trying to substitute its
   own keys produces a transcript that doesn't match what
-  either party signed. Tamarin model lemma `mutual_auth`
-  proves this in the symbolic model.
+  either party signed. The Tamarin lemmas `agreement_server`
+  and `agreement_client` (machine-checked, v0.1 ceremony)
+  capture this mutual-agreement property in the symbolic
+  model; see `verification/VERIFICATION_STATUS.md`.
 - AEAD with per-direction sequence-counter nonces: any
   modified, replayed, or reordered record fails decryption
   with `CryptoVerify`. The protocol contract is to drop the

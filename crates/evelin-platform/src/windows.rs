@@ -7,7 +7,7 @@
 //! on a Windows host.** v1.10+ will land the test integration
 //! against a real Windows CI runner.
 //!
-//! Sandboxing equivalences (see `docs/V1_9_WINDOWS_NATIVE.md` for
+//! Sandboxing equivalences (see CHANGELOG v1.9, Windows-native notes, for
 //! the full design):
 //! - **Landlock** → Job Object with `JOB_OBJECT_LIMIT_*` flags
 //! - **seccomp-bpf** → Process Mitigation Policies

@@ -36,10 +36,20 @@
 pub mod client;
 pub mod messages;
 pub mod server;
+#[cfg(feature = "io")]
+pub mod framing;
 
 pub use client::ClientHandshake;
-pub use messages::{HELLO_CLIENT_LEN, HELLO_SERVER_LEN, FINISH_LEN};
+pub use messages::{
+    HELLO_CLIENT_LEN, HELLO_SERVER_LEN, FINISH_LEN, HEADER_LEN,
+    HELLO_CLIENT_FIXED_BODY_LEN, HELLO_SERVER_FIXED_BODY_LEN,
+    HELLO_SERVER_SIG_LEN, MAX_CAPS_BLOCK_LEN,
+};
 pub use server::ServerHandshake;
+// v4.0: re-export the negotiation surface so transport code can
+// build offers and read the negotiated outcome without depending on
+// evelin-negotiation directly.
+pub use evelin_negotiation::{cap, log2_for_kib, Capabilities, Negotiated};
 
 use evelin_core::Result;
 use evelin_crypto::{Aead, SigPublicKey};
@@ -59,6 +69,9 @@ pub struct HandshakeOutput {
     /// Final transcript hash (useful for channel binding /
     /// exporter values).
     pub transcript_hash: [u8; 64],
+    /// v4.0: the negotiated capability outcome. Default (no
+    /// capabilities) for protocol v1 connections.
+    pub negotiated: Negotiated,
 }
 
 impl core::fmt::Debug for HandshakeOutput {

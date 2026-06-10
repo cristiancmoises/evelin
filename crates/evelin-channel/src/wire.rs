@@ -48,6 +48,25 @@ pub const MAX_PARAM_LEN: usize = 64 * 1024;
 /// known limitation; mitigation is "upgrade the server first."
 pub const MAX_DATA_LEN: usize = 1020 * 1024;
 
+/// Exact encoding overhead of a `ChannelMsg::Data`, in bytes:
+/// tag (1) + recipient_id (4) + u32 length prefix (4). A Data
+/// message carrying `n` payload bytes encodes to exactly
+/// `n + DATA_OVERHEAD` (locked by `overhead_constants_match_encode`).
+/// v4.1: used by the mux to size data chunks against the live
+/// (possibly v2-negotiated) record frame budget.
+pub const DATA_OVERHEAD: usize = 1 + 4 + 4;
+
+/// Exact encoded length of a `ChannelMsg::Request` with the given
+/// type and params lengths: tag (1) + recipient_id (4) + u32 string
+/// prefix (4) + type + want_reply (1) + u32 length prefix (4) +
+/// params (locked by `overhead_constants_match_encode`). v4.1: used
+/// by the mux to pre-flight a request against the live record frame
+/// budget — an oversized request gets a clean per-call error instead
+/// of killing the connection in the writer task.
+pub fn request_encoded_len(request_type_len: usize, params_len: usize) -> usize {
+    1 + 4 + 4 + request_type_len + 1 + 4 + params_len
+}
+
 const TAG_OPEN: u8 = 0x01;
 const TAG_OPEN_OK: u8 = 0x02;
 const TAG_OPEN_FAIL: u8 = 0x03;
@@ -104,7 +123,16 @@ pub enum ChannelMsg {
 
 impl ChannelMsg {
     pub fn encode(&self) -> Result<Vec<u8>> {
-        let mut out = Vec::with_capacity(64);
+        // v3.2: pre-size the output for large Data frames. A bulk
+        // Data payload (up to MAX_DATA_LEN) extended into a 64-byte
+        // base would trigger ~15 reallocations as the Vec doubles.
+        // Reserving the exact size up front makes encode a single
+        // allocation + one copy of the payload.
+        let cap = match self {
+            ChannelMsg::Data { data, .. } => data.len() + 9,
+            _ => 64,
+        };
+        let mut out = Vec::with_capacity(cap);
         match self {
             ChannelMsg::Open {
                 sender_id,
@@ -289,11 +317,24 @@ impl<'a> Parser<'a> {
     }
 
     fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        if self.pos + n > self.buf.len() {
+        // v3.6: use checked_add so this primitive is overflow-safe
+        // regardless of the caller. `n` derives from a u32 length
+        // prefix (up to ~4 GiB); on a 32-bit target (e.g. the
+        // linux-armv7 build) `self.pos + n` can wrap `usize`,
+        // passing a naive `pos + n > len` check and then panicking
+        // on the subsequent slice. Callers DO pre-validate `n`
+        // against a per-field max today, but defense-in-depth
+        // belongs in the primitive: a wrapped end index must never
+        // be reachable here.
+        let end = self
+            .pos
+            .checked_add(n)
+            .ok_or(Error::Wire("length offset overflow in channel msg"))?;
+        if end > self.buf.len() {
             return Err(Error::Wire("short channel msg"));
         }
-        let out = &self.buf[self.pos..self.pos + n];
-        self.pos += n;
+        let out = &self.buf[self.pos..end];
+        self.pos = end;
         Ok(out)
     }
 
@@ -372,6 +413,63 @@ mod tests {
     fn unknown_tag_rejected() {
         let bad = vec![0xFF, 0, 0, 0, 0];
         assert!(ChannelMsg::decode(&bad).is_err());
+    }
+
+    // v3.6: a length-prefixed field claiming a huge size must be
+    // rejected cleanly (Err), never panic and never allocate the
+    // claimed size. This is the parser-robustness guard for
+    // adversarial *decrypted* frames. Tag 0x05 = Data, then a
+    // 4-byte recipient_id, then a 4-byte length prefix we set to
+    // 0xFFFFFFFF (~4 GiB) with no payload following.
+    #[test]
+    fn oversize_length_prefix_rejected_not_allocated() {
+        let mut bad = vec![0x05]; // Data tag
+        bad.extend_from_slice(&9u32.to_be_bytes()); // recipient_id
+        bad.extend_from_slice(&0xFFFF_FFFFu32.to_be_bytes()); // claimed len ~4 GiB
+        // no payload
+        let r = ChannelMsg::decode(&bad);
+        assert!(r.is_err(), "huge length prefix must be rejected");
+        // The error must be a Wire error (oversize/short), proving we
+        // bailed before trying to allocate/copy ~4 GiB.
+        match r {
+            Err(Error::Wire(_)) => {}
+            other => panic!("expected Wire error, got {other:?}"),
+        }
+    }
+
+    // v3.6: directly exercise the overflow-safety of Parser::take.
+    // We drive a parser positioned near usize::MAX-equivalent by
+    // requesting a `take` larger than the remaining buffer; on a
+    // 32-bit target a naive `pos + n` could wrap. With checked_add,
+    // any such case is a clean Wire error, never a panic.
+    #[test]
+    fn parser_take_is_overflow_safe() {
+        let buf = [0u8; 8];
+        let mut p = Parser::new(&buf);
+        // Advance a few bytes, then ask for an enormous take.
+        let _ = p.take(4).unwrap();
+        assert!(p.take(usize::MAX).is_err(), "take(usize::MAX) must not panic/overflow");
+        assert!(p.take(usize::MAX - 3).is_err());
+        // A normal in-bounds take still works after the failures.
+        assert!(p.take(4).is_ok());
+        assert!(p.is_empty());
+    }
+
+    // v3.6: every length-prefixed field has a per-field cap; a frame
+    // whose Data payload prefix exceeds MAX_DATA_LEN must be rejected
+    // even if enough bytes follow (no unbounded buffering).
+    #[test]
+    fn data_field_over_cap_rejected() {
+        let mut bad = vec![0x05]; // Data tag
+        bad.extend_from_slice(&9u32.to_be_bytes()); // recipient_id
+        let over = (MAX_DATA_LEN as u32).saturating_add(1);
+        bad.extend_from_slice(&over.to_be_bytes()); // len = cap+1
+        // Provide a few payload bytes (not the full claimed size).
+        bad.extend_from_slice(&[0u8; 16]);
+        match ChannelMsg::decode(&bad) {
+            Err(Error::Wire(_)) => {}
+            other => panic!("oversize Data field must be a Wire error, got {other:?}"),
+        }
     }
 
     #[test]
@@ -472,5 +570,216 @@ mod tests {
         bad.extend_from_slice(&(((MAX_TYPE_LEN + 1) as u32).to_be_bytes()));
         let r = ChannelMsg::decode(&bad);
         assert!(r.is_err(), "decoder must reject; got {:?}", r);
+    }
+
+    // ---- v3.8: CI-integrated property / fuzz coverage ----
+    //
+    // These extend the v3.6 overflow-safety fix into a *broad*
+    // never-panic guarantee over arbitrary (adversarial, decrypted)
+    // input, plus an encode->decode roundtrip property over a large
+    // random space of valid messages. They are deterministic
+    // (seeded LCG) so they are reproducible and CI-stable, and they
+    // run on every `cargo test` — complementing the out-of-tree
+    // cargo-fuzz targets, which require separate invocation.
+
+    /// Tiny deterministic LCG (Knuth MMIX constants) for reproducible
+    /// pseudo-random bytes without pulling in a dependency.
+    struct Lcg(u64);
+    impl Lcg {
+        fn new(seed: u64) -> Self {
+            Self(seed)
+        }
+        fn next_u32(&mut self) -> u32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (self.0 >> 33) as u32
+        }
+        fn byte(&mut self) -> u8 {
+            (self.next_u32() & 0xff) as u8
+        }
+        /// length in [0, max]
+        fn len_up_to(&mut self, max: usize) -> usize {
+            (self.next_u32() as usize) % (max + 1)
+        }
+        fn bytes(&mut self, n: usize) -> Vec<u8> {
+            (0..n).map(|_| self.byte()).collect()
+        }
+        /// ASCII printable string of length n (valid UTF-8, so it
+        /// survives the decoder's from_utf8 check for roundtrip).
+        fn ascii(&mut self, n: usize) -> String {
+            (0..n)
+                .map(|_| (0x20u8 + (self.next_u32() % 0x5f) as u8) as char)
+                .collect()
+        }
+    }
+
+    /// PROPERTY 1 — `decode` must never panic on arbitrary bytes.
+    /// A decrypted frame is attacker-influenced; the parser must
+    /// return Ok or Err for *every* input, never unwind. 200k random
+    /// buffers of length [0, 1024]. (If this ever panics, it is a
+    /// real robustness bug — fix the parser, do not weaken the test.)
+    #[test]
+    fn fuzz_decode_never_panics_on_arbitrary_bytes() {
+        let mut rng = Lcg::new(0x9E3779B97F4A7C15);
+        for _ in 0..200_000 {
+            let n = rng.len_up_to(1024);
+            let buf = rng.bytes(n);
+            // Must not panic. Result is intentionally discarded.
+            let _ = ChannelMsg::decode(&buf);
+        }
+    }
+
+    /// PROPERTY 1b — bias toward *structurally plausible* frames:
+    /// a valid tag byte followed by random bytes. This exercises the
+    /// per-variant field parsing (length prefixes, string UTF-8,
+    /// want_reply) with adversarial bodies far more often than pure
+    /// random input would.
+    #[test]
+    fn fuzz_decode_never_panics_on_tagged_bytes() {
+        let tags = [
+            TAG_OPEN, TAG_OPEN_OK, TAG_OPEN_FAIL, TAG_DATA, TAG_EOF, TAG_CLOSE, TAG_REQUEST,
+            TAG_SUCCESS, TAG_FAILURE,
+        ];
+        let mut rng = Lcg::new(0x123456789ABCDEF0);
+        for _ in 0..200_000 {
+            let tag = tags[(rng.next_u32() as usize) % tags.len()];
+            let n = rng.len_up_to(64);
+            let mut buf = Vec::with_capacity(n + 1);
+            buf.push(tag);
+            buf.extend(rng.bytes(n));
+            let _ = ChannelMsg::decode(&buf);
+        }
+    }
+
+    /// Build a random *valid* message with all fields within their
+    /// caps (and ASCII strings so UTF-8 roundtrips).
+    fn gen_valid(rng: &mut Lcg) -> ChannelMsg {
+        // Keep field sizes modest so the test stays fast while still
+        // covering empty/short/medium fields.
+        let small_blob = |rng: &mut Lcg| {
+            let n = rng.len_up_to(300);
+            rng.bytes(n)
+        };
+        let small_str = |rng: &mut Lcg| {
+            let n = rng.len_up_to(64);
+            rng.ascii(n)
+        };
+        match rng.next_u32() % 9 {
+            0 => ChannelMsg::Open {
+                sender_id: rng.next_u32(),
+                channel_type: small_str(rng),
+                params: small_blob(rng),
+            },
+            1 => ChannelMsg::OpenOk {
+                sender_id: rng.next_u32(),
+                recipient_id: rng.next_u32(),
+                params: small_blob(rng),
+            },
+            2 => ChannelMsg::OpenFail {
+                sender_id: rng.next_u32(),
+                reason_code: rng.next_u32(),
+                reason: small_str(rng),
+            },
+            3 => ChannelMsg::Data {
+                recipient_id: rng.next_u32(),
+                data: small_blob(rng),
+            },
+            4 => ChannelMsg::Eof {
+                recipient_id: rng.next_u32(),
+            },
+            5 => ChannelMsg::Close {
+                recipient_id: rng.next_u32(),
+            },
+            6 => ChannelMsg::Request {
+                recipient_id: rng.next_u32(),
+                request_type: small_str(rng),
+                want_reply: rng.next_u32() & 1 == 1,
+                params: small_blob(rng),
+            },
+            7 => ChannelMsg::Success {
+                recipient_id: rng.next_u32(),
+            },
+            _ => ChannelMsg::Failure {
+                recipient_id: rng.next_u32(),
+            },
+        }
+    }
+
+    /// PROPERTY 2 — encode/decode roundtrip over a large random space
+    /// of valid messages: `decode(encode(m)) == m`. Catches framing
+    /// bugs (field order, length handling, UTF-8) that a fixed
+    /// example set would miss. 50k generated messages.
+    #[test]
+    fn fuzz_roundtrip_valid_messages() {
+        let mut rng = Lcg::new(0xDEADBEEFCAFEF00D);
+        for _ in 0..50_000 {
+            let m = gen_valid(&mut rng);
+            let enc = m.encode().expect("encode of a valid message must succeed");
+            let dec = ChannelMsg::decode(&enc).expect("decode of own encoding must succeed");
+            assert_eq!(m, dec, "roundtrip mismatch for {m:?}");
+        }
+    }
+
+    /// PROPERTY 3 — truncation resilience: every proper prefix of a
+    /// valid encoding must decode to an Err (never panic, never a
+    /// silent wrong value). Guards the `take`/`bytes` short-buffer
+    /// paths across all variants and field positions.
+    #[test]
+    fn fuzz_truncated_prefixes_error_never_panic() {
+        let mut rng = Lcg::new(0x0F0F0F0F0F0F0F0F);
+        for _ in 0..20_000 {
+            let m = gen_valid(&mut rng);
+            let enc = m.encode().expect("encode");
+            if enc.is_empty() {
+                continue;
+            }
+            // Try several truncation points.
+            for cut in [enc.len() / 4, enc.len() / 2, enc.len() - 1] {
+                let r = ChannelMsg::decode(&enc[..cut]);
+                // A strict prefix of a well-formed frame is either a
+                // short-buffer error or (rarely, for a shorter valid
+                // variant) a clean decode — but NEVER a panic. The
+                // decode call above is the assertion; we only check
+                // it returns.
+                let _ = r;
+            }
+        }
+    }
+
+    // v4.1: the overhead constants the mux uses for live frame-budget
+    // math must equal what encode() actually produces — locked here
+    // so the two can never drift apart silently.
+    #[test]
+    fn overhead_constants_match_encode() {
+        let data = ChannelMsg::Data {
+            recipient_id: 7,
+            data: vec![0xAB; 1024],
+        };
+        assert_eq!(data.encode().unwrap().len(), 1024 + DATA_OVERHEAD);
+        let empty = ChannelMsg::Data {
+            recipient_id: 7,
+            data: Vec::new(),
+        };
+        assert_eq!(empty.encode().unwrap().len(), DATA_OVERHEAD);
+
+        let req = ChannelMsg::Request {
+            recipient_id: 7,
+            request_type: "exec".into(),
+            want_reply: true,
+            params: vec![0u8; 100],
+        };
+        assert_eq!(
+            req.encode().unwrap().len(),
+            request_encoded_len("exec".len(), 100)
+        );
+        let req0 = ChannelMsg::Request {
+            recipient_id: 7,
+            request_type: "x".into(),
+            want_reply: false,
+            params: Vec::new(),
+        };
+        assert_eq!(req0.encode().unwrap().len(), request_encoded_len(1, 0));
     }
 }

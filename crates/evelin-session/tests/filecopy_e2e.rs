@@ -83,7 +83,7 @@ async fn filecopy_upload_then_download_roundtrip_over_real_tcp() {
             }
         };
         let (server_st, hs_bytes) =
-            ServerHandshake::respond(identity, &hc, &allow_client).unwrap();
+            ServerHandshake::respond(identity, &hc, &allow_client, None).unwrap();
         sock.write_all(&hs_bytes).await.unwrap();
         sock.flush().await.unwrap();
 
@@ -101,6 +101,7 @@ async fn filecopy_upload_then_download_roundtrip_over_real_tcp() {
             allow_roots: vec![server_root_clone.clone()],
             allow_download: true,
             allow_upload: true,
+        max_file_size: 0,
         });
 
         while let Some(open) = inbound.recv().await {
@@ -134,7 +135,7 @@ async fn filecopy_upload_then_download_roundtrip_over_real_tcp() {
         }
     };
 
-    let (client_st, hc_bytes) = ClientHandshake::start(client_id, &allow_server).unwrap();
+    let (client_st, hc_bytes) = ClientHandshake::start(client_id, &allow_server, None).unwrap();
     sock.write_all(&hc_bytes).await.unwrap();
     sock.flush().await.unwrap();
 

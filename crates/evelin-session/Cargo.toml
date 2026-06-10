@@ -40,6 +40,14 @@ evelin-agent = { path = "../evelin-agent" }
 hex.workspace = true
 tempfile = "3"
 portable-pty = "0.9"
+# v2.6: criterion for reproducible filecopy throughput benchmarks.
+criterion = { version = "0.5", features = ["html_reports", "async_tokio"] }
+
+# v2.6: BENCHMARKS.md numbers come from this harness; reproducible via
+#   cargo bench -p evelin-session --bench filecopy_throughput
+[[bench]]
+name = "filecopy_throughput"
+harness = false
 
 [lints]
 workspace = true

@@ -46,7 +46,7 @@ async fn tcp_handshake_and_record_roundtrip() {
                     Err(Error::Unauthorized)
                 }
             });
-        let (st, hs_bytes) = ServerHandshake::respond(id, &hc_buf, &auth).unwrap();
+        let (st, hs_bytes) = ServerHandshake::respond(id, &hc_buf, &auth, None).unwrap();
 
         sock.write_all(&hs_bytes).await.unwrap();
         sock.flush().await.unwrap();
@@ -94,7 +94,7 @@ async fn tcp_handshake_and_record_roundtrip() {
                 }
             });
 
-        let (client_st, hc_bytes) = ClientHandshake::start(id, &auth).unwrap();
+        let (client_st, hc_bytes) = ClientHandshake::start(id, &auth, None).unwrap();
         sock.write_all(&hc_bytes).await.unwrap();
         sock.flush().await.unwrap();
 

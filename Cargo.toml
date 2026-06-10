@@ -15,6 +15,7 @@ members = [
     "crates/evelin-agent",
     "crates/evelin-capi",
     "crates/evelin-ext",
+    "crates/evelin-negotiation",
     "crates/evelin-ticket",
     "crates/evelin-metrics",
     "crates/evelin-platform",
@@ -22,7 +23,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.5.0"
+version = "4.1.1"
 edition = "2024"
 rust-version = "1.85"
 license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
@@ -86,6 +87,7 @@ proptest = "1.5"
 
 # === Internal crates ===
 evelin-core = { path = "crates/evelin-core" }
+evelin-negotiation = { path = "crates/evelin-negotiation" }
 evelin-crypto = { path = "crates/evelin-crypto" }
 evelin-handshake = { path = "crates/evelin-handshake" }
 evelin-record = { path = "crates/evelin-record" }

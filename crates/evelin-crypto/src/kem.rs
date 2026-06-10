@@ -110,7 +110,14 @@ impl KemEncapKey {
         ct_arr.copy_from_slice(ct.as_slice());
         let mut ss_arr = [0u8; ML_KEM_SS_LEN];
         ss_arr.copy_from_slice(ss.as_slice());
-        (KemCiphertext(ct_arr), KemSharedSecret(ss_arr))
+        // v3.0: `KemSharedSecret(ss_arr)` COPIES the 32 secret bytes
+        // into the ZeroizeOnDrop wrapper; the local `ss_arr` still
+        // holds a copy and must be wiped explicitly or the shared
+        // secret lingers on the stack. (The ciphertext is public, so
+        // ct_arr needs no wiping.)
+        let out = (KemCiphertext(ct_arr), KemSharedSecret(ss_arr));
+        ss_arr.zeroize();
+        out
     }
 }
 
@@ -128,7 +135,11 @@ impl KemDecapKey {
         let ss = self.inner.decapsulate(&ct_arr);
         let mut ss_arr = [0u8; ML_KEM_SS_LEN];
         ss_arr.copy_from_slice(ss.as_slice());
-        KemSharedSecret(ss_arr)
+        // v3.0: wipe the local copy after moving into the
+        // ZeroizeOnDrop wrapper (see `encapsulate`).
+        let out = KemSharedSecret(ss_arr);
+        ss_arr.zeroize();
+        out
     }
 }
 

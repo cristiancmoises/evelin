@@ -11,13 +11,27 @@ description = "Evelin handshake state machine"
 [dependencies]
 evelin-core.workspace = true
 evelin-crypto.workspace = true
+evelin-negotiation.workspace = true
 
 rand_core.workspace = true
 zeroize.workspace = true
 thiserror.workspace = true
 hex.workspace = true
+tokio = { workspace = true, optional = true }
+
+[features]
+# `io` exposes async, length-aware handshake framing helpers
+# (read v1/v2 HelloClient/HelloServer off an AsyncRead stream). The
+# binaries enable this so they share the exact framing the
+# integration tests prove, instead of duplicating it.
+io = ["dep:tokio"]
 
 [dev-dependencies]
+# self-dependency: integration tests exercise the SAME framing module
+# the binaries ship (v4.1 F-6 — the tests previously carried a
+# private duplicate of the readers, so "tests prove the shipped
+# framing" was not literally true; now it is, by construction).
+evelin-handshake = { path = ".", features = ["io"] }
 evelin-record.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "macros"] }
 

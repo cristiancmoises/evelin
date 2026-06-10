@@ -142,14 +142,8 @@
                    "README.md"
                    "CHANGELOG.md"
                    "SECURITY.md"
-                   "docs/V1_8_AUDIT_REPORT.md"
-                   "docs/V1_7_AUDIT_REPORT.md"
-                   "docs/V1_6_AUDIT_REPORT.md"
-                   "docs/V1_5_AUDIT_REPORT.md"
-                   "docs/V1_4_AUDIT_REPORT.md"
                    "docs/OPERATOR_RUNBOOK.md"
                    "docs/THREAT_MODEL_0RTT.md"
-                   "docs/EVAL_IO_URING.md"
                    "docs/PLATFORM_BUILDS.md"))
                 #t))))))
     (native-inputs

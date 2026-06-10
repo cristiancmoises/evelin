@@ -15,7 +15,7 @@
 #![forbid(unsafe_code)]
 
 use evelin_channel::params::{ExecRequest, ExitStatus};
-use evelin_channel::{Mux, OpenFailure};
+use evelin_channel::{Mux, MuxError, OpenFailure};
 use evelin_core::Direction;
 use evelin_crypto::{Aead, AeadKey};
 use evelin_record::{RecordReceiver, RecordSender};
@@ -235,4 +235,93 @@ async fn mux_concurrent_channels_demux_correctly() {
     assert_eq!(rc.len(), 10 * 3);
 
     server_loop.await.unwrap();
+}
+
+// ============================================================
+// v4.1: the mux sizes data chunks and pre-flights requests
+// against the LIVE record frame budget (the v2-negotiated frame
+// size when present), not the static MAX_DATA_LEN. Regression for
+// the deep-review finding: under a negotiated 16 KiB frame, a
+// 1020 KiB chunk would previously exceed the record limit and the
+// writer task would kill the connection mid-transfer.
+// ============================================================
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn negotiated_small_frame_fragments_data_and_rejects_big_request() {
+    let (client_to_server, server_from_client) = duplex(256 * 1024);
+    let (server_to_client, client_from_server) = duplex(256 * 1024);
+
+    let (cs, sr, ss, cr) = make_test_aead_pair();
+
+    // Simulate a v2 handshake that negotiated 16 KiB frames: the
+    // binaries call set_max_frame_len on sender AND receiver before
+    // Mux::spawn — do exactly that on both ends.
+    const NEGOTIATED: usize = 16 * 1024;
+    let mut c_send = RecordSender::new(client_to_server, cs);
+    let mut c_recv = RecordReceiver::new(client_from_server, cr);
+    c_send.set_max_frame_len(NEGOTIATED);
+    c_recv.set_max_frame_len(NEGOTIATED);
+    let mut s_send = RecordSender::new(server_to_client, ss);
+    let mut s_recv = RecordReceiver::new(server_from_client, sr);
+    s_send.set_max_frame_len(NEGOTIATED);
+    s_recv.set_max_frame_len(NEGOTIATED);
+
+    let (client, _ci, _ct) = Mux::spawn(c_send, c_recv);
+    let (server, mut server_inbound, _st) = Mux::spawn(s_send, s_recv);
+
+    // Server: accept, then read until 100 KiB arrived; echo length.
+    let server_clone = server.clone();
+    let server_loop = tokio::spawn(async move {
+        let inbound = server_inbound.recv().await.expect("inbound open");
+        let mut handle = server_clone
+            .accept_inbound(inbound.peer_id, vec![])
+            .await
+            .expect("accept");
+        let mut got: Vec<u8> = Vec::new();
+        while got.len() < 100 * 1024 {
+            let chunk = handle.data_rx.recv().await.expect("data");
+            // every individual Data payload must fit the negotiated
+            // record: <= 16 KiB - tag - data-overhead
+            assert!(
+                chunk.len() <= NEGOTIATED,
+                "oversized data record under negotiated frame: {}",
+                chunk.len()
+            );
+            got.extend_from_slice(&chunk);
+        }
+        got
+    });
+
+    let handle = client
+        .open("session", vec![])
+        .await
+        .expect("open over 16 KiB frames");
+
+    // a) 100 KiB through 16 KiB frames: must arrive intact.
+    let payload: Vec<u8> = (0..100 * 1024).map(|i| (i % 251) as u8).collect();
+    client
+        .send_data(handle.local_id, &payload)
+        .await
+        .expect("send_data must fragment to the live frame budget");
+
+    let got = server_loop.await.unwrap();
+    assert_eq!(got.len(), payload.len());
+    assert_eq!(got, payload, "fragmented stream must reassemble byte-identically");
+
+    // b) a legal-size (< MAX_PARAM_LEN) request that exceeds the
+    // negotiated frame: fails ITS OWN call, gracefully.
+    let big_params = vec![0u8; 32 * 1024]; // 32 KiB > 16 KiB frame
+    let err = client
+        .send_request(handle.local_id, "exec", false, big_params)
+        .await
+        .expect_err("oversized request must be rejected");
+    assert!(
+        matches!(err, MuxError::RequestTooLarge { .. }),
+        "expected RequestTooLarge, got {err:?}"
+    );
+
+    // c) the connection survived (b): small traffic still flows.
+    client
+        .send_data(handle.local_id, b"still alive")
+        .await
+        .expect("connection must survive a rejected oversized request");
 }

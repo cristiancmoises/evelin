@@ -17,7 +17,7 @@ evelin-core.workspace = true
 evelin-crypto.workspace = true
 evelin-config.workspace = true
 evelin-keys.workspace = true
-evelin-handshake.workspace = true
+evelin-handshake = { workspace = true, features = ["io"] }
 evelin-record.workspace = true
 evelin-channel = { path = "../evelin-channel" }
 evelin-session = { path = "../evelin-session" }

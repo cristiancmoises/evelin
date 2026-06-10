@@ -234,4 +234,4 @@ cargo-deny advisories: OK
 
 For each new release, the audit log goes into
 `verification/runs/` and is referenced from
-`verification/VALIDATION_REPORT.md`.
+`verification/VERIFICATION_STATUS.md`.

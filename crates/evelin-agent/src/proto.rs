@@ -60,7 +60,13 @@ pub fn decode_sign_request(body: &[u8]) -> Result<([u8; 32], Vec<u8>), ProtoErro
     let mut fp = [0u8; 32];
     fp.copy_from_slice(&body[..32]);
     let msg_len = u32::from_be_bytes(body[32..36].try_into().unwrap()) as usize;
-    if body.len() != 36 + msg_len {
+    // v3.9: checked_add so `36 + msg_len` (msg_len is a peer u32)
+    // cannot overflow usize on a 32-bit target (debug panic / release
+    // wrap). Same overflow class as the filecopy / Parser::take fixes.
+    let want = 36usize
+        .checked_add(msg_len)
+        .ok_or(ProtoError::Trailing)?;
+    if body.len() != want {
         return Err(ProtoError::Trailing);
     }
     Ok((fp, body[36..].to_vec()))
@@ -106,7 +112,14 @@ pub fn decode_reply(buf: &[u8]) -> Result<Reply, ProtoError> {
                 return Err(ProtoError::Short);
             }
             let n = u32::from_be_bytes(body[..4].try_into().unwrap()) as usize;
-            if body.len() != 4 + n * 32 {
+            // v3.9: checked arithmetic so `4 + n * 32` (n is a peer
+            // u32) cannot overflow usize on a 32-bit target before the
+            // length check guards the per-element slices below.
+            let want = n
+                .checked_mul(32)
+                .and_then(|v| v.checked_add(4))
+                .ok_or(ProtoError::Trailing)?;
+            if body.len() != want {
                 return Err(ProtoError::Trailing);
             }
             let mut out = Vec::with_capacity(n);
@@ -122,7 +135,7 @@ pub fn decode_reply(buf: &[u8]) -> Result<Reply, ProtoError> {
                 return Err(ProtoError::Short);
             }
             let n = u32::from_be_bytes(body[..4].try_into().unwrap()) as usize;
-            if body.len() != 4 + n {
+            if body.len() != n.checked_add(4).ok_or(ProtoError::Trailing)? {
                 return Err(ProtoError::Trailing);
             }
             Ok(Reply::Sign(body[4..].to_vec()))
@@ -133,7 +146,7 @@ pub fn decode_reply(buf: &[u8]) -> Result<Reply, ProtoError> {
             }
             let code = body[0];
             let n = u32::from_be_bytes(body[1..5].try_into().unwrap()) as usize;
-            if body.len() != 5 + n {
+            if body.len() != n.checked_add(5).ok_or(ProtoError::Trailing)? {
                 return Err(ProtoError::Trailing);
             }
             let reason = String::from_utf8_lossy(&body[5..]).to_string();
@@ -161,6 +174,24 @@ fn frame(op: u8, body: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // v3.9: peer-supplied length fields near u32::MAX must be rejected
+    // cleanly, never overflow the bounds-check arithmetic (debug panic
+    // on 32-bit). Guards the same class as the filecopy / reverse_forward
+    // / Parser::take fixes.
+    #[test]
+    fn decode_sign_request_huge_msg_len_rejected_not_panic() {
+        let mut body = [0u8; 36].to_vec(); // 32B fp + 4B len
+        body[32..36].copy_from_slice(&0xFFFF_FFFFu32.to_be_bytes());
+        assert!(matches!(decode_sign_request(&body), Err(ProtoError::Trailing)));
+    }
+
+    #[test]
+    fn decode_reply_huge_list_count_rejected_not_panic() {
+        let mut buf = vec![OP_LIST_REPLY];
+        buf.extend_from_slice(&0xFFFF_FFFFu32.to_be_bytes()); // n ~4 GiB
+        assert!(matches!(decode_reply(&buf), Err(ProtoError::Trailing)));
+    }
 
     #[test]
     fn list_roundtrip() {
