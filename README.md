@@ -7,9 +7,9 @@ Post-quantum secure tunnel. SSH-shaped toolchain, Rust, ML-KEM-1024 + ML-DSA-87 
 **Status:** self-released; production-validated against 1× internet-exposed Debian 12 host since v2.0
 **Author:** Cristian Cezar Moisés / SecurityOps · `sac@securityops.co`
 
-**Em português:** [`README.pt-BR.md`](README.pt-BR.md) · docs completas em [`docs/pt-br/`](docs/pt-br/)
 **Project:** [`GOVERNANCE.md`](GOVERNANCE.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`ROADMAP.md`](ROADMAP.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 **Guides:** [getting started](docs/en/getting-started.md) · [architecture](docs/en/architecture.md) · [extensions](docs/en/extensions.md) · [examples](docs/en/examples.md) · [FAQ](docs/en/faq.md)
+**Em português (secundário):** [`README.pt-BR.md`](README.pt-BR.md) · [`docs/pt-br/`](docs/pt-br/)
 
 ## What's new in v4.2.0 (2026-07-20) — docs, perf, advisory bumps
 
