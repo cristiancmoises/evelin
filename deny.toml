@@ -38,29 +38,31 @@ confidence-threshold = 0.8
 # The Evelin crates themselves declare an AGPL-3.0+ OR commercial
 # license. Treat them as private (workspace-internal); the policy
 # above applies only to third-party deps.
-# Explicitly accept Evelin's own license. cargo-deny 0.16 SPDX parser
-# doesn't accept "-or-later" so we use the legacy form.
+# Explicitly accept Evelin's own license. cargo-deny 0.16's SPDX
+# parser needed the legacy "AGPL-3.0" form here; 0.20+ treats that
+# as a distinct id from the declared "AGPL-3.0-or-later" and stopped
+# matching, so the exceptions now name the -or-later id (v4.2.0).
 exceptions = [
-    { name = "evelin-agent",   allow = ["AGPL-3.0"] },
-    { name = "evelin-capi",    allow = ["AGPL-3.0"] },
-    { name = "evelin-channel", allow = ["AGPL-3.0"] },
-    { name = "evelin-client",  allow = ["AGPL-3.0"] },
-    { name = "evelin-config",  allow = ["AGPL-3.0"] },
-    { name = "evelin-core",    allow = ["AGPL-3.0"] },
-    { name = "evelin-crypto",  allow = ["AGPL-3.0"] },
-    { name = "evelin-ext",     allow = ["AGPL-3.0"] },
-    { name = "evelin-handshake", allow = ["AGPL-3.0"] },
-    { name = "evelin-negotiation", allow = ["AGPL-3.0"] },
-    { name = "evelin-hsm",     allow = ["AGPL-3.0"] },
-    { name = "evelin-keys",    allow = ["AGPL-3.0"] },
-    { name = "evelin-loom-tests", allow = ["AGPL-3.0"] },
-    { name = "evelin-metrics", allow = ["AGPL-3.0"] },
-    { name = "evelin-platform", allow = ["AGPL-3.0"] },
-    { name = "evelin-record",  allow = ["AGPL-3.0"] },
-    { name = "evelin-server",  allow = ["AGPL-3.0"] },
-    { name = "evelin-server-fuzz-helpers", allow = ["AGPL-3.0"] },
-    { name = "evelin-session", allow = ["AGPL-3.0"] },
-    { name = "evelin-ticket",  allow = ["AGPL-3.0"] },
+    { name = "evelin-agent",   allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-capi",    allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-channel", allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-client",  allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-config",  allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-core",    allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-crypto",  allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-ext",     allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-handshake", allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-negotiation", allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-hsm",     allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-keys",    allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-loom-tests", allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-metrics", allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-platform", allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-record",  allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-server",  allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-server-fuzz-helpers", allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-session", allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-ticket",  allow = ["AGPL-3.0-or-later"] },
 ]
 
 [licenses.private]
