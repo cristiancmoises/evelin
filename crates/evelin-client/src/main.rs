@@ -771,6 +771,11 @@ where
                         dispatch_forwarded_tcpip(mux2, open, routes2).await;
                     });
                 }
+                // Agent forwarding is unix-only (per-session Unix
+                // sockets); on other targets the arm doesn't exist and
+                // an inbound auth-agent channel falls through to the
+                // default reject arm below.
+                #[cfg(unix)]
                 t if t == evelin_session::agent::AGENT_CHANNEL_TYPE => {
                     let path = agent_sock_for_inbound
                         .lock()

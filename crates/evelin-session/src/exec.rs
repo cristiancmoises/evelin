@@ -115,39 +115,55 @@ pub async fn handle_session_server(
                     }
                     continue;
                 }
+                // Unix-socket based: on non-unix targets the
+                // feature does not exist — reply Failure exactly
+                // like a policy denial.
+                #[cfg(not(unix))]
+                {
+                    debug!("forward-agent unsupported on this platform");
+                    if req.want_reply {
+                        let _ = mux
+                            .reply_failure(handle.remote_id.unwrap_or(0))
+                            .await;
+                    }
+                    continue;
+                }
                 // Allocate a per-session socket. We use
                 // /tmp/evelin-agent-<pid>-<chan>.sock — the
                 // operator's responsibility to clean up /tmp,
                 // but we also rm-on-success.
-                let sock_path = std::path::PathBuf::from(format!(
-                    "/tmp/evelin-agent-fwd-{}-{}.sock",
-                    std::process::id(),
-                    handle.local_id
-                ));
-                let mux_for_listener = mux.clone();
-                let p = sock_path.clone();
-                let task = tokio::spawn(async move {
-                    if let Err(e) = crate::agent::run_agent_listener(
-                        mux_for_listener,
-                        p.clone(),
-                    )
-                    .await
-                    {
-                        warn!(error = %e, "agent listener ended");
+                #[cfg(unix)]
+                {
+                    let sock_path = std::path::PathBuf::from(format!(
+                        "/tmp/evelin-agent-fwd-{}-{}.sock",
+                        std::process::id(),
+                        handle.local_id
+                    ));
+                    let mux_for_listener = mux.clone();
+                    let p = sock_path.clone();
+                    let task = tokio::spawn(async move {
+                        if let Err(e) = crate::agent::run_agent_listener(
+                            mux_for_listener,
+                            p.clone(),
+                        )
+                        .await
+                        {
+                            warn!(error = %e, "agent listener ended");
+                        }
+                        let _ = std::fs::remove_file(&p);
+                    });
+                    // Give the listener a moment to bind so the
+                    // child process doesn't see ENOENT on connect.
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    forwarded_agent_sock = Some(sock_path);
+                    agent_listener_task = Some(task);
+                    if req.want_reply {
+                        let _ = mux
+                            .reply_success(handle.remote_id.unwrap_or(0))
+                            .await;
                     }
-                    let _ = std::fs::remove_file(&p);
-                });
-                // Give the listener a moment to bind so the
-                // child process doesn't see ENOENT on connect.
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                forwarded_agent_sock = Some(sock_path);
-                agent_listener_task = Some(task);
-                if req.want_reply {
-                    let _ = mux
-                        .reply_success(handle.remote_id.unwrap_or(0))
-                        .await;
+                    continue;
                 }
-                continue;
             }
             "exec" => {
                 let exec = ExecRequest::decode(&req.params)?;

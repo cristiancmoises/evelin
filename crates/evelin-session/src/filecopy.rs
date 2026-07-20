@@ -1480,6 +1480,12 @@ pub async fn dispatch_filecopy(
     // be swapped for a symlink. RESOLVE_BENEATH refuses *any*
     // symlink in the path, so the probe rejects the attack
     // before any bytes flow.
+    // Compile-gated to Linux: `open_beneath_read` only exists where
+    // openat2(2) does. Non-Linux unix targets take the documented
+    // v0.1 fallback (canonicalize + O_NOFOLLOW in the handler), the
+    // same path an older Linux kernel takes when the runtime probe
+    // `beneath_supported()` returns false.
+    #[cfg(target_os = "linux")]
     if crate::safe_open::beneath_supported() {
         if let Ok((root, rel, _full)) =
             policy.check_with_root(req.op, Path::new(&req.path))

@@ -15,6 +15,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
 
+// Agent forwarding is built on per-session Unix sockets; the module
+// (and the feature) exists only on unix targets.
+#[cfg(unix)]
 pub mod agent;
 pub mod exec;
 pub mod filecopy;

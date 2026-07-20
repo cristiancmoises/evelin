@@ -120,6 +120,60 @@ the behaviour is unchanged.
 - `cargo test --workspace --release`: 439 passed, 0 failed across 67
   suites (with `pty-shell`), run twice.
 - `scripts/cargo-audit-blocking.sh`: PASS.
+- `cargo deny`: advisories ok, bans ok, licenses ok (after updating
+  the workspace license exceptions to the `AGPL-3.0-or-later` id
+  that cargo-deny 0.20 requires — 0.16 needed the legacy form).
+
+### Binary packages (added to the release after tagging)
+
+Built from tag v4.2.0 in `rust:1.93` containers and attached to the
+release; each build's provenance and validation stated per artifact:
+
+- **linux-x86_64-musl tar.gz, deb ×3 (amd64), rpm ×3 (x86_64)** —
+  static-PIE musl binaries built in `rust:1.93-alpine`. The FULL
+  test suite was run inside the musl container: 439 passed / 0
+  failed across 67 suites. Additionally, a live end-to-end
+  validation of the shipped binaries was performed on the build
+  host: keygen ×2, real ML-KEM-1024 + ML-DSA-87 handshake over
+  loopback, `exec` round-trip byte-identical, and the
+  wrong-server-fingerprint negative correctly rejected with no
+  output.
+- **client aarch64 deb, android-aarch64 tar.gz** — cross-built
+  (gcc-aarch64 / NDK r26d); binaries not executed on target
+  hardware in this environment.
+- **windows-x86_64 zip** — `x86_64-pc-windows-gnu` via MinGW
+  (`evelin-server`, `evelin-client`, `evelin-keygen`,
+  `evelin-multisig-verify`; the unix-socket `evelin-agent` and the
+  unix FFI `evelin-capi` are excluded — they are unix-only). Output
+  verified as PE32+ x86-64 executables. NOT run on Windows in this
+  environment (the build host's Wine is 32-bit-only). Honest status
+  per `docs/PLATFORM_BUILDS.md`: the Windows platform backend is a
+  compiling skeleton; the sandbox is NOT implemented on Windows —
+  do not deploy the Windows server on an untrusted network.
+- **Portability fixes (this release) that made the above build.**
+  The session crate previously assumed a unix target unconditionally.
+  Now: `open_beneath_read`/`_create_excl` calls in `filecopy.rs` are
+  `#[cfg(target_os = "linux")]`-gated (non-Linux takes the existing
+  canonicalize + `O_NOFOLLOW` fallback, same path an older Linux
+  kernel takes); the `agent` module and its client/server wiring
+  (Unix-domain-socket agent forwarding) are `#[cfg(unix)]`-gated and
+  reply Failure on non-unix. Linux behaviour is byte-for-byte
+  unchanged; all Linux gates stay green (clippy `-D warnings` clean,
+  session suite passing).
+- **freebsd14-amd64 .pkg** — cross-built against the FreeBSD 14.3
+  base sysroot; the pkg(8) archive is assembled per the manifest
+  spec. Honest status: NOT executed on FreeBSD; the FreeBSD
+  sandbox backend is not implemented (`docs/PLATFORM_BUILDS.md`).
+- **macos-x86_64 and macos-aarch64 tar.gz** — cross-built with
+  osxcross (Apple SDK + LLVM) against the macOS 12/13 SDK; the four
+  packaged binaries verified as Mach-O 64 executables for the
+  correct CPU type (x86_64 / arm64). Honest status: **unsigned and
+  un-notarized** — Gatekeeper will quarantine them until the
+  maintainer signs with an Apple Developer ID (which requires Apple
+  tooling not available here); NOT run on macOS in this environment.
+  The from-source Homebrew path (`packaging/homebrew/`) remains the
+  recommended install. A `.dmg` or signed `.pkg` installer is
+  future packaging work: both need Apple code-signing/notarization.
 
 ## v4.1.1 — 2026-06-10
 
