@@ -124,6 +124,19 @@ the behaviour is unchanged.
   the workspace license exceptions to the `AGPL-3.0-or-later` id
   that cargo-deny 0.20 requires — 0.16 needed the legacy form).
 
+### Packaging fix — `evelin-server` deb dependency
+
+Container install-verification (`debian:12`, `ubuntu:24.04`) caught a
+real defect: the server package's `postinst` calls `adduser`/`deluser`
+to manage the `evelin` system user, but the package only declared
+`depends = "$auto"` (shared-library deps). On minimal Ubuntu 24.04 /
+Debian 13+ images, where `adduser` is not in the essential set, the
+postinst failed with exit 127 and left the package half-configured.
+Fixed: `depends = "$auto, adduser"`. Verified installing, running, and
+purging cleanly on both Debian 12 and Ubuntu 24.04, standalone and
+with the agent + client co-installed. (Agent and client ship no
+maintainer scripts and were unaffected.)
+
 ### Binary packages (added to the release after tagging)
 
 Built from tag v4.2.0 in `rust:1.93` containers and attached to the

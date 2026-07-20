@@ -109,7 +109,12 @@ extended-description = """\
 Evelin is a post-quantum secure tunnel and SSH replacement \
 operating at NIST security level 5 (ML-KEM-1024 + ML-DSA-87). \
 This package provides the server daemon and the keygen tool."""
-depends = "$auto"
+# `$auto` resolves shared-library deps; `adduser` is added explicitly
+# because the maintainer scripts call `adduser`/`deluser` to manage the
+# `evelin` system user, and those tools are not part of the essential
+# set on minimal Debian 13+/Ubuntu images (postinst fails with exit 127
+# otherwise — the v4.2.0 container install-verification caught this).
+depends = "$auto, adduser"
 section = "net"
 priority = "optional"
 assets = [
