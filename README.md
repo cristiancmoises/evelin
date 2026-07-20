@@ -2,10 +2,22 @@
 
 Post-quantum secure tunnel. SSH-shaped toolchain, Rust, ML-KEM-1024 + ML-DSA-87 + ChaCha20-Poly1305.
 
-**Version:** 4.1.1
+**Version:** 4.2.0
 **License:** AGPL-3.0-or-later or commercial (see `NOTICE`)
 **Status:** self-released; production-validated against 1× internet-exposed Debian 12 host since v2.0
 **Author:** Cristian Cezar Moisés / SecurityOps · `sac@securityops.co`
+
+**Em português:** [`README.pt-BR.md`](README.pt-BR.md) · docs completas em [`docs/pt-br/`](docs/pt-br/)
+**Project:** [`GOVERNANCE.md`](GOVERNANCE.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`ROADMAP.md`](ROADMAP.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
+**Guides:** [getting started](docs/en/getting-started.md) · [architecture](docs/en/architecture.md) · [extensions](docs/en/extensions.md) · [examples](docs/en/examples.md) · [FAQ](docs/en/faq.md)
+
+## What's new in v4.2.0 (2026-07-20) — docs, perf, advisory bumps
+
+- **Documentation, EN + pt-BR:** project governance set (`CONTRIBUTING.md`, `GOVERNANCE.md`, `ROADMAP.md`, `CODE_OF_CONDUCT.md`) and five user guides under `docs/en/` (getting started, architecture, extensions, examples, FAQ), each fact-checked against the source; full Brazilian-Portuguese mirror under `docs/pt-br/` plus `README.pt-BR.md`.
+- **Allocation/copy reduction on hot paths** (honest scope: allocations and copies removed; **no throughput claim** — bulk remains core-contention-bound per `docs/BENCHMARKS.md`): receive-side in-place decrypt (`Aead::open_in_place`, the recv mirror of v3.2's `seal_in_place`, pinned by new equivalence tests); outbound Data frames pre-size the AEAD tag so seal no longer reallocates; mux dispatch releases the state lock before backpressured sends (head-of-line fix); filecopy sheds a per-chunk deep copy on all three bulk paths and re-reads nothing on resume (forked SHA-256 state). Wire bytes unchanged.
+- **Dependency advisories cleared:** `crossbeam-epoch` 0.9.20 (RUSTSEC-2026-0204; dev-dependency reach only) and `anyhow` 1.0.104 (RUSTSEC-2026-0190); `cargo audit` green.
+- **Test-suite robustness:** a lost-exit-status race in the exec e2e fixed; hardcoded `/bin/echo` removed (Guix/NixOS hosts); debug-profile stack headroom for the big ML-KEM/ML-DSA handshake frames via `.cargo/config.toml`.
+- 439 tests / 0 failures (run twice); clippy `-D warnings` clean; audit gate PASS. Source-level release — binary packages are not rebuilt by this commit.
 
 ## What's new in v4.1.1 (2026-06-10) — docs + live validation
 

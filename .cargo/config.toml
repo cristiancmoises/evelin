@@ -1,0 +1,10 @@
+# Debug builds keep several multi-KB ML-KEM-1024 / ML-DSA-87 values
+# (and their unoptimized temporaries) live on the stack at once, which
+# can exceed the default 2 MiB test-harness thread stack and abort
+# `cargo test` in the dev profile. Release frames fit comfortably, so
+# CI (`cargo test --release`) was never affected. This raises the stack
+# for processes Cargo launches (test/bench/run) only; it is not baked
+# into the shipped binaries and does not alter any wire or crypto
+# behavior.
+[env]
+RUST_MIN_STACK = "16777216"

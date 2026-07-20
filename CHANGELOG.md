@@ -2,6 +2,125 @@
 
 All notable changes to Evelin are documented here.
 
+## v4.2.0 — 2026-07-20
+
+**Source-level release: documentation, allocation-reducing
+performance work, and two security-advisory dependency bumps.** The
+wire protocol, on-disk formats, keys, and tickets are unchanged;
+every code change is behaviour-preserving and byte-identical on the
+wire. This commit ships source and documentation — it does **not**
+rebuild or re-sign the binary packages; that remains the
+maintainer's release-ceremony step. No third-party cryptographic
+audit has been performed (see `SECURITY.md`).
+
+### Security — dependency advisories cleared
+
+`Cargo.lock` is intentionally untracked in this repository
+(`.gitignore`), so these fixes arrive through version resolution
+rather than a committed lockfile: any fresh resolution now selects
+the patched releases, and the build-environment lockfile was
+refreshed (`cargo update -p …`) to verify the result.
+
+- **`crossbeam-epoch` 0.9.18 → 0.9.20** clears **RUSTSEC-2026-0204**
+  (invalid pointer dereference in the `fmt::Pointer` impl for
+  `Atomic`/`Shared`). The crate reaches the tree only through
+  `criterion`, a dev-dependency (benchmarks), so shipped binaries
+  were never exposed; the refresh makes
+  `scripts/cargo-audit-blocking.sh` pass regardless.
+- **`anyhow` 1.0.102 → 1.0.104** clears **RUSTSEC-2026-0190**
+  (unsoundness in `Error::downcast_mut`), an informational advisory.
+- `cargo audit` is green after both bumps (advisory DB 2026-07-17);
+  two `unmaintained` informational warnings remain (`paste`,
+  `number_prefix`), neither with a patched version nor a
+  vulnerability.
+
+### Performance — allocation and copy reduction on hot paths
+
+Each change was proposed, then adversarially reviewed for
+behaviour-preservation (byte-identical wire output, unchanged
+error ordering, constant-time discipline intact, no zeroize
+weakened, no `unsafe`, no new dependency) before landing. Impact is
+stated honestly: these remove allocations and memory copies per
+record/chunk; no wall-clock throughput number is claimed, because
+`docs/BENCHMARKS.md` records bulk transfer as core-contention-bound
+rather than copy- or AEAD-bound. The full test suite (below) proves
+the behaviour is unchanged.
+
+- **Receive-side in-place decrypt.** New `Aead::open_in_place`
+  (evelin-crypto) mirrors the shipped v3.2 `seal_in_place`;
+  `RecordReceiver::recv` now decrypts its read buffer in place,
+  removing one full-frame heap allocation + copy per inbound record.
+  Cryptographic behaviour, counter advance, `CryptoVerify` mapping,
+  and ratchet accounting are identical to `open`. New equivalence and
+  tamper-rejection tests pin it.
+- **Outbound tag pre-sizing.** `ChannelMsg::encode` reserves the
+  16-byte AEAD tag in the Data-frame capacity so the record layer's
+  `seal_in_place` no longer reallocates the whole frame — completing
+  the v3.2 send-side pre-sizing that stopped one allocation short.
+- **Mux dispatch lock discipline.** The inbound `dispatch` arms clone
+  the target sender out from under the `state` mutex and release the
+  guard before awaiting the (potentially backpressured) mpsc send,
+  removing a head-of-line stall where one slow consumer blocked every
+  mux state operation across all channels. Per-channel ordering is
+  unchanged.
+- **Filecopy copy reductions.** Server-receive and client-download
+  share each received chunk with the hash worker via `Arc` instead of
+  a per-chunk deep copy; client-upload drops a redundant per-chunk
+  `Vec` (`send_data` already copies internally). Both resume paths
+  fork the SHA-256 state (`Sha256: Clone`) from the verified-prefix
+  hasher instead of re-opening and re-reading the prefix — O(offset)
+  work saved on large resumes. Digests and wire bytes are unchanged.
+- **Per-connection allocation trim.** The server's client-authorizer
+  is now a plain closure coerced to the handshake's `&dyn Fn` instead
+  of a boxed one, dropping a `Box` allocation and a redundant `Arc`
+  clone per connection (and a `clippy::type_complexity` allow). The
+  client output pumps coalesce already-queued chunks into a single
+  `stdout` flush without adding latency.
+
+### Documentation — English and Brazilian Portuguese
+
+- New project-governance set: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
+  (Contributor Covenant 2.1), `GOVERNANCE.md`, `ROADMAP.md`. Every
+  claim is grounded in an in-repo source and cited; the roadmap
+  carries no dates or version promises and lists explicit non-goals.
+- New user guides under `docs/en/`: getting-started, architecture,
+  extensions, examples, and an FAQ — each fact-checked against the
+  man pages, crate sources, and examples, then adversarially
+  re-verified.
+- Full Brazilian-Portuguese translation set under `docs/pt-br/` plus
+  `README.pt-BR.md`, verified for fidelity against the English
+  sources (code, flags, paths, and numbers kept byte-identical).
+
+### Correctness and developer-experience fixes
+
+- **Flaky exec test fixed.** `session_e2e::exec_real_echo_command`
+  could lose the `exit-status` request to a cross-channel race with
+  `close` under load; it now drains pending requests before breaking.
+- **Portable test commands.** Two tests hardcoded `/bin/echo`, which
+  does not exist on hosts that do not populate `/bin` (e.g.
+  Guix/NixOS); they now use a PATH-resolved `echo` / `/bin/sh -c`.
+- **Debug-profile test stack.** `.cargo/config.toml` raises
+  `RUST_MIN_STACK` for Cargo-launched processes so the large
+  ML-KEM-1024/ML-DSA-87 handshake frames don't overflow the default
+  test-thread stack in dev builds (release was never affected). Does
+  not alter shipped binaries or any wire/crypto behaviour.
+- **Clippy `-D warnings` fix.** Removed a redundant inner
+  `#![cfg(feature = "pty-shell")]` in `pty_shell.rs` that duplicated
+  the module's `mod`-site gate and tripped `duplicated_attributes`
+  once `evelin-server`'s default `pty-shell` feature unifies it on.
+
+### Verification
+
+- `cargo fmt` note: the tree carries pre-existing formatting drift
+  against the locally available rustfmt 1.8.0 (an older toolchain
+  than the one that formatted the source); no repo-wide reformat was
+  performed, to avoid regressing the project's intended style.
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean
+  (with `pty-shell` unified on).
+- `cargo test --workspace --release`: 439 passed, 0 failed across 67
+  suites (with `pty-shell`), run twice.
+- `scripts/cargo-audit-blocking.sh`: PASS.
+
 ## v4.1.1 — 2026-06-10
 
 **Docs-and-validation release. No code change** (two doc-comments

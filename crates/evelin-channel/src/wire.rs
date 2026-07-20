@@ -129,7 +129,14 @@ impl ChannelMsg {
         // Reserving the exact size up front makes encode a single
         // allocation + one copy of the payload.
         let cap = match self {
-            ChannelMsg::Data { data, .. } => data.len() + 9,
+            // v4.2: also reserve the 16-byte AEAD tag. The record
+            // layer seals this owned buffer in place (`seal_in_place`),
+            // which appends the tag; without the extra 16 bytes this
+            // exact-fit Vec (len == cap after encode) reallocates and
+            // copies the whole frame on seal. Over-reserving is
+            // harmless — capacity never affects the encoded length or
+            // wire bytes, only whether a realloc happens.
+            ChannelMsg::Data { data, .. } => data.len() + 9 + 16,
             _ => 64,
         };
         let mut out = Vec::with_capacity(cap);

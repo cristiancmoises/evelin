@@ -1,0 +1,168 @@
+# Contributing to Evelin
+
+Evelin is a post-quantum secure tunnel (ML-KEM-1024 + ML-DSA-87 +
+ChaCha20-Poly1305) written in Rust. Contributions are welcome, with two
+caveats up front: the project has a strict claims policy (see below), and
+every change goes through the same CI gates — there is no fast path, not
+even for the maintainer (see "What we will not do" in `SECURITY.md`).
+
+By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Development environment
+
+You need stable Rust. The repository pins the toolchain in
+`rust-toolchain.toml` (channel `stable`, components `rustfmt` and `clippy`,
+minimal profile), so a stock `rustup` picks the right thing automatically
+when you build inside the repo. The minimum supported Rust version is 1.85
+(`rust-version` in the workspace `Cargo.toml`).
+
+For the full local gate run you also need:
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+sudo apt-get install musl-tools          # or your distro's equivalent
+cargo install cargo-audit --locked
+cargo install cargo-deny  --locked       # optional but recommended
+```
+
+## Building and testing
+
+```sh
+cargo build --workspace
+cargo test  --workspace --release
+```
+
+CI runs the test suite in release mode; run it the same way locally so you
+see what CI sees. `docs/AUDIT-CHECKLIST.md` maps security properties to
+specific tests if you want to run a focused subset.
+
+## Gates your change must pass
+
+CI (`.forgejo/workflows/ci.yml`) runs on every push and pull request with
+`RUSTFLAGS="-D warnings"` set for all jobs. Run the same gates locally
+before submitting:
+
+```sh
+# 1. Formatting — no diffs allowed
+cargo fmt --all -- --check
+
+# 2. Clippy — warnings are errors
+RUSTFLAGS="-D warnings" cargo clippy --workspace --all-targets -- -D warnings
+
+# 3. Tests — release mode, whole workspace
+RUSTFLAGS="-D warnings" cargo test --workspace --release
+
+# 4. Release build on the musl target (produces the shipped binaries)
+RUSTFLAGS="-D warnings" cargo build --release --workspace --target x86_64-unknown-linux-musl
+
+# 5. Dependency advisories — fails on any unresolved RUSTSEC advisory
+scripts/cargo-audit-blocking.sh
+```
+
+A PR that fails any of these will not be merged. Because `RUSTFLAGS` makes
+all rustc warnings hard errors in CI, an "ordinary" warning that slips past
+fmt and clippy still fails the build.
+
+## The claims policy
+
+Every factual statement in this repository — docs, comments, commit
+messages, benchmark numbers — is held to a claims policy (see `CHANGELOG.md`
+and `COMPARISON.md`): numbers must be measured or derived from constants,
+comparative performance claims require a same-host benchmark, and known
+weaknesses are stated plainly rather than omitted. Concretely, for your
+contributions:
+
+- Do not write "faster", "hardened", "secure against X", or any number you
+  did not measure or derive yourself. If you measured it, say how (host,
+  build flags, run count).
+- Commit messages describe what the change does, verified against the code
+  in the commit — not what you hope it does.
+- If your change has a security-relevant property, add or reference the
+  test that demonstrates it in `docs/AUDIT-CHECKLIST.md`. If there is no
+  test, list it there as a gap rather than claiming it.
+
+## Code standards
+
+- **No `unsafe`.** Every crate except the FFI layer carries
+  `#![forbid(unsafe_code)]`. `unsafe` is confined to the documented FFI
+  surface in `evelin-capi` (see `SECURITY.md`); do not introduce it
+  anywhere else.
+- **Zeroize secrets.** Private keys, shared secrets, session keys, and
+  ticket secrets must be wiped when dropped. Follow the existing `zeroize`
+  patterns in `crates/evelin-crypto`, `crates/evelin-keys`, and
+  `crates/evelin-ticket`.
+- **Constant time.** Comparisons involving secret material or digests must
+  not branch on secret data. See `crates/evelin-keys/src/ct_match.rs` and
+  `constant_time_eq_32` in `crates/evelin-session/src/filecopy.rs` for the
+  house style; `docs/AUDIT-CHECKLIST.md` (section E) records what is
+  enforced and what is delegated to the RustCrypto upstreams.
+- **New dependencies need justification.** The dependency policy is
+  `deny.toml`: licenses must be on the allow-list (MIT, Apache-2.0, BSD,
+  ISC, MPL-2.0, and similar permissive licenses), crates must come from
+  crates.io (unknown registries and git sources are denied), and `md-5`,
+  `sha1`, `rust-crypto`, `openssl`, and `openssl-sys` are banned outright.
+  Run `cargo deny check` before proposing a dependency change, and say in
+  the PR what the dependency buys that the existing tree does not.
+  Advisory ignores in `deny.toml` and `scripts/cargo-audit-blocking.sh`
+  require a written justification.
+- **SPDX headers.** New source files start with
+  `// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial`
+  (comment syntax as appropriate for the file type).
+
+## How to send changes
+
+The primary repository lives on a private Forgejo instance
+(`git.securityops.co`); a public mirror is at
+`https://github.com/cristiancmoises/evelin`. There is no public issue
+tracker (see `SECURITY.md`).
+
+1. **Talk first for anything non-trivial.** Email `sac@securityops.co`
+   with a short description before writing a feature. This avoids wasted
+   work on changes that conflict with the protocol design or the scope of
+   the project. Typo fixes and small, obviously-correct patches can skip
+   this step.
+2. **Send the change** as a pull request against the GitHub mirror, or as
+   a patch (`git format-patch`) by email to the same address.
+3. **In the PR or mail, state**: what the change does, how you tested it
+   (which of the gates above you ran), and — for behavior changes — which
+   docs you updated.
+
+Keep changes focused: one logical change per PR. Refactoring and behavior
+changes go in separate commits.
+
+## Developer Certificate of Origin
+
+Every commit must be signed off:
+
+```sh
+git commit -s
+```
+
+The `Signed-off-by: Your Name <you@example.com>` trailer certifies that
+you wrote the change or otherwise have the right to submit it under the
+project's license, per the Developer Certificate of Origin 1.1
+(<https://developercertificate.org>). Use a real name and a reachable
+email address. Unsigned commits will be asked to be redone.
+
+## Licensing of contributions
+
+Evelin is dual-licensed: AGPL-3.0-or-later by default, with a commercial
+license available from the copyright holder. Read `NOTICE` before
+contributing — it is the authoritative statement.
+
+In plain language: by contributing (via pull request or any other means)
+you agree that your contribution is licensed under the same dual-license
+terms as the rest of the project. That means your contribution is
+distributed under AGPL-3.0-or-later, and the copyright holder may also
+distribute it to commercial licensees under the commercial license
+described in `NOTICE`. `NOTICE` additionally reserves the right to
+relicense the combined work under future open-source terms that are at
+least as copyleft as the AGPL. There is no separate CLA to sign; the DCO
+sign-off plus this paragraph are the whole arrangement. If you cannot
+agree to this, please do not submit code.
+
+## Reporting security issues
+
+Do not open a public PR for a vulnerability. Email `sac@securityops.co`
+with the subject prefix `[SECURITY]` and follow `SECURITY.md` — it defines
+the disclosure window, what is in and out of scope, and the CVE process.

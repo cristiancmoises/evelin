@@ -1052,16 +1052,17 @@ async fn handle_conn(
 
     let identity = evelin_crypto::SigSecretKey::from_seed(&identity_seed);
 
-    let auth_clone = Arc::clone(&authorized);
-    #[allow(clippy::type_complexity)]
-    let authorize: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp: &[u8; 32]| {
-            if auth_clone.contains(fp) {
-                Ok(())
-            } else {
-                Err(Error::Unauthorized)
-            }
-        });
+    // A plain (unboxed) closure coerces to the `&dyn Fn` the
+    // handshake API takes (`ClientAuthorizer`), so no per-connection
+    // Box allocation is needed. `authorized` is unused afterwards, so
+    // move it in directly instead of cloning the Arc.
+    let authorize = move |fp: &[u8; 32]| {
+        if authorized.contains(fp) {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    };
 
     let (server_st, hs_bytes) =
         ServerHandshake::respond(identity, &hc_buf, &authorize, server_offer)?;

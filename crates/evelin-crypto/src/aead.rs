@@ -251,6 +251,40 @@ impl Aead {
         Ok(pt)
     }
 
+    /// Verify and decrypt the record currently in `buf`, **in
+    /// place**. On success `buf` is truncated to the plaintext
+    /// (its length shrinks by [`AEAD_TAG_LEN`]).
+    ///
+    /// v4.2: receive-side counterpart to [`seal_in_place`]. [`open`]
+    /// calls the RustCrypto `decrypt` convenience method, which
+    /// copies the whole ciphertext into a fresh `Vec` before
+    /// decrypting; for bulk transfer that is a full-frame allocation
+    /// + copy per record. `open_in_place` decrypts the caller's read
+    /// buffer directly, so a streaming reader avoids that second
+    /// allocation and copy.
+    ///
+    /// Verification, counter advance, and the [`CryptoVerify`](Error::CryptoVerify)
+    /// error mapping are identical to [`open`] — this only changes
+    /// where the plaintext lives, not the cryptographic behaviour.
+    /// ChaCha20-Poly1305 verifies the tag in constant time before
+    /// applying the keystream, so on a tag mismatch `buf` is left
+    /// holding the untouched ciphertext; the protocol contract
+    /// requires the caller to drop the connection on `CryptoVerify`,
+    /// so the buffer is discarded regardless.
+    pub fn open_in_place(&mut self, buf: &mut Vec<u8>) -> Result<()> {
+        if self.counter == u64::MAX {
+            return Err(Error::SequenceExhausted);
+        }
+        let nonce_bytes = self.nonce();
+        // decrypt_in_place verifies the tag, decrypts, and truncates
+        // `buf` to the plaintext. Empty AAD, matching `open`.
+        self.cipher
+            .decrypt_in_place(Nonce::from_slice(&nonce_bytes), b"", buf)
+            .map_err(|_| Error::CryptoVerify)?;
+        self.counter = self.counter.saturating_add(1);
+        Ok(())
+    }
+
     /// Inspect the current counter value (for diagnostics
     /// only; do not use for control flow).
     pub fn counter(&self) -> u64 {
@@ -348,6 +382,45 @@ mod tests {
             let pt2 = opener.open(&buf).unwrap();
             assert_eq!(pt2, pt, "n={n}: in-place ct failed to roundtrip");
         }
+    }
+
+    // v4.2: open_in_place must recover exactly what open() would for
+    // the same (key, counter, ciphertext), advance the counter the
+    // same way, and reject a tampered tag with CryptoVerify — the
+    // receive-side mirror of the seal_in_place wire-compat pin.
+    #[test]
+    fn open_in_place_matches_open_and_roundtrips() {
+        for n in [0usize, 1, 16, 63, 64, 1024, 64 * 1024] {
+            let (mut sealer, mut opener_alloc) = pair();
+            let (_, mut opener_inplace) = pair();
+
+            let pt = vec![0xa5u8; n];
+            let ct = sealer.seal(&pt).unwrap();
+
+            // Allocating open and in-place open start at the same
+            // counter and must agree on the plaintext.
+            let pt_alloc = opener_alloc.open(&ct).unwrap();
+            let mut buf = ct.clone();
+            opener_inplace.open_in_place(&mut buf).unwrap();
+
+            assert_eq!(pt_alloc, pt, "n={n}: open() lost the plaintext");
+            assert_eq!(buf, pt, "n={n}: open_in_place differs from plaintext");
+            assert_eq!(buf.len(), n, "n={n}: tag not stripped in place");
+            // Both openers advanced the counter identically.
+            assert_eq!(opener_alloc.counter(), opener_inplace.counter());
+        }
+    }
+
+    #[test]
+    fn open_in_place_rejects_tampered_tag() {
+        let (mut sealer, mut opener) = pair();
+        let mut buf = sealer.seal(&[1u8; 48]).unwrap();
+        let last = buf.len() - 1;
+        buf[last] ^= 0x01; // flip a tag bit
+        assert!(matches!(
+            opener.open_in_place(&mut buf),
+            Err(Error::CryptoVerify)
+        ));
     }
 
     // v3.2: the nonce-reuse defense applies to seal_in_place too.

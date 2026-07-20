@@ -7,8 +7,11 @@
 // `portable-pty` wraps the platform-specific `posix_openpt`
 // (Unix) and `ConPty` (Windows) calls in safe Rust; no `unsafe`
 // is needed in this crate.
-
-#![cfg(feature = "pty-shell")]
+//
+// The whole module is gated at its `mod` declaration in `lib.rs`
+// (`#[cfg(feature = "pty-shell")] pub mod pty_shell;`), so a
+// redundant inner `#![cfg(feature = "pty-shell")]` here would only
+// trip the `duplicated_attributes` lint without changing behavior.
 
 use crate::pty::{PtyBackend, PtyError, PtySession};
 use evelin_channel::params::{PtyRequest, WindowChange};

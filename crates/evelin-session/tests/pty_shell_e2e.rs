@@ -102,15 +102,18 @@ fn shell_pty_starts_runs_command_exits_cleanly() {
 
 #[test]
 fn shell_pty_reads_stdout_back_through_master() {
-    // Smaller, deterministic test: spawn /bin/echo in a PTY,
-    // read its output off the master, assert content + clean
-    // exit status. This tests the core read path without
-    // depending on signal delivery.
+    // Smaller, deterministic test: spawn a short-lived
+    // `/bin/sh -c echo` in a PTY, read its output off the
+    // master, assert content + clean exit status. This tests
+    // the core read path without depending on signal delivery.
+    // `/bin/sh` is the only executable path POSIX guarantees;
+    // `/bin/echo` does not exist on e.g. Guix/NixOS hosts.
     use portable_pty::{native_pty_system, CommandBuilder, PtySize};
     let pty = native_pty_system();
     let pair = pty.openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }).unwrap();
-    let mut cmd = CommandBuilder::new("/bin/echo");
-    cmd.arg("evelin-pty-echo-test");
+    let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.arg("-c");
+    cmd.arg("echo evelin-pty-echo-test");
     let mut child = pair.slave.spawn_command(cmd).unwrap();
     drop(pair.slave);
 

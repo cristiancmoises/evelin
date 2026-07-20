@@ -61,7 +61,12 @@ fn wire_muxes() -> (Mux, tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen
 async fn exec_real_echo_command() {
     let (client, _client_inbound, server, mut server_inbound) = wire_muxes();
 
-    // Server task: accept session, run with allow-list permitting /bin/echo.
+    // Server task: accept session, run with allow-list permitting `echo`.
+    // We use a bare `echo` (resolved via PATH by std::process::Command)
+    // rather than a hardcoded `/bin/echo`: the latter does not exist on
+    // hosts that do not populate /bin (e.g. Guix/NixOS), which would make
+    // this test spawn nothing and time out. PATH resolution runs on the
+    // CI runner and those hosts alike.
     let server_clone = server.clone();
     let server_task = tokio::spawn(async move {
         let inbound = server_inbound.recv().await.unwrap();
@@ -71,7 +76,7 @@ async fn exec_real_echo_command() {
             .await
             .unwrap();
         let allow = AllowList {
-            commands: vec!["/bin/echo".into()],
+            commands: vec!["echo".into()],
         };
         let _ = handle_session_server(server_clone, handle, allow, SessionConfig::default()).await;
     });
@@ -79,7 +84,7 @@ async fn exec_real_echo_command() {
     // Client: open session, request exec.
     let mut handle = client.open("session", vec![]).await.unwrap();
     let exec = ExecRequest {
-        command: "/bin/echo hello-from-evelin".into(),
+        command: "echo hello-from-evelin".into(),
     };
     client
         .send_request(handle.local_id, "exec", true, exec.encode())
@@ -112,7 +117,20 @@ async fn exec_real_echo_command() {
                     }
                 }
             }
-            _ = &mut handle.closed_rx => break,
+            _ = &mut handle.closed_rx => {
+                // `exit-status`, EOF, and close travel on three
+                // separate channels with no cross-channel ordering,
+                // so `close` can be delivered before the already-sent
+                // `exit-status` request is drained. Drain any queued
+                // requests before breaking so the exit status is not
+                // lost to that race (previously an under-load flake).
+                while let Ok(r) = handle.request_rx.try_recv() {
+                    if r.request_type == "exit-status" {
+                        exit_code = Some(ExitStatus::decode(&r.params).unwrap().code);
+                    }
+                }
+                break;
+            }
         }
     }
 

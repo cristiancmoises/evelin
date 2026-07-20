@@ -366,14 +366,18 @@ impl<R: AsyncReadExt + Unpin> RecordReceiver<R> {
 
         let mut buf = vec![0u8; len];
         self.reader.read_exact(&mut buf).await?;
-        let pt = self.aead.open(&buf)?;
+        // Decrypt in place: `buf` is truncated to the plaintext (tag
+        // stripped), avoiding the second full-frame allocation + copy
+        // that `open` performs. Returned plaintext bytes and ratchet
+        // accounting are identical (buf.len() == old pt.len()).
+        self.aead.open_in_place(&mut buf)?;
         self.bytes_since_ratchet =
-            self.bytes_since_ratchet.saturating_add(pt.len() as u64);
+            self.bytes_since_ratchet.saturating_add(buf.len() as u64);
         if self.bytes_since_ratchet >= self.ratchet_threshold {
             self.aead.ratchet();
             self.bytes_since_ratchet = 0;
         }
-        Ok(pt)
+        Ok(buf)
     }
 
     /// Number of records opened so far.

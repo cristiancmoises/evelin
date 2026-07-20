@@ -535,6 +535,13 @@ async fn server_receive_upload_resume(
             remaining -= n as u64;
         }
     }
+    // Fork the full-file hasher from the verified-prefix state
+    // before finalizing, so the final digest covers prefix + new
+    // bytes (matching a non-resumed upload) without a second read of
+    // the `.partial` prefix. The later `set_len(resume_offset)` only
+    // truncates bytes at index >= resume_offset, so bytes
+    // [0, resume_offset) — the ones hashed here — are unchanged.
+    let mut full_hasher = prefix_hasher.clone();
     let server_prefix_sha: [u8; 32] = prefix_hasher.finalize_reset().into();
     if !constant_time_eq_32(&server_prefix_sha, &req.resume_prefix_sha) {
         // Drain any in-flight data so the client's send_data
@@ -583,24 +590,9 @@ async fn server_receive_upload_resume(
             .await?;
     }
 
-    // Continue the full-file SHA across both old prefix + new
-    // bytes so the final digest matches a non-resumed upload.
-    let mut full_hasher = Sha256::new();
-    {
-        use tokio::io::AsyncReadExt;
-        let mut f = safe_open_options().open(&tmp_path).await?;
-        let mut remaining = req.resume_offset;
-        let mut buf = vec![0u8; COPY_CHUNK_SIZE];
-        while remaining > 0 {
-            let want = std::cmp::min(remaining as usize, buf.len());
-            let n = f.read(&mut buf[..want]).await?;
-            if n == 0 {
-                break;
-            }
-            full_hasher.update(&buf[..n]);
-            remaining -= n as u64;
-        }
-    }
+    // `full_hasher` was forked from the verified prefix state above,
+    // so it already covers the first `resume_offset` bytes; no second
+    // read of the `.partial` prefix is needed here.
 
     let mut total: u64 = req.resume_offset;
     while total < req.size {
@@ -749,17 +741,21 @@ async fn server_receive_upload(
         match tokio::time::timeout(Duration::from_secs(30), handle.data_rx.recv()).await {
             Ok(Some(chunk)) => {
                 let chunk_len = chunk.len();
+                // Share the received buffer with the hash worker via
+                // Arc; identical bytes, no per-chunk deep copy of the
+                // (up to 1 MiB) chunk.
+                let chunk = std::sync::Arc::new(chunk);
                 // v2.4: kick off hash on a blocking thread.
                 let hash_handle = {
-                    let chunk_for_hash = chunk.clone();
+                    let chunk_for_hash = std::sync::Arc::clone(&chunk);
                     let mut h = std::mem::replace(&mut hasher, Sha256::new());
                     tokio::task::spawn_blocking(move || {
-                        h.update(&chunk_for_hash);
+                        h.update(&chunk_for_hash[..]);
                         h
                     })
                 };
                 // While the hash runs, write to disk.
-                if let Err(e) = file.write_all(&chunk).await {
+                if let Err(e) = file.write_all(&chunk[..]).await {
                     cleanup(&tmp_path);
                     return Err(FileCopyError::Io(e));
                 }
@@ -1070,12 +1066,13 @@ async fn client_upload_inner(
         if n == 0 {
             break;
         }
-        let chunk = buf[..n].to_vec();
 
         // v2.4: kick off SHA-256 update on a blocking thread
-        // while we await the network send.
+        // while we await the network send. The worker takes its own
+        // owned copy straight from the read buffer; `send_data` copies
+        // internally, so no separate `chunk` Vec is needed here.
         let hash_handle = {
-            let chunk_for_hash = chunk.clone();
+            let chunk_for_hash = buf[..n].to_vec();
             let mut h = std::mem::replace(&mut hasher, Sha256::new());
             tokio::task::spawn_blocking(move || {
                 h.update(&chunk_for_hash);
@@ -1084,7 +1081,10 @@ async fn client_upload_inner(
         };
 
         // While the hash task runs, push the chunk to the wire.
-        mux.send_data(handle.local_id, &chunk).await?;
+        // `buf` is not re-read until the next iteration, after both
+        // this send and the hash await complete, so there is no
+        // aliasing hazard.
+        mux.send_data(handle.local_id, &buf[..n]).await?;
         bytes_sent += n as u64;
 
         // v2.5: invoke progress callback (CLI uses this to drive
@@ -1181,15 +1181,17 @@ pub async fn client_upload_resume(
     }
 
     // Hash the local file's first `offset` bytes — this is what
-    // the server compares against its `.partial`.
+    // the server compares against its `.partial`. Keep the file
+    // open and positioned at `offset`, and fork the hasher, so the
+    // streaming loop below needs no second open + prefix re-read.
+    let mut file = fs::File::open(local_path).await?;
     let mut prefix_hasher = Sha256::new();
     {
-        let mut f = fs::File::open(local_path).await?;
         let mut remaining = offset;
         let mut buf = vec![0u8; COPY_CHUNK_SIZE];
         while remaining > 0 {
             let want = std::cmp::min(remaining as usize, buf.len());
-            let n = f.read(&mut buf[..want]).await?;
+            let n = file.read(&mut buf[..want]).await?;
             if n == 0 {
                 return Err(FileCopyError::Truncated {
                     got: offset - remaining,
@@ -1200,6 +1202,10 @@ pub async fn client_upload_resume(
             remaining -= n as u64;
         }
     }
+    // Fork the full-file hasher from the prefix state before
+    // finalizing, so the final digest still covers prefix + tail
+    // (matching the non-resume path) without re-reading the prefix.
+    let mut full_hasher = prefix_hasher.clone();
     let prefix_sha: [u8; 32] = prefix_hasher.finalize().into();
 
     let req = FileCopyRequest {
@@ -1213,25 +1219,8 @@ pub async fn client_upload_resume(
     let params = encode_request(&req)?;
     let mut handle = mux.open(FILECOPY_CHANNEL_TYPE, params).await?;
 
-    // Stream bytes from `offset` onward. We hash the full file
-    // (including the prefix the server already has) so the
-    // final SHA matches the non-resume path.
-    let mut full_hasher = Sha256::new();
-    let mut file = fs::File::open(local_path).await?;
-    {
-        // Re-hash prefix first.
-        let mut remaining = offset;
-        let mut buf = vec![0u8; COPY_CHUNK_SIZE];
-        while remaining > 0 {
-            let want = std::cmp::min(remaining as usize, buf.len());
-            let n = file.read(&mut buf[..want]).await?;
-            if n == 0 {
-                break;
-            }
-            full_hasher.update(&buf[..n]);
-            remaining -= n as u64;
-        }
-    }
+    // Stream bytes from `offset` onward; `file` is already
+    // positioned there and `full_hasher` already contains the prefix.
     let mut buf = vec![0u8; COPY_CHUNK_SIZE];
     loop {
         let n = file.read(&mut buf).await?;
@@ -1329,18 +1318,21 @@ async fn client_download_inner(
                 match chunk {
                     Some(c) => {
                         let chunk_len = c.len();
+                        // Share the received buffer with the hash
+                        // worker via Arc; no per-chunk deep copy.
+                        let c = std::sync::Arc::new(c);
                         // v2.4: kick off hash on a blocking thread,
                         // overlapping with the disk write.
                         let hash_handle = {
-                            let chunk_for_hash = c.clone();
+                            let chunk_for_hash = std::sync::Arc::clone(&c);
                             let mut h = std::mem::replace(&mut hasher, Sha256::new());
                             tokio::task::spawn_blocking(move || {
-                                h.update(&chunk_for_hash);
+                                h.update(&chunk_for_hash[..]);
                                 h
                             })
                         };
                         // Disk write while hash runs.
-                        file.write_all(&c).await?;
+                        file.write_all(&c[..]).await?;
                         // Reclaim updated hasher.
                         hasher = hash_handle.await.map_err(|e| {
                             io::Error::other(format!("hash worker join failed: {e}"))

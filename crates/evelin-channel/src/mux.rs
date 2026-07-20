@@ -582,9 +582,19 @@ async fn dispatch(
             }
         }
         ChannelMsg::Data { recipient_id, data } => {
-            let st = inner.state.lock().await;
-            if let Some(entry) = st.channels.get(&recipient_id) {
-                let _ = entry.data_tx.send(data).await;
+            // Clone the sender under the lock, then release it before
+            // awaiting: an mpsc send can block on a backpressured
+            // channel, and holding `state` across that await would
+            // stall every other mux state op (opens, remote-id
+            // lookups, closes) on every channel behind one slow
+            // consumer. reader_loop still awaits dispatch fully, so
+            // per-channel ordering is unchanged.
+            let tx = {
+                let st = inner.state.lock().await;
+                st.channels.get(&recipient_id).map(|e| e.data_tx.clone())
+            };
+            if let Some(tx) = tx {
+                let _ = tx.send(data).await;
             }
         }
         ChannelMsg::Eof { recipient_id } => {
@@ -617,10 +627,15 @@ async fn dispatch(
             want_reply,
             params,
         } => {
-            let st = inner.state.lock().await;
-            if let Some(entry) = st.channels.get(&recipient_id) {
-                let _ = entry
-                    .request_tx
+            // Same lock-discipline as the Data arm: clone the sender
+            // out, release `state`, then await the (possibly
+            // backpressured) send.
+            let tx = {
+                let st = inner.state.lock().await;
+                st.channels.get(&recipient_id).map(|e| e.request_tx.clone())
+            };
+            if let Some(tx) = tx {
+                let _ = tx
                     .send(InboundRequest {
                         request_type,
                         want_reply,
@@ -630,19 +645,25 @@ async fn dispatch(
             }
         }
         ChannelMsg::Success { recipient_id } => {
-            let st = inner.state.lock().await;
-            if let Some(entry) = st.channels.get(&recipient_id) {
-                if let Some(rt) = entry.reply_tx.as_ref() {
-                    let _ = rt.send(true).await;
-                }
+            let tx = {
+                let st = inner.state.lock().await;
+                st.channels
+                    .get(&recipient_id)
+                    .and_then(|e| e.reply_tx.clone())
+            };
+            if let Some(tx) = tx {
+                let _ = tx.send(true).await;
             }
         }
         ChannelMsg::Failure { recipient_id } => {
-            let st = inner.state.lock().await;
-            if let Some(entry) = st.channels.get(&recipient_id) {
-                if let Some(rt) = entry.reply_tx.as_ref() {
-                    let _ = rt.send(false).await;
-                }
+            let tx = {
+                let st = inner.state.lock().await;
+                st.channels
+                    .get(&recipient_id)
+                    .and_then(|e| e.reply_tx.clone())
+            };
+            if let Some(tx) = tx {
+                let _ = tx.send(false).await;
             }
         }
     }

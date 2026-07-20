@@ -916,6 +916,12 @@ async fn run_exec_with_agent(
                 match data {
                     Some(chunk) => {
                         let _ = stdout.write_all(&chunk).await;
+                        // Coalesce any already-queued chunks into a
+                        // single flush. Latency is unchanged: we flush
+                        // as soon as nothing more is immediately ready.
+                        while let Ok(chunk) = handle.data_rx.try_recv() {
+                            let _ = stdout.write_all(&chunk).await;
+                        }
                         let _ = stdout.flush().await;
                     }
                     None => break,
@@ -1051,6 +1057,12 @@ async fn run_shell(mux: &Mux, term: String, cols: u16, rows: u16) -> Result<i32>
                 match data {
                     Some(chunk) => {
                         let _ = stdout.write_all(&chunk).await;
+                        // Coalesce any already-queued chunks into a
+                        // single flush. Latency is unchanged: we flush
+                        // as soon as nothing more is immediately ready.
+                        while let Ok(chunk) = handle.data_rx.try_recv() {
+                            let _ = stdout.write_all(&chunk).await;
+                        }
                         let _ = stdout.flush().await;
                     }
                     None => break,
