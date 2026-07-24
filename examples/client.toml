@@ -10,5 +10,14 @@ server_addr        = "evelin.example.com:2200"
 identity_key       = "/home/you/.config/evelin/id.evelin"
 server_fingerprint = "0000000000000000000000000000000000000000000000000000000000000000"
 
+# Console output. The client is quiet by default (SSH-style): a
+# successful connection prints nothing but the remote session, and
+# only warnings/errors appear. Use `-v` / `-vv` / `-vvv` on the
+# command line for connection detail, or `-q` for errors only.
+# `log_format` selects the shape of whatever *is* logged.
+#
+#   log_format = "text"   # "text" (default) | "json"
+#
+# NOTE: `log_level` here is retained for back-compat but no longer
+# sets the client's console level — use -v/-q or RUST_LOG instead.
 log_format = "text"
-log_level  = "info"

@@ -31,13 +31,28 @@ pub struct ProgressConfig {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[allow(dead_code)] // Quiet/Verbose/VeryVerbose are reserved for v1.5 -q/-v/-vv flags
 pub enum Verbosity {
     Quiet,
     #[default]
     Normal,
     Verbose,
     VeryVerbose,
+}
+
+impl Verbosity {
+    /// Derive from the client's `-v` (count) and `-q` flags.
+    /// `-q` wins; otherwise 0 → Normal, 1 → Verbose, ≥2 → VeryVerbose.
+    pub fn from_flags(verbose: u8, quiet: bool) -> Self {
+        if quiet {
+            Verbosity::Quiet
+        } else {
+            match verbose {
+                0 => Verbosity::Normal,
+                1 => Verbosity::Verbose,
+                _ => Verbosity::VeryVerbose,
+            }
+        }
+    }
 }
 
 /// A handle for a single in-progress filecopy operation.
@@ -142,8 +157,9 @@ fn build_bar(total: u64, cfg: ProgressConfig) -> Option<Arc<ProgressBar>> {
         return None;
     }
     let pb = ProgressBar::new(total);
+    // scp-familiar layout: name, percent, transferred/total, rate, ETA.
     let style = ProgressStyle::with_template(
-        "{msg}\n  [{bar:30.cyan/blue}] {bytes}/{total_bytes} · {bytes_per_sec} · ETA {eta}",
+        "{msg}\n  [{bar:28.cyan/blue}] {percent:>3}% · {bytes}/{total_bytes} · {bytes_per_sec} · ETA {eta}",
     )
     .unwrap()
     .progress_chars("█▉▊▋▌▍▎▏ ");
@@ -230,6 +246,17 @@ mod tests {
         assert_eq!(fmt_duration(Duration::from_secs(45)), "45.0s");
         assert_eq!(fmt_duration(Duration::from_secs(125)), "2m 5s");
         assert_eq!(fmt_duration(Duration::from_secs(7325)), "2h 2m");
+    }
+
+    #[test]
+    fn verbosity_from_flags_mapping() {
+        assert_eq!(Verbosity::from_flags(0, false), Verbosity::Normal);
+        assert_eq!(Verbosity::from_flags(1, false), Verbosity::Verbose);
+        assert_eq!(Verbosity::from_flags(2, false), Verbosity::VeryVerbose);
+        assert_eq!(Verbosity::from_flags(9, false), Verbosity::VeryVerbose);
+        // -q wins regardless of -v count.
+        assert_eq!(Verbosity::from_flags(0, true), Verbosity::Quiet);
+        assert_eq!(Verbosity::from_flags(3, true), Verbosity::Quiet);
     }
 
     #[test]

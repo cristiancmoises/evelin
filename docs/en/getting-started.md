@@ -270,7 +270,20 @@ allow = ["uptime"]
 An empty or absent allow list denies exec entirely — that is the safe
 default. The allow list matches the command's `argv0`.
 
-Two client flags are useful here:
+By default the client is quiet, like `ssh`: a successful connection
+prints only the command's own output, nothing about the handshake. To
+see the connection lifecycle, add `-v` (repeatable):
+
+```bash
+evelin-client -v --config ~/.config/evelin/client.toml exec uptime
+# stderr: ... INFO evelin_client: handshake complete endpoint=... server_fingerprint=...
+```
+
+`-v` is INFO, `-vv` DEBUG, `-vvv` TRACE; `-q` shows errors only. All
+logs go to **stderr**, so the command's stdout stays clean for piping.
+A non-empty `RUST_LOG` overrides these.
+
+Two more client flags are useful here:
 
 - `--addr host:port` overrides `server_addr` from the config for a
   single run.

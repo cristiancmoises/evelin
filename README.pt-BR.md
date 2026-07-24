@@ -4,7 +4,7 @@
 
 Túnel seguro pós-quântico. Conjunto de ferramentas no molde do SSH, Rust, ML-KEM-1024 + ML-DSA-87 + ChaCha20-Poly1305.
 
-**Versão:** 4.2.0
+**Versão:** 4.3.0
 **Licença:** AGPL-3.0-or-later ou comercial (veja `NOTICE`)
 **Status:** autolançado; validado em produção contra 1× host Debian 12 exposto à internet desde a v2.0
 **Autor:** Cristian Cezar Moisés / SecurityOps · `sac@securityops.co`
@@ -12,6 +12,13 @@ Túnel seguro pós-quântico. Conjunto de ferramentas no molde do SSH, Rust, ML-
 **In English:** [`README.md`](README.md) · full docs at [`docs/en/`](docs/en/)
 **Projeto:** [`GOVERNANCE.md`](GOVERNANCE.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`ROADMAP.md`](ROADMAP.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — traduções em [`docs/pt-br/`](docs/pt-br/)
 **Guias:** [primeiros passos](docs/pt-br/getting-started.md) · [arquitetura](docs/pt-br/architecture.md) · [extensões](docs/pt-br/extensions.md) · [exemplos](docs/pt-br/examples.md) · [FAQ](docs/pt-br/faq.md)
+
+## Novidades da v4.3.0 (2026-07-24) — cliente silencioso por padrão, cópia estilo scp
+
+- **O cliente agora é silencioso por padrão, como o `ssh`.** Uma conexão bem-sucedida não imprime nada além da sessão remota; o antigo ruído `{"timestamp":…,"message":"handshake complete",…}` acabou. Use `-v`/`-vv`/`-vvv` para detalhes da conexão (INFO/DEBUG/TRACE, como `ssh -v`) ou `-q` para apenas erros. `RUST_LOG` ainda tem prioridade.
+- **Logs não vão mais para o stdout** (texto *e* json vão para o stderr), então a saída de `exec`/`pipe` e os dados de `cp` no stdout ficam limpos e encadeáveis. O formato de log padrão do cliente agora é `text` (legível); o **daemon servidor continua com `json` por padrão**.
+- **`cp` familiar ao scp:** `-q` silencia a barra de progresso/resumo, `-v` adiciona detalhe por arquivo, e a barra agora mostra uma porcentagem explícita (`[■■■…] 42% · 1.26 MiB/3.00 MiB · 118 MiB/s · ETA 0s`). As transferências continuam byte a byte idênticas e verificadas por BLAKE3 (`… BLAKE3 verified · Quantum-secured!`).
+- Apenas console/UX do lado do cliente — **nenhuma mudança de fio, formato, chave ou ticket; servidor intocado.** 440 testes / 0 falhas (executados duas vezes); clippy `-D warnings` limpo; verificado ao vivo com os binários de release.
 
 ## Novidades da v4.2.0 (2026-07-20) — documentação, desempenho, avisos de segurança
 

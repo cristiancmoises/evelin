@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-Answers reflect Evelin v4.2.0 (2026-07-20). Every answer below is grounded in a
+Answers reflect Evelin v4.3.0 (2026-07-24). Every answer below is grounded in a
 file in this repository — the source is named at the end of each answer. Where
 the honest answer is "no" or "not yet", that is what you will read.
 

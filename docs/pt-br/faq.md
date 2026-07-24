@@ -2,7 +2,7 @@
 
 # Perguntas frequentes
 
-As respostas refletem o Evelin v4.2.0 (2026-07-20). Toda resposta abaixo se
+As respostas refletem o Evelin v4.3.0 (2026-07-24). Toda resposta abaixo se
 baseia em um arquivo deste repositório — a fonte é indicada ao final de cada
 resposta. Quando a resposta honesta é "não" ou "ainda não", é isso que você vai
 ler.

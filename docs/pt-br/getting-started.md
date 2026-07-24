@@ -272,7 +272,21 @@ Uma lista de permissão vazia ou ausente nega o exec por completo — esse é
 o padrão seguro. A lista de permissão faz a correspondência com o `argv0`
 do comando.
 
-Duas flags do cliente são úteis aqui:
+Por padrão o cliente é silencioso, como o `ssh`: uma conexão
+bem-sucedida imprime apenas a saída do próprio comando, nada sobre o
+handshake. Para ver o ciclo de vida da conexão, adicione `-v`
+(repetível):
+
+```bash
+evelin-client -v --config ~/.config/evelin/client.toml exec uptime
+# stderr: ... INFO evelin_client: handshake complete endpoint=... server_fingerprint=...
+```
+
+`-v` é INFO, `-vv` é DEBUG, `-vvv` é TRACE; `-q` mostra apenas erros.
+Todos os logs vão para o **stderr**, então o stdout do comando fica
+limpo para encadeamento (pipe). Um `RUST_LOG` não vazio sobrepõe isso.
+
+Mais duas flags do cliente são úteis aqui:
 
 - `--addr host:port` sobrepõe o `server_addr` da configuração para uma
   única execução.

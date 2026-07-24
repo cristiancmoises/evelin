@@ -15,7 +15,31 @@ It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for
 digital signatures, both at NIST security level 5.
 .Sh OPTIONS
 .Bl -tag -width Ds
-.It  
+.It Fl v , Fl Fl verbose
+Increase verbosity (repeatable), like
+.Xr ssh 1 Ns 's
+.Fl v .
+By default the client is quiet: a successful connection prints
+nothing but the remote session itself, and only warnings and errors
+are shown.
+.Fl v
+shows the connection lifecycle (handshake, negotiated frame size,
+shell open) at INFO,
+.Fl vv
+adds DEBUG,
+.Fl vvv
+adds TRACE.  A non-empty
+.Ev RUST_LOG
+overrides this.
+.It Fl q , Fl Fl quiet
+Show errors only, and silence the
+.Cm cp
+progress bar and summary (like
+.Xr scp 1 Ns 's
+.Fl q ) .
+Mutually exclusive with
+.Fl v .
+.It
 --addr <ADDR> Override server_addr from config
 .It  
 --connect-timeout <CONNECT_TIMEOUT> Connection timeout, in seconds
@@ -29,7 +53,9 @@ digital signatures, both at NIST security level 5.
 .It Ev EVELIN_LIB
 Override library path for SDK consumers.
 .It Ev RUST_LOG
-Standard tracing-subscriber filter.
+Standard tracing-subscriber filter.  When set (non-empty) it
+overrides the level implied by
+.Fl v Ns / Ns Fl q .
 .El
 .Sh SECURITY
 evelin uses post-quantum cryptography (ML-KEM-1024 + ML-DSA-87).

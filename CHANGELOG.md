@@ -2,6 +2,72 @@
 
 All notable changes to Evelin are documented here.
 
+## v4.3.0 — 2026-07-24
+
+**Client UX release: quiet-by-default connections and an
+scp-familiar file copy.** No wire-protocol, on-disk-format, key, or
+ticket change — this is client-side console/UX behaviour only, and
+the server is untouched. No third-party cryptographic audit has been
+performed (see `SECURITY.md`).
+
+### Quiet by default, verbose on request (like `ssh`)
+
+Previously the client emitted its connection lifecycle
+(`handshake complete`, `interactive shell open`, negotiated frame
+size, …) at INFO, and — because the default log format was `json` —
+those structured lines were written to **stdout**, so an interactive
+shell or a piped command was buried under log noise such as
+`{"timestamp":…,"message":"handshake complete",…}`.
+
+- **The client is now quiet by default.** A successful connection
+  prints nothing but the remote session itself; only warnings and
+  errors are shown. `evelin-client … shell` now looks like
+  `ssh user@host`.
+- **`-v` / `-vv` / `-vvv` opt into detail** (repeatable, like
+  `ssh -v`): `-v` shows the lifecycle at INFO, `-vv` adds DEBUG,
+  `-vvv` adds TRACE. `-q` shows errors only. A non-empty `RUST_LOG`
+  still overrides everything, for power users.
+- **Logs never touch stdout anymore.** All console logging — text
+  *and* json — goes to stderr, so `exec`/`pipe` output and `cp` data
+  on stdout stay clean and pipeable.
+- **The client's default log format is now `text`** (human-readable),
+  not `json`; set `log_format = "json"` in `client.toml` for
+  machine-parseable client logs. The **server daemon still defaults
+  to `json`** — production log shippers are unaffected. The client's
+  console level is now controlled by `-v`/`-q` (or `RUST_LOG`); the
+  `log_level` field in `client.toml` is retained for back-compat but
+  no longer sets it.
+
+### scp-familiar file copy
+
+- `evelin-client cp` now honours `-q` (silent: no progress bar, no
+  summary) and `-v` (per-file detail), wiring up the verbosity that
+  was previously stubbed out.
+- The progress bar gained an explicit percentage column, matching the
+  shape operators expect from `scp`
+  (`[■■■…] 42% · 1.26 MiB/3.00 MiB · 118 MiB/s · ETA 0s`). The success
+  summary keeps its integrity/security note
+  (`… BLAKE3 verified · Quantum-secured!`). Transfers remain
+  byte-identical and BLAKE3-verified; the security properties are
+  unchanged.
+
+### Migration
+
+Purely additive on the command line. Scripts that parsed the client's
+json log lines from **stdout** must either read them from **stderr**
+now, or pass `-v` (json still available via `log_format = "json"`).
+Interactive users need do nothing.
+
+### Verification
+
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean.
+- `cargo test --workspace --release`: 440 passed, 0 failed, run twice.
+- Live end-to-end with the release binaries: default `exec`/`shell`
+  emit a clean stdout with an empty stderr; `-v` shows the text
+  lifecycle on stderr with stdout still clean; `cp` of a 3 MiB file
+  is byte-identical with the progress summary on stderr, and `-q`
+  makes it silent.
+
 ## v4.2.0 — 2026-07-20
 
 **Source-level release: documentation, allocation-reducing

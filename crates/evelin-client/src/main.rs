@@ -110,6 +110,20 @@ struct Args {
     #[arg(short, long)]
     config: PathBuf,
 
+    /// Increase verbosity (repeatable), like `ssh -v`. By default the
+    /// client is quiet — only warnings and errors are shown, so an
+    /// interactive shell looks like `ssh user@host`. `-v` shows the
+    /// connection lifecycle (handshake, negotiated frame size, shell
+    /// open) at INFO, `-vv` adds DEBUG, `-vvv` adds TRACE. Overridden
+    /// by the `RUST_LOG` environment variable when set.
+    #[arg(short = 'v', long, action = clap::ArgAction::Count, global = true)]
+    verbose: u8,
+
+    /// Quiet: show errors only, and silence the `cp` progress bar and
+    /// summary. Like `ssh -q` / `scp -q`. Mutually exclusive with -v.
+    #[arg(short = 'q', long, global = true, conflicts_with = "verbose")]
+    quiet: bool,
+
     /// Override server_addr from config.
     #[arg(long)]
     addr: Option<String>,
@@ -301,17 +315,47 @@ enum Cmd {
     },
 }
 
+/// Map the CLI verbosity flags to a tracing filter, SSH-style.
+/// Default (no flags) is `warn` so a successful connection prints
+/// nothing but the remote session itself.
+fn verbosity_level(verbose: u8, quiet: bool) -> &'static str {
+    if quiet {
+        "error"
+    } else {
+        match verbose {
+            0 => "warn",
+            1 => "info",
+            2 => "debug",
+            _ => "trace",
+        }
+    }
+}
+
 fn install_logging(format: &str, filter: &str) {
     use tracing_subscriber::EnvFilter;
-    let env = EnvFilter::try_new(filter).unwrap_or_else(|_| EnvFilter::new("info"));
-    let builder = tracing_subscriber::fmt().with_env_filter(env);
+    // A non-empty `RUST_LOG` wins, so power users keep full control;
+    // otherwise use the level derived from -v/-q. (We must check the
+    // var explicitly: `try_from_default_env` returns an empty filter
+    // that suppresses everything when `RUST_LOG` is unset, which would
+    // swallow the -v output.)
+    let env = match std::env::var("RUST_LOG") {
+        Ok(v) if !v.trim().is_empty() => {
+            EnvFilter::try_new(&v).unwrap_or_else(|_| EnvFilter::new(filter))
+        }
+        _ => EnvFilter::new(filter),
+    };
+    // Always write to stderr so subcommand stdout (piped command
+    // output, `cp` data) stays clean — this applies to json too,
+    // which previously leaked structured logs onto stdout.
+    let builder = tracing_subscriber::fmt()
+        .with_env_filter(env)
+        .with_writer(std::io::stderr);
     match format {
         "json" => {
             builder.json().init();
         }
         _ => {
-            // Send logs to stderr so subcommand stdout stays clean.
-            builder.with_writer(std::io::stderr).init();
+            builder.init();
         }
     }
 }
@@ -319,6 +363,12 @@ fn install_logging(format: &str, filter: &str) {
 fn main() -> Result<()> {
     let args = Args::parse();
     let cfg = ClientConfig::load(&args.config)?;
+    // Install logging first so warnings below are captured. The
+    // console level comes from -v/-q (quiet by default, SSH-style);
+    // `log_format` still selects text vs. json. The config's
+    // `log_level` is retained for back-compat but no longer sets the
+    // client's console level — use -v/-q or `RUST_LOG` instead.
+    install_logging(&cfg.log_format, verbosity_level(args.verbose, args.quiet));
     // v4.1: validate protocol-negotiation settings once, before any
     // connection (incl. ProxyJump hops, which reuse this cfg).
     validate_protocol_settings(cfg.max_protocol_version, cfg.max_frame_kib)?;
@@ -328,7 +378,6 @@ fn main() -> Result<()> {
             "max_frame_kib is only used by protocol v2; set max_protocol_version = 2 for it to take effect"
         );
     }
-    install_logging(&cfg.log_format, &cfg.log_level);
 
     // These subcommands don't open a connection — handle them
     // up front and return.
@@ -541,7 +590,8 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
         Some(Cmd::Exec { argv }) => run_exec_with_agent(&mux, argv, args.forward_agent).await,
         Some(Cmd::Shell { term, cols, rows }) => run_shell(&mux, term, cols, rows).await,
         Some(Cmd::Cp { src, dst, mode, resume, resume_from_bytes }) => {
-            run_cp(&mux, &src, &dst, mode, resume, resume_from_bytes).await
+            let verbosity = progress::Verbosity::from_flags(args.verbose, args.quiet);
+            run_cp(&mux, &src, &dst, mode, resume, resume_from_bytes, verbosity).await
         }
         Some(Cmd::Forward { local }) => run_forward(mux, &local).await,
         Some(Cmd::ReverseForward { remote, bind_host }) => {
@@ -1102,8 +1152,9 @@ async fn run_cp(
     mode: u32,
     resume: bool,
     resume_from_bytes: u64,
+    verbosity: progress::Verbosity,
 ) -> Result<i32> {
-    let cfg = progress::ProgressConfig::default();
+    let cfg = progress::ProgressConfig { verbosity };
     match (parse_remote(src), parse_remote(dst)) {
         (None, Some(remote_dst)) => {
             let local = Path::new(src);

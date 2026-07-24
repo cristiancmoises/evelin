@@ -2,7 +2,7 @@
 
 Post-quantum secure tunnel. SSH-shaped toolchain, Rust, ML-KEM-1024 + ML-DSA-87 + ChaCha20-Poly1305.
 
-**Version:** 4.2.0
+**Version:** 4.3.0
 **License:** AGPL-3.0-or-later or commercial (see `NOTICE`)
 **Status:** self-released; production-validated against 1× internet-exposed Debian 12 host since v2.0
 **Author:** Cristian Cezar Moisés / SecurityOps · `sac@securityops.co`
@@ -10,6 +10,13 @@ Post-quantum secure tunnel. SSH-shaped toolchain, Rust, ML-KEM-1024 + ML-DSA-87 
 **Project:** [`GOVERNANCE.md`](GOVERNANCE.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`ROADMAP.md`](ROADMAP.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 **Guides:** [getting started](docs/en/getting-started.md) · [architecture](docs/en/architecture.md) · [extensions](docs/en/extensions.md) · [examples](docs/en/examples.md) · [FAQ](docs/en/faq.md)
 **Em português (secundário):** [`README.pt-BR.md`](README.pt-BR.md) · [`docs/pt-br/`](docs/pt-br/)
+
+## What's new in v4.3.0 (2026-07-24) — quiet-by-default client, scp-like copy
+
+- **The client is now quiet by default, like `ssh`.** A successful connection prints nothing but the remote session; the old `{"timestamp":…,"message":"handshake complete",…}` noise is gone. Use `-v`/`-vv`/`-vvv` for connection detail (INFO/DEBUG/TRACE, like `ssh -v`) or `-q` for errors only. `RUST_LOG` still overrides.
+- **Logs never touch stdout anymore** (text *and* json go to stderr), so `exec`/`pipe` output and `cp` data stay clean and pipeable. The client's default log format is now human-readable `text`; the **server daemon still defaults to `json`**.
+- **scp-familiar `cp`:** `-q` silences the progress bar/summary, `-v` adds per-file detail, and the bar now shows an explicit percentage (`[■■■…] 42% · 1.26 MiB/3.00 MiB · 118 MiB/s · ETA 0s`). Transfers stay byte-identical and BLAKE3-verified (`… BLAKE3 verified · Quantum-secured!`).
+- Client-side console/UX only — **no wire, format, key, or ticket change; server untouched.** 440 tests / 0 failures (run twice); clippy `-D warnings` clean; verified live with the release binaries.
 
 ## What's new in v4.2.0 (2026-07-20) — docs, perf, advisory bumps
 

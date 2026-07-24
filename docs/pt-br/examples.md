@@ -429,10 +429,23 @@ A direção de download usa o mesmo prefixo `remote:` na *origem*:
 evelin-client --config ~/.config/evelin/client.toml cp remote:/tmp/report.txt ./
 ```
 
+Em um TTY, o `cp` mostra uma barra de progresso estilo scp no **stderr** —
+porcentagem, transferido/total, taxa e ETA — seguida de um resumo de uma
+linha (`… BLAKE3 verified · Quantum-secured!`). Ele respeita a verbosidade:
+`-q` silencia a barra e o resumo por completo (apenas erros, como
+`scp -q`), e `-v` adiciona detalhe por arquivo. Como o progresso e os logs
+vão para o stderr, os bytes transferidos no stdout ficam limpos.
+
+```sh
+# silencioso: sem barra, sem resumo — apenas erros
+evelin-client -q --config ~/.config/evelin/client.toml cp ./big.iso remote:/srv/
+```
+
 > **Nota de fundamentação.** O quickstart do `README.md` mostra a forma de
 > upload (`cp ./local.txt remote:/tmp/`) literalmente; a forma de download acima
 > aplica a mesma convenção de prefixo `remote:` à origem e não é mostrada
-> literalmente no quickstart.
+> literalmente no quickstart. As flags `-q`/`-v` e o formato da barra de
+> progresso seguem `crates/evelin-client/src/progress.rs`.
 
 O filecopy deve estar habilitado no lado do servidor. Conforme o crate de
 configuração (`crates/evelin-config/src/lib.rs`, `FileCopyPolicyCfg` com

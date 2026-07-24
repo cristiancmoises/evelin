@@ -687,13 +687,23 @@ pub struct ClientConfig {
     #[serde(default)]
     pub known_hosts: Option<PathBuf>,
 
-    /// Logging format.
-    #[serde(default = "default_log_format")]
+    /// Logging format. The client defaults to human-readable `text`
+    /// (whereas the server daemon defaults to `json`): interactive
+    /// use wants readable output, and structured logs previously
+    /// leaked onto stdout. Set `json` for machine-parseable client
+    /// logs. The client's console level is set by `-v`/`-q`, not by
+    /// `log_level` below.
+    #[serde(default = "default_client_log_format")]
     pub log_format: String,
 
-    /// Logging filter.
+    /// Retained for back-compat; no longer sets the client's console
+    /// level (use `-v`/`-q` or `RUST_LOG`).
     #[serde(default = "default_log_level")]
     pub log_level: String,
+}
+
+fn default_client_log_format() -> String {
+    "text".into()
 }
 
 fn default_bind() -> String {

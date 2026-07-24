@@ -1,7 +1,7 @@
 # Extensions and capability negotiation
 
 This page describes Evelin's extension architecture exactly as it exists in
-the v4.2.0 source tree. Two separate things in the codebase have, at
+the v4.3.0 source tree. Two separate things in the codebase have, at
 different times, been called "extensions"; this document keeps them
 distinct because they are wired very differently:
 
