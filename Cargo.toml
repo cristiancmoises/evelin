@@ -20,6 +20,7 @@ members = [
     "crates/evelin-metrics",
     "crates/evelin-platform",
     "crates/evelin-loom-tests",
+    "crates/evelin-cell",
 ]
 
 [workspace.package]
@@ -95,6 +96,7 @@ evelin-config = { path = "crates/evelin-config" }
 evelin-keys = { path = "crates/evelin-keys" }
 evelin-channel = { path = "crates/evelin-channel" }
 evelin-session = { path = "crates/evelin-session" }
+evelin-cell = { path = "crates/evelin-cell" }
 
 [profile.release]
 opt-level = 3
