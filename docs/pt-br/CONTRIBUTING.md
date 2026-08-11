@@ -153,15 +153,21 @@ O Evelin tem licença dupla: AGPL-3.0-or-later por padrão, com uma licença
 comercial disponível junto ao detentor dos direitos autorais. Leia o `NOTICE`
 antes de contribuir — ele é a declaração autoritativa.
 
-Em linguagem simples: ao contribuir (via pull request ou qualquer outro meio),
-você concorda que sua contribuição é licenciada sob os mesmos termos de licença
-dupla do resto do projeto. Isso significa que sua contribuição é distribuída sob
-a AGPL-3.0-or-later, e o detentor dos direitos autorais também pode distribuí-la
-a licenciados comerciais sob a licença comercial descrita no `NOTICE`. O `NOTICE`
-adicionalmente reserva o direito de relicenciar a obra combinada sob termos
-open-source futuros que sejam ao menos tão copyleft quanto a AGPL. Não há um CLA
-separado a assinar; o sign-off do DCO mais este parágrafo são o arranjo
-completo. Se você não puder concordar com isso, por favor não submeta código.
+O sign-off do DCO comprova que você tem o direito de submeter a alteração sob a
+licença open-source indicada pelo projeto. Ele não transfere seus direitos
+autorais e, por si só, não concede à Security Ops o direito de oferecer sua
+contribuição sob contrato comercial proprietário. Até que o projeto e o
+contribuidor assinem um contrato separado com autorização adequada para
+relicenciamento comercial, a contribuição deve ser tratada como somente AGPL
+na contabilização da opção comercial. Os mantenedores precisam registrar essa
+fronteira e não podem apresentar direitos de terceiros não concedidos como
+licenciados comercialmente.
+
+Se você deseja que uma contribuição seja considerada para as duas opções,
+entre em contato com `sac@securityops.co` antes do envio para combinar termos
+explícitos por escrito. Uma contribuição AGPL ainda pode ser considerada sem
+essa concessão, mas não pode entrar em uma build comercialmente licenciada sem
+resolver os direitos separadamente.
 
 ## Reportando problemas de segurança
 

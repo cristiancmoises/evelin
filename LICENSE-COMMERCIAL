@@ -1,32 +1,36 @@
-                   EVELIN COMMERCIAL LICENSE — TEMPLATE
+EVELIN COMMERCIAL LICENSING NOTICE
 
-This file is a placeholder. Evelin is dual-licensed: AGPL-3.0-or-later
-or a commercial license suitable for closed-source / embedded use.
+Evelin first-party source identified by the SPDX expression
 
-To obtain a commercial license, contact:
+  AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 
-  SecurityOps
+is available under either the GNU Affero General Public License, version 3 or
+any later version, or a separate written commercial agreement executed by the
+applicable copyright holder and the licensee.
+
+THIS FILE IS NOT A COMMERCIAL LICENSE GRANT. It contains no permission to use,
+copy, modify, distribute, embed, sublicense, or operate Evelin outside the
+AGPL. Those rights arise only from a separately executed commercial agreement.
+If no such agreement has been executed, recipients may rely on the AGPL option
+for the identified source, subject to that license's terms.
+
+Commercial terms are negotiated for the specific product, service, version,
+distribution model, and deployment. No support level, warranty, patent grant,
+indemnification, trademark permission, price, term, transfer right, or
+closed-source distribution right is promised by this notice.
+
+This commercial option covers only rights owned or controlled by the licensor.
+It does not relicense RustCrypto crates, OpenSSL or other system libraries,
+GNU/Linux components, SDK dependencies, vendored code, generated bindings, or
+any other third-party work. Each dependency and separately noticed file keeps
+its own license, and a commercial licensee remains responsible for those
+terms.
+
+Commercial licensing inquiries:
+
+  Security Ops
   sac@securityops.co
-  https://securityops.co
 
-The commercial license terms are negotiated per-deployment and depend
-on your scale, environment, and support requirements. Typical terms:
-
-  - Perpetual, non-transferable license to use Evelin in your product
-    or service.
-  - No copyleft obligation (you may ship Evelin in closed-source
-    binaries).
-  - Optional support contract with response-time SLAs.
-  - Optional indemnification clause for AGPL contamination claims.
-  - Exclusion of derivative-work obligations on your code that
-    statically links Evelin.
-
-The commercial license does NOT grant rights to:
-
-  - Re-license Evelin under terms other than what SecurityOps grants
-    you specifically.
-  - Use the "Evelin" name, logo, or branding for derivative products
-    without separate trademark agreement.
-  - Distribute the source code of Evelin under non-AGPL terms.
-
-For inquiries: sac@securityops.co
+Include the intended use, distribution model, deployment scale, and exact
+Evelin version or commit. Do not include private keys, credentials, customer
+data, or other secrets.

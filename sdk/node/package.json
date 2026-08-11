@@ -4,7 +4,7 @@
   "description": "Node.js SDK for the evelin post-quantum secure communication protocol",
   "main": "index.js",
   "types": "index.d.ts",
-  "license": "AGPL-3.0-or-later",
+  "license": "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial",
   "author": "SecurityOps <sac@securityops.co>",
   "homepage": "https://securityops.co/evelin",
   "repository": {

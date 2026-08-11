@@ -286,9 +286,12 @@ A v1.1.0 é **autolançada**. O mantenedor a implantou na própria infraestrutur
 Licenciamento duplo:
 
 - **AGPL-3.0-or-later** — software livre, com copyleft forte para uso em rede. Fonte: `LICENSE-AGPL-3.0`.
-- **Licença comercial** — para usos incompatíveis com a AGPL (incorporação em código fechado, serviço modificado sem divulgação do código-fonte, organizações que não podem aceitar a AGPL). Contato: `sac@securityops.co`.
+- **Contrato comercial separado** — para código próprio do Evelin quando o uso pretendido for incompatível com a AGPL. Os direitos existem apenas em contrato escrito assinado pelo titular dos direitos aplicável e pelo licenciado. Contato: `sac@securityops.co`.
 
-Veja `NOTICE` para a explicação completa em linguagem simples. A licença comercial existe porque o autor escreveu este código e quer ser pago quando empresas construírem negócios em cima dele. Uso individual / hobbista / de pesquisa / sem fins lucrativos / corporativo interno é totalmente coberto pela AGPL — nenhum pagamento é exigido.
+`LICENSE-COMMERCIAL` é um aviso de consulta e escopo, não uma concessão pública
+de licença comercial. Ele não relicencia dependências nem código de terceiros.
+Consulte `NOTICE` para o escopo; o texto da AGPL, e não este resumo, rege o uso
+pela opção pública.
 
 
 ## Relatando problemas de segurança
