@@ -1,239 +1,151 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
-#
-# Release workflow for Evelin. Triggered by pushing a v*.*.*
-# tag. Produces:
-#   - Cross-platform release archives with SHA-256 manifests
-#   - A Docker image pushed to the Forgejo container registry
-#
-# This is the v0.1 release process: single-signer (the
-# pusher's CI-time keypair). The multi-signer release process
-# from the v51-v56 sprint packages is the target for v1.0; it
-# is not implemented here.
-
-name: release
+# Build reviewable artifacts only. Operators add the manually cross-built
+# Android/FreeBSD assets, verify the complete set, then publish the release.
+name: release-artifacts
 
 on:
-  push:
-    tags:
-      - "v*.*.*"
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Tag to release (e.g. v0.1.0)"
+      ref:
+        description: "Commit, branch, or tag to build (for example v4.4.0)"
         required: true
+        default: master
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: 1.93.0
 
 jobs:
   binaries:
-    name: build / ${{ matrix.target }}
+    name: build / ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: x86_64-unknown-linux-musl
+            platform: linux-x86_64-musl
             os: ubuntu-latest
-            archive: tar.gz
-          - target: aarch64-unknown-linux-musl
-            os: ubuntu-latest
-            archive: tar.gz
-            cross: true
           - target: x86_64-apple-darwin
+            platform: macos-x86_64
             os: macos-latest
-            archive: tar.gz
+            deployment_target: "10.14"
           - target: aarch64-apple-darwin
+            platform: macos-aarch64
             os: macos-latest
-            archive: tar.gz
+            deployment_target: "11.0"
           - target: x86_64-pc-windows-gnu
+            platform: windows-x86_64
             os: ubuntu-latest
-            archive: zip
-            cross: true
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust
+        with:
+          ref: ${{ github.event.inputs.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned Rust toolchain
         run: |
-          rustup toolchain install stable
-          rustup target add ${{ matrix.target }}
-          rustup default stable
-      - name: Install musl-tools
-        if: contains(matrix.target, 'musl') && matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - name: Install cross-compile toolchains
-        if: matrix.cross == true
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup target add --toolchain "$RUST_TOOLCHAIN" '${{ matrix.target }}'
+      - name: Install Linux packaging tools
+        if: matrix.platform == 'linux-x86_64-musl'
         run: |
-          if [[ "${{ matrix.target }}" == "aarch64-unknown-linux-musl" ]]; then
-            sudo apt-get install -y gcc-aarch64-linux-gnu
-            echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
-            echo "CC_aarch64_unknown_linux_musl=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
-          fi
-          if [[ "${{ matrix.target }}" == "x86_64-pc-windows-gnu" ]]; then
-            sudo apt-get install -y gcc-mingw-w64-x86-64
-          fi
+          sudo apt-get update
+          sudo apt-get install -y musl-tools dpkg-dev rpm
+      - name: Install Windows cross compiler
+        if: matrix.platform == 'windows-x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+          echo 'CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc' >> "$GITHUB_ENV"
       - name: Build release binaries
-        run: cargo build --release --workspace --target ${{ matrix.target }}
-      - name: Package
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.deployment_target }}
+        run: |
+          set -euo pipefail
+          packages=(-p evelin-server -p evelin-client)
+          if [[ '${{ matrix.platform }}' != windows-* ]]; then
+            packages+=(-p evelin-capi)
+          fi
+          if [[ '${{ matrix.platform }}' == linux-* ]]; then
+            packages+=(-p evelin-agent)
+          fi
+          cargo +"$RUST_TOOLCHAIN" build --locked --release \
+            --target '${{ matrix.target }}' "${packages[@]}"
+      - name: Set relocatable macOS library identity
+        if: startsWith(matrix.platform, 'macos-')
+        run: |
+          install_name_tool -id @rpath/libevelin.dylib \
+            'target/${{ matrix.target }}/release/libevelin.dylib'
+          codesign --force --sign - 'target/${{ matrix.target }}/release/libevelin.dylib'
+          codesign --verify --verbose=2 'target/${{ matrix.target }}/release/libevelin.dylib'
+      - name: Package binaries and bilingual documentation
+        run: |
+          python3 scripts/package-release.py \
+            --bin-dir 'target/${{ matrix.target }}/release' \
+            --platform '${{ matrix.platform }}' --out dist \
+            --toolchain "$RUST_TOOLCHAIN"
+      - name: Build Linux deb and rpm packages
+        if: matrix.platform == 'linux-x86_64-musl'
+        run: |
+          set -euo pipefail
+          cargo +"$RUST_TOOLCHAIN" install --locked --version 3.7.0 cargo-deb
+          cargo +"$RUST_TOOLCHAIN" install --locked --version 0.21.0 cargo-generate-rpm
+          for package in evelin-server evelin-client evelin-agent; do
+            cargo +"$RUST_TOOLCHAIN" deb -p "$package" --no-build --no-strip --locked \
+              --target '${{ matrix.target }}' --output dist/
+            cargo +"$RUST_TOOLCHAIN" generate-rpm -p "crates/$package" \
+              --target '${{ matrix.target }}' --auto-req builtin --output dist/
+          done
+          for package in dist/*.deb; do dpkg-deb --info "$package"; done
+          for package in dist/*.rpm; do rpm -qpl "$package"; done
+          python3 - <<'CHECKSUMS'
+          import hashlib
+          from pathlib import Path
+          for package in sorted(Path("dist").iterdir()):
+              if package.suffix in (".deb", ".rpm"):
+                  digest = hashlib.sha256(package.read_bytes()).hexdigest()
+                  package.with_name(package.name + ".sha256").write_text(f"{digest}  {package.name}\n")
+          CHECKSUMS
+      - name: Upload build artifacts for verification
+        uses: forgejo/upload-artifact@v4
+        with:
+          name: evelin-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  source:
+    name: tracked source archive
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package tracked source and Cargo.lock
         shell: bash
         run: |
-          set -e
-          BIN_EXT=""
-          if [[ "${{ matrix.target }}" == *"windows"* ]]; then BIN_EXT=".exe"; fi
-          OUTDIR=evelin-${{ github.ref_name }}-${{ matrix.target }}
-          mkdir -p "$OUTDIR"
-          for b in evelin-server evelin-client evelin-keygen evelin-multisig-verify; do
-            cp "target/${{ matrix.target }}/release/${b}${BIN_EXT}" "$OUTDIR/"
-          done
-          cp README.md INSTALL.md LICENSE-AGPL-3.0 SECURITY.md CHANGELOG.md "$OUTDIR/"
-          cp -r examples "$OUTDIR/examples"
-          if [[ "${{ matrix.archive }}" == "tar.gz" ]]; then
-            tar --sort=name --owner=0 --group=0 --numeric-owner \
-                -czf "${OUTDIR}.tar.gz" "$OUTDIR"
-            sha256sum "${OUTDIR}.tar.gz" > "${OUTDIR}.tar.gz.sha256"
-          else
-            zip -r "${OUTDIR}.zip" "$OUTDIR"
-            sha256sum "${OUTDIR}.zip" > "${OUTDIR}.zip.sha256"
-          fi
-      - name: Upload artifact
+          set -euo pipefail
+          version=$(python3 -c 'import pathlib,tomllib; print(tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"])')
+          mkdir -p dist
+          archive="evelin-v${version}-source.tar.gz"
+          git archive --format=tar --prefix="evelin-v${version}-source/" HEAD \
+            | gzip -n > "dist/$archive"
+          (cd dist && sha256sum "$archive" > "$archive.sha256")
+      - name: Upload tracked source
         uses: forgejo/upload-artifact@v4
         with:
-          name: ${{ matrix.target }}
-          path: |
-            evelin-*.tar.gz
-            evelin-*.zip
-            evelin-*.sha256
+          name: evelin-source
+          path: dist/*
           if-no-files-found: error
-
-  docker:
-    name: docker image
-    runs-on: ubuntu-latest
-    needs: [binaries]
-    permissions:
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Log in to Forgejo container registry
-        run: echo "${{ secrets.FORGEJO_TOKEN }}" | docker login forgejo.securityops.co -u "${{ github.actor }}" --password-stdin
-      - name: Build image
-        run: |
-          docker build -t forgejo.securityops.co/evelin/evelin:${{ github.ref_name }} \
-                       -t forgejo.securityops.co/evelin/evelin:latest \
-                       .
-      - name: Push image
-        run: |
-          docker push forgejo.securityops.co/evelin/evelin:${{ github.ref_name }}
-          docker push forgejo.securityops.co/evelin/evelin:latest
-
-  packages:
-    name: deb / rpm packages
-    runs-on: ubuntu-latest
-    needs: binaries
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-      - name: Install cargo-deb and cargo-generate-rpm
-        run: |
-          cargo install --locked cargo-deb
-          cargo install --locked cargo-generate-rpm
-      - name: Build release binaries
-        run: |
-          cargo build --workspace --release \
-            --features evelin-server/pty-shell,evelin-session/pty-shell
-      - name: Build .deb packages
-        run: |
-          mkdir -p dist/deb
-          cargo deb -p evelin-server --no-build --output dist/deb/
-          cargo deb -p evelin-client --no-build --output dist/deb/
-          cargo deb -p evelin-agent  --no-build --output dist/deb/
-      - name: Build .rpm packages
-        run: |
-          mkdir -p dist/rpm
-          cargo generate-rpm -p crates/evelin-server -o dist/rpm/
-          cargo generate-rpm -p crates/evelin-client -o dist/rpm/
-          cargo generate-rpm -p crates/evelin-agent  -o dist/rpm/
-      - name: Verify package contents
-        run: |
-          for d in dist/deb/*.deb; do
-            echo "=== $d ==="
-            dpkg-deb --contents "$d" | head -40
-          done
-          for r in dist/rpm/*.rpm; do
-            echo "=== $r ==="
-            rpm -qlp "$r" | head -40
-          done
-      - name: Upload package artifacts
-        uses: forgejo/upload-artifact@v4
-        with:
-          name: packages
-          path: dist/
-
-  homebrew-tap-update:
-    name: update homebrew tap
-    runs-on: ubuntu-latest
-    needs: publish
-    if: startsWith(github.ref, 'refs/tags/v')
-    steps:
-      - uses: actions/checkout@v4
-      - name: Compute source tarball SHA
-        id: sha
-        run: |
-          # The release job published the source tarball; fetch
-          # it and compute its SHA-256 for the formula.
-          TAG="${{ github.ref_name }}"
-          curl -L -o /tmp/src.tar.gz \
-            "https://forgejo.securityops.co/evelin/evelin/releases/download/${TAG}/evelin-${TAG}-source.tar.gz"
-          SHA=$(sha256sum /tmp/src.tar.gz | cut -d' ' -f1)
-          VERSION="${TAG#v}"
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-      - name: Rewrite formula
-        run: |
-          sed -i \
-            -e "s/^  version \".*\"/  version \"${{ steps.sha.outputs.version }}\"/" \
-            -e "s/^  sha256 \".*\"/  sha256 \"${{ steps.sha.outputs.sha }}\"/" \
-            packaging/homebrew/evelin.rb
-          cat packaging/homebrew/evelin.rb
-      - name: Push to tap repo
-        env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          # Clones forgejo.securityops.co/evelin/homebrew-evelin,
-          # copies the rewritten formula, commits, pushes.
-          git clone --depth 1 \
-            "https://x-token:${TAP_TOKEN}@forgejo.securityops.co/evelin/homebrew-evelin.git" \
-            /tmp/tap
-          cp packaging/homebrew/evelin.rb /tmp/tap/Formula/evelin.rb
-          cd /tmp/tap
-          git config user.email "release-bot@securityops.co"
-          git config user.name  "Evelin release bot"
-          git add Formula/evelin.rb
-          git commit -m "evelin ${{ steps.sha.outputs.version }}" || echo "no changes"
-          git push origin HEAD
-
-  publish:
-    name: publish release
-    runs-on: ubuntu-latest
-    needs: [binaries, docker, packages]
-    steps:
-      - uses: actions/checkout@v4
-      - name: Download all artifacts
-        uses: forgejo/download-artifact@v4
-        with:
-          path: ./dist
-      - name: Combine SHA-256 manifest
-        run: |
-          set -e
-          mkdir -p release
-          find ./dist -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} release/ \;
-          ( cd release && sha256sum * | sort > SHA256SUMS )
-          cat release/SHA256SUMS
-      - name: Create release
-        uses: forgejo/forgejo-release@v2
-        with:
-          direction: upload
-          tag: ${{ github.ref_name }}
-          release-dir: release
-          token: ${{ secrets.FORGEJO_TOKEN }}
+          retention-days: 30

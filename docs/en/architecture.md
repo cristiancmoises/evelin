@@ -9,7 +9,7 @@ written against wire version `0x01`).
 
 ## Workspace layout
 
-The Cargo workspace has 19 member crates under `crates/`:
+The Cargo workspace has 20 member crates under `crates/`:
 
 | Crate | Role |
 |---|---|
@@ -21,7 +21,7 @@ The Cargo workspace has 19 member crates under `crates/`:
 | `evelin-negotiation` | v4 transcript-bound capability negotiation for protocol v2 (downgrade-resistant by construction). |
 | `evelin-record` | Record layer: length-prefixed framing over an authenticated AEAD, with forward-secret key ratcheting. |
 | `evelin-channel` | Channel multiplexing layer: sessions, port forwarding, agent forwarding over one record stream. |
-| `evelin-session` | Session/exec/PTY/forward/filecopy channel handlers built on `evelin-channel`. |
+| `evelin-session` | Session/exec/PTY/forward/filecopy/fixed-export channel handlers built on `evelin-channel`. |
 | `evelin-ext` | Pure-data wire primitives for the v1.5+ extension bitfield and session-resumption ticket plaintext. No I/O, no crypto — split out so fuzz harnesses and formal-model tooling can depend on them without pulling in `evelin-server`. |
 | `evelin-ticket` | Session-resumption ticket sealing/opening: XChaCha20-Poly1305 over `evelin_ext::TicketPlaintext`, with rotation-tolerant decryption. |
 | `evelin-agent` | Agent daemon: holds unlocked identity keys in memory and signs over a Unix socket; exposes its wire protocol as a library. |
@@ -32,6 +32,7 @@ The Cargo workspace has 19 member crates under `crates/`:
 | `evelin-hsm` | PKCS#11 HSM backend for release-signing keys. |
 | `evelin-capi` | C ABI wrapper (`libevelin`); foundation for the language SDKs. |
 | `evelin-loom-tests` | Loom-based interleaving tests for concurrency primitives (built with `RUSTFLAGS='--cfg loom'`). |
+| `evelin-cell` | Separately versioned post-handshake cell context binding and delegated identity primitives. |
 
 ## Layering
 
@@ -290,3 +291,18 @@ Where they diverge:
         |                                           |
         +----> record layer + mux start on both sides <----+
 ```
+
+## Fixed-export lifecycle (v4.4.0)
+
+The Linux fixed-export client prepares pinned identity/trust files and a private
+destination before installing Landlock and creating the async runtime. A
+dedicated server admits the named exporter using its identity allowlist,
+definition hash, expected format and concurrency budget, then connects to a
+pinned local AF_UNIX producer. The receiver validates the streamed bytes and
+format, fsyncs its staging inode, and exchanges a fresh challenge-bound commit
+acknowledgement before no-overwrite publication. See [fixed exports](fixed-export.md).
+
+Mux shutdown closes channel receivers and pending opens; canceled opens are
+closed after late replies. Session cleanup owns its PTY process group and
+forwarded-agent listener/connections so transport cancellation propagates to
+those resources. These lifecycle changes apply to ordinary sessions as well.

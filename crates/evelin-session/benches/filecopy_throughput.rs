@@ -20,17 +20,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 
 use evelin_channel::Mux;
 use evelin_core::Result as CoreResult;
-use evelin_crypto::{sig, SigSecretKey};
+use evelin_crypto::{SigSecretKey, sig};
 use evelin_handshake::{
-    ClientHandshake, ServerHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN,
+    ClientHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN, ServerHandshake,
 };
 use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::filecopy::{
-    client_download, client_upload, dispatch_filecopy, FileCopyPolicy, FILECOPY_CHANNEL_TYPE,
+    FILECOPY_CHANNEL_TYPE, FileCopyPolicy, client_download, client_upload, dispatch_filecopy,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -182,8 +182,7 @@ fn bench_upload(c: &mut Criterion) {
                 async move {
                     let mut total = Duration::ZERO;
                     for _ in 0..iters {
-                        let n = counter
-                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let n = counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let dest = server_root.join(format!("dst-{n}.bin"));
                         let dest_str = dest.to_string_lossy().to_string();
                         let start = std::time::Instant::now();

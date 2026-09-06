@@ -32,12 +32,20 @@ fn target_dir() -> PathBuf {
 }
 
 fn server_bin() -> PathBuf {
-    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
     target_dir().join(profile).join("evelin-server")
 }
 
 fn keygen_bin() -> PathBuf {
-    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
     target_dir().join(profile).join("evelin-keygen")
 }
 
@@ -73,10 +81,7 @@ fn boot_server(deny_self: bool) -> Option<ServerHandle> {
         return None;
     }
 
-    let dir = std::env::temp_dir().join(format!(
-        "evelin-v13-test-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("evelin-v13-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
 
@@ -177,7 +182,8 @@ fn audit_log_records_startup_info() {
     std::thread::sleep(Duration::from_millis(200));
     let log = std::fs::read_to_string(&h.audit_path).unwrap_or_default();
     assert!(
-        log.lines().any(|l| l.contains("kind=info") && l.contains("v1.3.0 started")),
+        log.lines()
+            .any(|l| l.contains("kind=info") && l.contains("v1.3.0 started")),
         "expected v1.3.0 startup info line; got:\n{log}"
     );
     // Every line begins with ts=, has kind= somewhere.

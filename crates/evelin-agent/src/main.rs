@@ -43,8 +43,7 @@ use tokio::net::{UnixListener, UnixStream};
 use tracing::{info, warn};
 
 use evelin_agent::proto::{
-    decode_sign_request, encode_list_reply, encode_sign_error, encode_sign_reply, OP_LIST,
-    OP_SIGN,
+    OP_LIST, OP_SIGN, decode_sign_request, encode_list_reply, encode_sign_error, encode_sign_reply,
 };
 
 #[derive(Debug, Parser)]
@@ -73,8 +72,10 @@ struct Args {
 fn main() -> evelin_core::Result<()> {
     let args = Args::parse();
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
         .with_writer(std::io::stderr)
         .init();
 
@@ -193,17 +194,12 @@ async fn serve_one(
 
         let reply = match op {
             OP_LIST => {
-                let fps: Vec<[u8; 32]> = keys
-                    .iter()
-                    .map(|k| k.public_key().fingerprint())
-                    .collect();
+                let fps: Vec<[u8; 32]> =
+                    keys.iter().map(|k| k.public_key().fingerprint()).collect();
                 encode_list_reply(&fps)
             }
             OP_SIGN => match decode_sign_request(&body) {
-                Ok((fp, msg)) => match keys
-                    .iter()
-                    .find(|k| k.public_key().fingerprint() == fp)
-                {
+                Ok((fp, msg)) => match keys.iter().find(|k| k.public_key().fingerprint() == fp) {
                     Some(key) => match key.sign(&msg) {
                         Ok(sig) => encode_sign_reply(sig.0.as_ref()),
                         Err(e) => encode_sign_error(4, &format!("sign failed: {e}")),

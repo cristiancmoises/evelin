@@ -25,8 +25,8 @@
 //!   `Aead::nonce()` is what we documented in PROTOCOL.md.
 
 use chacha20poly1305::{
-    aead::{Aead as ChaChaAead, KeyInit, Payload},
     ChaCha20Poly1305, Key, Nonce,
+    aead::{Aead as ChaChaAead, KeyInit, Payload},
 };
 
 /// Hex-decode helper for compact test vectors.
@@ -206,7 +206,7 @@ fn aead_nonce_layout_matches_protocol_md() {
     // raw chacha20poly1305 crate reproduces ct1 byte-for-byte.
     let mut n = [0u8; 12];
     n[0] = 0x01; // ClientToServer direction tag
-                 // [1..4] reserved zeros, [4..12] counter=0 BE = all zeros
+    // [1..4] reserved zeros, [4..12] counter=0 BE = all zeros
     let cipher = ChaCha20Poly1305::new(Key::from_slice(&key.0));
     let manual_ct = cipher
         .encrypt(Nonce::from_slice(&n), b"hello".as_ref())
@@ -251,13 +251,7 @@ fn rfc7539_zero_key_zero_nonce_zero_pt() {
 
     // Round-trip back.
     let pt = cipher
-        .decrypt(
-            Nonce::from_slice(&nonce),
-            Payload {
-                msg: &ct,
-                aad: &[],
-            },
-        )
+        .decrypt(Nonce::from_slice(&nonce), Payload { msg: &ct, aad: &[] })
         .expect("decrypt zeros");
     assert_eq!(pt, vec![0u8; 64]);
 

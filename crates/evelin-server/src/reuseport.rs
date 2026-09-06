@@ -42,7 +42,11 @@ use tokio::net::TcpListener;
 ///
 /// `addr` must be already-resolved.
 pub fn bind_one_reuseport(addr: SocketAddr) -> io::Result<TcpListener> {
-    let domain = if addr.is_ipv4() { Domain::IPV4 } else { Domain::IPV6 };
+    let domain = if addr.is_ipv4() {
+        Domain::IPV4
+    } else {
+        Domain::IPV6
+    };
     let sock = Socket::new(domain, Type::STREAM, Some(Protocol::TCP))?;
     sock.set_nonblocking(true)?;
     sock.set_reuse_address(true)?;
@@ -66,7 +70,11 @@ pub fn bind_one_reuseport(addr: SocketAddr) -> io::Result<TcpListener> {
 /// non-Linux platforms `n` is forced to 1 and a single listener is
 /// returned with a warning logged by the caller.
 pub fn bind_n_reuseport(addr: SocketAddr, n: usize) -> io::Result<Vec<TcpListener>> {
-    let n_actual = if cfg!(target_os = "linux") { n.max(1) } else { 1 };
+    let n_actual = if cfg!(target_os = "linux") {
+        n.max(1)
+    } else {
+        1
+    };
     let mut out = Vec::with_capacity(n_actual);
     for _ in 0..n_actual {
         out.push(bind_one_reuseport(addr)?);

@@ -63,9 +63,7 @@ pub fn decode_sign_request(body: &[u8]) -> Result<([u8; 32], Vec<u8>), ProtoErro
     // v3.9: checked_add so `36 + msg_len` (msg_len is a peer u32)
     // cannot overflow usize on a 32-bit target (debug panic / release
     // wrap). Same overflow class as the filecopy / Parser::take fixes.
-    let want = 36usize
-        .checked_add(msg_len)
-        .ok_or(ProtoError::Trailing)?;
+    let want = 36usize.checked_add(msg_len).ok_or(ProtoError::Trailing)?;
     if body.len() != want {
         return Err(ProtoError::Trailing);
     }
@@ -183,7 +181,10 @@ mod tests {
     fn decode_sign_request_huge_msg_len_rejected_not_panic() {
         let mut body = [0u8; 36].to_vec(); // 32B fp + 4B len
         body[32..36].copy_from_slice(&0xFFFF_FFFFu32.to_be_bytes());
-        assert!(matches!(decode_sign_request(&body), Err(ProtoError::Trailing)));
+        assert!(matches!(
+            decode_sign_request(&body),
+            Err(ProtoError::Trailing)
+        ));
     }
 
     #[test]

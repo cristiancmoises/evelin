@@ -63,12 +63,13 @@ adicione `--target x86_64-unknown-linux-musl`.
 
 ### Opção B — arquivos de release pré-compilados
 
-Cada release com tag publica arquivos pré-compilados para cinco alvos —
-Linux x86_64 e aarch64 (musl, estaticamente vinculados), macOS x86_64 e
-aarch64, e Windows x86_64 — empacotados como um tarball ou zip com um
-arquivo `.sha256` irmão, além de um `SHA256SUMS` combinado. Baixe o
-arquivo da sua plataforma, verifique-o contra o checksum, desempacote-o
-e coloque os binários no seu `PATH`.
+Baixe o arquivo correspondente no
+[lançamento v4.4.0](https://github.com/cristiancmoises/evelin-mirror/releases/tag/v4.4.0).
+A lista de artefatos informa quais plataformas e formatos foram compilados.
+Verifique o download contra seu manifesto SHA-256 publicado, extraia-o e
+adicione os binários ao `PATH`. Builds Linux musl evitam dependência da glibc e
+podem ser instalados por usuário em `~/.local/bin` no GNU Guix. Um artefato de
+compilação cruzada não comprova execução testada nem suporte igual ao sandbox.
 
 ### Opção C — Docker / Forgejo
 
@@ -377,3 +378,12 @@ Para um rastro detalhado do handshake, defina `log_level = "debug"` no
 Para o conjunto exato de flags e diretivas, as páginas de manual são
 autoritativas: `evelin-keygen(1)`, `evelin-client(1)`,
 `evelin-server(8)` e `evelin.conf(5)`.
+
+## Exportações fixas (v4.4.0, Linux)
+
+Para receber dump PostgreSQL custom ou arquivo restrito de dados Forgejo
+predefinido pelo servidor, siga [exportações fixas](fixed-export.md). São
+necessários servidor dedicado separado, autorização explícita do exportador,
+Landlock totalmente aplicado antes do runtime e destino privado. Não habilite
+o recurso na instância de uso geral configurada acima. O novo canal não muda
+a configuração de chave/confiança de exec, shell e cópia de arquivos comuns.

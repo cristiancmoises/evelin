@@ -143,12 +143,23 @@ impl Extensions {
 impl fmt::Debug for Extensions {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut parts = Vec::new();
-        if self.has(EXT_RESUME) { parts.push("RESUME"); }
-        if self.has(EXT_BIG_FRAME) { parts.push("BIG_FRAME"); }
-        if self.has(EXT_PIPELINE) { parts.push("PIPELINE"); }
+        if self.has(EXT_RESUME) {
+            parts.push("RESUME");
+        }
+        if self.has(EXT_BIG_FRAME) {
+            parts.push("BIG_FRAME");
+        }
+        if self.has(EXT_PIPELINE) {
+            parts.push("PIPELINE");
+        }
         let unknown = self.0 & !EXT_KNOWN_BITS;
         if unknown != 0 {
-            return write!(f, "Extensions({} | unknown=0x{:04x})", parts.join(" | "), unknown);
+            return write!(
+                f,
+                "Extensions({} | unknown=0x{:04x})",
+                parts.join(" | "),
+                unknown
+            );
         }
         if parts.is_empty() {
             write!(f, "Extensions(empty)")
@@ -210,8 +221,14 @@ mod tests {
 
     #[test]
     fn encode_decode_roundtrip() {
-        for bits in [0u16, EXT_RESUME, EXT_BIG_FRAME, EXT_PIPELINE,
-                      EXT_RESUME | EXT_BIG_FRAME, 0xFFFF] {
+        for bits in [
+            0u16,
+            EXT_RESUME,
+            EXT_BIG_FRAME,
+            EXT_PIPELINE,
+            EXT_RESUME | EXT_BIG_FRAME,
+            0xFFFF,
+        ] {
             let e = Extensions::from_bits(bits);
             assert_eq!(Extensions::decode(e.encode()), e);
         }

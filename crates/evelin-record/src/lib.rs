@@ -27,7 +27,10 @@
 // v1.9: parallel AEAD decrypt worker pool.
 pub mod parallel_aead;
 
-use evelin_core::{Error, Result, protocol::{MAX_FRAME_LEN, MAX_FRAME_LEN_BIG}};
+use evelin_core::{
+    Error, Result,
+    protocol::{MAX_FRAME_LEN, MAX_FRAME_LEN_BIG},
+};
 use evelin_crypto::Aead;
 use evelin_crypto::aead::AEAD_TAG_LEN;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufWriter};
@@ -191,8 +194,9 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
         // one write each).
         self.writer.write_all(&len.to_be_bytes()).await?;
         self.writer.write_all(&ct).await?;
-        self.bytes_since_ratchet =
-            self.bytes_since_ratchet.saturating_add(plaintext.len() as u64);
+        self.bytes_since_ratchet = self
+            .bytes_since_ratchet
+            .saturating_add(plaintext.len() as u64);
         // Ratchet AFTER writing the record — both sides then
         // ratchet at the same boundary because the receiver
         // counts bytes the same way.
@@ -371,8 +375,7 @@ impl<R: AsyncReadExt + Unpin> RecordReceiver<R> {
         // that `open` performs. Returned plaintext bytes and ratchet
         // accounting are identical (buf.len() == old pt.len()).
         self.aead.open_in_place(&mut buf)?;
-        self.bytes_since_ratchet =
-            self.bytes_since_ratchet.saturating_add(buf.len() as u64);
+        self.bytes_since_ratchet = self.bytes_since_ratchet.saturating_add(buf.len() as u64);
         if self.bytes_since_ratchet >= self.ratchet_threshold {
             self.aead.ratchet();
             self.bytes_since_ratchet = 0;
@@ -437,8 +440,7 @@ mod tests {
         let mut sender_b = RecordSender::new(wb, sb);
         let mut recv_b = RecordReceiver::new(rdb, rb);
 
-        let payloads: Vec<Vec<u8>> =
-            (0..32u8).map(|i| vec![i; 1 + i as usize * 37]).collect();
+        let payloads: Vec<Vec<u8>> = (0..32u8).map(|i| vec![i; 1 + i as usize * 37]).collect();
 
         // Write A (flush each).
         for pt in &payloads {
@@ -612,7 +614,10 @@ mod tests {
         let mut sender = RecordSender::new(a, send);
         sender.set_max_frame_len(MAX_FRAME_LEN_BIG);
         let pt = vec![0u8; MAX_FRAME_LEN_BIG + 1];
-        assert!(matches!(sender.send(&pt).await, Err(Error::FrameTooLarge(_))));
+        assert!(matches!(
+            sender.send(&pt).await,
+            Err(Error::FrameTooLarge(_))
+        ));
     }
 
     #[tokio::test]

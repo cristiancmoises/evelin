@@ -455,7 +455,10 @@ mod tests {
         let mut p = Parser::new(&buf);
         // Advance a few bytes, then ask for an enormous take.
         let _ = p.take(4).unwrap();
-        assert!(p.take(usize::MAX).is_err(), "take(usize::MAX) must not panic/overflow");
+        assert!(
+            p.take(usize::MAX).is_err(),
+            "take(usize::MAX) must not panic/overflow"
+        );
         assert!(p.take(usize::MAX - 3).is_err());
         // A normal in-bounds take still works after the failures.
         assert!(p.take(4).is_ok());
@@ -487,7 +490,10 @@ mod tests {
         };
         let enc = m.encode().unwrap();
         for cut in 1..enc.len() {
-            assert!(ChannelMsg::decode(&enc[..cut]).is_err(), "should fail at cut={cut}");
+            assert!(
+                ChannelMsg::decode(&enc[..cut]).is_err(),
+                "should fail at cut={cut}"
+            );
         }
     }
 
@@ -646,8 +652,15 @@ mod tests {
     #[test]
     fn fuzz_decode_never_panics_on_tagged_bytes() {
         let tags = [
-            TAG_OPEN, TAG_OPEN_OK, TAG_OPEN_FAIL, TAG_DATA, TAG_EOF, TAG_CLOSE, TAG_REQUEST,
-            TAG_SUCCESS, TAG_FAILURE,
+            TAG_OPEN,
+            TAG_OPEN_OK,
+            TAG_OPEN_FAIL,
+            TAG_DATA,
+            TAG_EOF,
+            TAG_CLOSE,
+            TAG_REQUEST,
+            TAG_SUCCESS,
+            TAG_FAILURE,
         ];
         let mut rng = Lcg::new(0x123456789ABCDEF0);
         for _ in 0..200_000 {

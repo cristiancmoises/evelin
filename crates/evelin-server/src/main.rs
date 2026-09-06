@@ -32,6 +32,7 @@ use std::sync::Arc;
 mod audit;
 mod cidr;
 mod extensions;
+mod fixed_export_policy;
 mod identity_cap;
 mod ratelimit;
 mod resume;
@@ -44,7 +45,7 @@ use clap::Parser;
 use evelin_channel::{InboundOpen, Mux};
 use evelin_config::ServerConfig;
 use evelin_core::{Error, Result};
-use evelin_handshake::{cap, log2_for_kib, Capabilities, ServerHandshake, FINISH_LEN};
+use evelin_handshake::{Capabilities, FINISH_LEN, ServerHandshake, cap, log2_for_kib};
 
 /// Build the server's protocol-v2 capability offer from config, or
 /// `None` for strict protocol v1 (the byte-identical default). The
@@ -60,8 +61,7 @@ fn build_server_offer(max_protocol_version: u16, max_frame_kib: u32) -> Option<C
     }
     // run_check validated max_frame_kib (power of two in [16,1024]);
     // a failure here is a programming error, not an input error.
-    let log2 = log2_for_kib(max_frame_kib)
-        .expect("max_frame_kib validated at startup");
+    let log2 = log2_for_kib(max_frame_kib).expect("max_frame_kib validated at startup");
     let mut s = Capabilities::new();
     s.set_u8(cap::MAX_FRAME_LOG2, log2)
         .expect("two-entry offer is within capability limits");
@@ -69,20 +69,27 @@ fn build_server_offer(max_protocol_version: u16, max_frame_kib: u32) -> Option<C
         .expect("two-entry offer is within capability limits");
     Some(s)
 }
-use evelin_keys::{generate_identity_file, load_identity_file, AuthorizedKeys};
+use evelin_keys::{AuthorizedKeys, generate_identity_file, load_identity_file};
 use evelin_record::{RecordReceiver, RecordSender};
-use evelin_session::exec::{handle_session_server, AllowList, SessionConfig};
-use evelin_session::filecopy::{
-    dispatch_filecopy, FileCopyPolicy, FILECOPY_CHANNEL_TYPE,
+use evelin_session::exec::{AllowList, SessionConfig, handle_session_server};
+use evelin_session::filecopy::{FILECOPY_CHANNEL_TYPE, FileCopyPolicy, dispatch_filecopy};
+#[cfg(unix)]
+use evelin_session::fixed_export::{
+    FIXED_EXPORT_CHANNEL_TYPE, decode_fixed_export_open,
+    server::{FixedExportServerSpec, serve_fixed_export},
 };
-use evelin_session::forward::{handle_direct_tcpip_server, ForwardPolicy};
+use evelin_session::forward::{ForwardPolicy, handle_direct_tcpip_server};
 use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 use tracing::{error, info, warn};
 
 #[derive(Debug, Parser)]
-#[command(name = "evelin-server", about = "Evelin server (post-quantum)", version)]
+#[command(
+    name = "evelin-server",
+    about = "Evelin server (post-quantum)",
+    version
+)]
 struct Args {
     /// Path to the server config TOML. Required for normal
     /// startup; optional when --install-systemd-override is used.
@@ -122,8 +129,7 @@ struct Args {
 
 fn install_logging(format: &str, filter: &str) {
     use tracing_subscriber::EnvFilter;
-    let env = EnvFilter::try_new(filter)
-        .unwrap_or_else(|_| EnvFilter::new("info"));
+    let env = EnvFilter::try_new(filter).unwrap_or_else(|_| EnvFilter::new("info"));
     let builder = tracing_subscriber::fmt().with_env_filter(env);
     match format {
         "json" => {
@@ -131,6 +137,148 @@ fn install_logging(format: &str, filter: &str) {
         }
         _ => {
             builder.init();
+        }
+    }
+}
+
+fn validate_fixed_export_security_configuration(config: &ServerConfig) -> Result<()> {
+    if !config.fixed_export.enabled {
+        return Ok(());
+    }
+    if config.shell.enable {
+        return Err(Error::Config(
+            "fixed-export requires shell.enable=false so Landlock cannot be skipped".into(),
+        ));
+    }
+    if !config.exec.allow.is_empty()
+        || !config.forward.allow.is_empty()
+        || config.forward.wildcards
+        || !config.filecopy.roots.is_empty()
+        || config.filecopy.allow_download
+        || config.filecopy.allow_upload
+        || config.filecopy.max_file_size != 0
+        || !config.reverse_forward.allow.is_empty()
+        || config.agent_forward.enable
+    {
+        return Err(Error::Config(
+            "fixed-export dedicated instances must disable exec, forwarding, filecopy, reverse-forward, and agent-forward channels"
+                .into(),
+        ));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        return Err(Error::Config(
+            "fixed-export requires fully enforced Landlock on Linux".into(),
+        ));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        match seccomp::parse_mode(&config.seccomp.mode) {
+            Ok(seccomp::SeccompMode::Off) => Ok(()),
+            Ok(seccomp::SeccompMode::Log | seccomp::SeccompMode::Kill) => Err(Error::Config(
+                "fixed-export requires seccomp.mode=off until every Tokio worker can be verifiably filtered"
+                    .into(),
+            )),
+            Err(error) => Err(Error::Config(error)),
+        }
+    }
+}
+
+fn validate_fixed_export_startup_mode(config: &ServerConfig, init: bool) -> Result<()> {
+    if config.fixed_export.enabled && init {
+        return Err(Error::Config(
+            "fixed-export forbids --init; provision its identity before starting the dedicated service"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
+fn sandbox_policy_from_config(cfg: &ServerConfig) -> sandbox::SandboxPolicy {
+    sandbox::SandboxPolicy {
+        identity_key: Some(cfg.identity_key.clone()),
+        authorized_keys: Some(cfg.authorized_keys.clone()),
+        filecopy_roots: cfg.filecopy.roots.clone(),
+        log_paths: vec![],
+        fixed_export_sockets: if cfg.fixed_export.enabled {
+            cfg.fixed_export
+                .exporters
+                .iter()
+                .map(|exporter| exporter.socket_path.clone())
+                .collect()
+        } else {
+            Vec::new()
+        },
+        shell_command: if cfg.shell.enable {
+            Some(std::path::PathBuf::from(&cfg.shell.command))
+        } else {
+            None
+        },
+    }
+}
+
+struct PreparedFixedExportConfig {
+    config: ServerConfig,
+    sandbox: sandbox::FixedExportPreRuntimeSandbox,
+}
+
+enum PreparedStartupConfig {
+    /// Existing non-fixed-export behavior. This variant makes no claim that
+    /// Landlock or seccomp covers the runtime's already-created workers.
+    Compatibility(ServerConfig),
+    FixedExport(PreparedFixedExportConfig),
+}
+
+struct PreparedRuntime {
+    config: ServerConfig,
+    runtime: tokio::runtime::Runtime,
+}
+
+fn prepare_startup_config(config: ServerConfig) -> Result<PreparedStartupConfig> {
+    validate_fixed_export_security_configuration(&config)?;
+
+    if !config.fixed_export.enabled {
+        return Ok(PreparedStartupConfig::Compatibility(config));
+    }
+
+    let policy = sandbox_policy_from_config(&config);
+    let sandbox = sandbox::install_fixed_export_pre_runtime(&policy).map_err(|error| {
+        Error::Config(format!(
+            "fixed-export requires fully enforced pre-runtime Landlock: {error}"
+        ))
+    })?;
+    Ok(PreparedStartupConfig::FixedExport(
+        PreparedFixedExportConfig { config, sandbox },
+    ))
+}
+
+impl PreparedStartupConfig {
+    fn build_runtime(self) -> Result<PreparedRuntime> {
+        let build = |config: &ServerConfig| {
+            let mut builder = tokio::runtime::Builder::new_multi_thread();
+            builder.enable_all();
+            if config.runtime.worker_threads > 0 {
+                builder.worker_threads(config.runtime.worker_threads);
+            }
+            if config.runtime.max_blocking_threads > 0 {
+                builder.max_blocking_threads(config.runtime.max_blocking_threads);
+            }
+            builder.build().map_err(Error::Io)
+        };
+
+        match self {
+            Self::Compatibility(config) => {
+                let runtime = build(&config)?;
+                Ok(PreparedRuntime { config, runtime })
+            }
+            Self::FixedExport(prepared) => {
+                let PreparedFixedExportConfig { config, sandbox } = prepared;
+                let runtime = build(&config)?;
+                // Keep the sealed proof alive until all Tokio workers have
+                // been created from the already-confined parent thread.
+                drop(sandbox);
+                Ok(PreparedRuntime { config, runtime })
+            }
         }
     }
 }
@@ -158,10 +306,14 @@ fn install_logging(format: &str, filter: &str) {
 fn run_check(cfg: &ServerConfig, init_will_create: bool) -> Result<()> {
     use std::net::SocketAddr;
 
+    validate_fixed_export_startup_mode(cfg, init_will_create)?;
+    validate_fixed_export_security_configuration(cfg)?;
+
     // 1. Bind address.
-    let _: SocketAddr = cfg.bind.parse().map_err(|e| {
-        Error::Config(format!("bind address {:?} does not parse: {e}", cfg.bind))
-    })?;
+    let _: SocketAddr = cfg
+        .bind
+        .parse()
+        .map_err(|e| Error::Config(format!("bind address {:?} does not parse: {e}", cfg.bind)))?;
 
     // v4.0: protocol version must be 1 (v1 only) or 2 (also accept
     // opt-in v2 clients). Reject anything else rather than silently
@@ -215,6 +367,10 @@ fn run_check(cfg: &ServerConfig, init_will_create: bool) -> Result<()> {
         ))
     })?;
 
+    #[cfg(unix)]
+    fixed_export_policy::ValidatedFixedExportRegistry::from_config(&cfg.fixed_export, &ak)
+        .map_err(|error| Error::Config(error.to_string()))?;
+
     // 5. Seccomp mode.
     if seccomp::parse_mode(&cfg.seccomp.mode).is_err() {
         return Err(Error::Config(format!(
@@ -227,7 +383,11 @@ fn run_check(cfg: &ServerConfig, init_will_create: bool) -> Result<()> {
     println!("OK");
     println!("  bind:              {}", cfg.bind);
     match id_fp {
-        Some(fp) => println!("  identity_key:      {} ({})", cfg.identity_key.display(), fp),
+        Some(fp) => println!(
+            "  identity_key:      {} ({})",
+            cfg.identity_key.display(),
+            fp
+        ),
         None => println!(
             "  identity_key:      {} (will be generated on start)",
             cfg.identity_key.display()
@@ -240,7 +400,11 @@ fn run_check(cfg: &ServerConfig, init_will_create: bool) -> Result<()> {
     );
     println!(
         "  seccomp.mode:      {}",
-        if cfg.seccomp.mode.is_empty() { "off (default)" } else { cfg.seccomp.mode.as_str() }
+        if cfg.seccomp.mode.is_empty() {
+            "off (default)"
+        } else {
+            cfg.seccomp.mode.as_str()
+        }
     );
     println!("  log_format:        {}", cfg.log_format);
     println!("  log_level:         {}", cfg.log_level);
@@ -293,9 +457,7 @@ fn read_no_new_privs_flag() -> Option<u8> {
 /// same result.
 fn install_systemd_override() -> Result<()> {
     use std::io::Write;
-    let override_dir = std::path::Path::new(
-        "/etc/systemd/system/evelin-server.service.d",
-    );
+    let override_dir = std::path::Path::new("/etc/systemd/system/evelin-server.service.d");
     if let Err(e) = std::fs::create_dir_all(override_dir) {
         eprintln!("error: cannot create {}: {e}", override_dir.display());
         eprintln!("(this command must be run as root, e.g. via sudo)");
@@ -363,7 +525,9 @@ SystemCallArchitectures=
     println!("  sudo systemctl restart evelin-server");
     println!();
     println!("Then verify:");
-    println!("  sudo grep NoNewPrivs /proc/$(systemctl show -p MainPID --value evelin-server)/status");
+    println!(
+        "  sudo grep NoNewPrivs /proc/$(systemctl show -p MainPID --value evelin-server)/status"
+    );
     println!("  # Expect: NoNewPrivs:  0");
     println!();
     println!("Also ensure your /etc/evelin/server.toml has:");
@@ -396,6 +560,9 @@ fn main() -> Result<()> {
         }
     };
     let cfg = ServerConfig::load(cfg_path)?;
+    // The mandatory path is never allowed to mutate the identity before its
+    // gate. Fixed-export deployments provision the key separately.
+    validate_fixed_export_startup_mode(&cfg, args.init)?;
 
     if args.check {
         // --check mode: validate the loaded config without
@@ -425,15 +592,14 @@ fn main() -> Result<()> {
         );
     }
 
-    let mut rt_builder = tokio::runtime::Builder::new_multi_thread();
-    rt_builder.enable_all();
-    if cfg.runtime.worker_threads > 0 {
-        rt_builder.worker_threads(cfg.runtime.worker_threads);
-    }
-    if cfg.runtime.max_blocking_threads > 0 {
-        rt_builder.max_blocking_threads(cfg.runtime.max_blocking_threads);
-    }
-    let rt = rt_builder.build().map_err(Error::Io)?;
+    // Landlock restriction is per-thread.  The fixed-export gate must run on
+    // this original thread before Tokio creates any worker.  Every worker then
+    // inherits the already-enforced restriction.
+    let prepared = prepare_startup_config(cfg)?;
+    let PreparedRuntime {
+        config: cfg,
+        runtime: rt,
+    } = prepared.build_runtime()?;
 
     rt.block_on(async move {
         match run(cfg).await {
@@ -451,9 +617,15 @@ fn main() -> Result<()> {
 #[derive(Debug)]
 #[allow(dead_code)] // shell_* fields are only read under --features pty-shell
 struct ServerPolicies {
+    /// Immutable dedicated-instance gate. When true, every channel except the
+    /// fixed-export protocol is rejected before rate buckets, task creation,
+    /// or a generic handler can observe it.
+    fixed_export_only: bool,
     exec: AllowList,
     forward: ForwardPolicy,
     filecopy: FileCopyPolicy,
+    #[cfg(unix)]
+    fixed_export: Arc<fixed_export_policy::ValidatedFixedExportRegistry>,
     reverse_forward: evelin_session::reverse_forward::ReverseForwardPolicy,
     /// If true, the server honors `forward-agent` requests on
     /// session channels. Off by default.
@@ -476,7 +648,10 @@ struct ServerPolicies {
 }
 
 impl ServerPolicies {
-    fn from_cfg(cfg: &ServerConfig) -> Self {
+    fn from_cfg(
+        cfg: &ServerConfig,
+        #[cfg(unix)] fixed_export: Arc<fixed_export_policy::ValidatedFixedExportRegistry>,
+    ) -> Self {
         let exec = AllowList {
             commands: cfg.exec.allow.clone(),
         };
@@ -507,13 +682,15 @@ impl ServerPolicies {
                 }
             }
         }
-        let reverse_forward = evelin_session::reverse_forward::ReverseForwardPolicy {
-            allow: rev_pairs,
-        };
+        let reverse_forward =
+            evelin_session::reverse_forward::ReverseForwardPolicy { allow: rev_pairs };
         Self {
+            fixed_export_only: cfg.fixed_export.enabled,
             exec,
             forward,
             filecopy,
+            #[cfg(unix)]
+            fixed_export,
             reverse_forward,
             allow_agent_forward: cfg.agent_forward.enable,
             shell_enabled: cfg.shell.enable,
@@ -549,6 +726,15 @@ async fn run(cfg: ServerConfig) -> Result<()> {
         );
     }
 
+    #[cfg(unix)]
+    let fixed_export = Arc::new(
+        fixed_export_policy::ValidatedFixedExportRegistry::from_config(
+            &cfg.fixed_export,
+            &authorized,
+        )
+        .map_err(|error| Error::Config(error.to_string()))?,
+    );
+
     // v1.5.0: optional SO_REUSEPORT multi-acceptor fan-out. When
     // disabled (default), use a single listener identical to v1.4.
     // When enabled, bind N listeners — one per worker — all to the
@@ -561,9 +747,10 @@ async fn run(cfg: ServerConfig) -> Result<()> {
                 .map(|n| n.get())
                 .unwrap_or(4)
         };
-        let bind_addr: std::net::SocketAddr = cfg.bind.parse().map_err(|e| {
-            Error::Config(format!("bind address {:?}: {e}", cfg.bind))
-        })?;
+        let bind_addr: std::net::SocketAddr = cfg
+            .bind
+            .parse()
+            .map_err(|e| Error::Config(format!("bind address {:?}: {e}", cfg.bind)))?;
         let ls = reuseport::bind_n_reuseport(bind_addr, n).map_err(Error::Io)?;
         info!(
             bind = %cfg.bind,
@@ -590,17 +777,6 @@ async fn run(cfg: ServerConfig) -> Result<()> {
     // for this process or its children. See
     // `crates/evelin-server/src/sandbox.rs` for the allow-list
     // and the design.
-    let sandbox_policy = sandbox::SandboxPolicy {
-        identity_key: Some(cfg.identity_key.clone()),
-        authorized_keys: Some(cfg.authorized_keys.clone()),
-        filecopy_roots: cfg.filecopy.roots.clone(),
-        log_paths: vec![],
-        shell_command: if cfg.shell.enable {
-            Some(std::path::PathBuf::from(&cfg.shell.command))
-        } else {
-            None
-        },
-    };
     // v2.0.2: Landlock's `restrict_self()` calls
     // `prctl(PR_SET_NO_NEW_PRIVS, 1)` as a kernel prerequisite
     // for unprivileged ruleset installation. Once set, every
@@ -619,23 +795,31 @@ async fn run(cfg: ServerConfig) -> Result<()> {
     //   - filesystem permissions on /etc/evelin
     //   - per-IP rate limiter and per-command exec allow-list
     //
-    // Operators who don't need shell access keep `[shell] enable
-    // = false` (the default) and get the full Landlock+seccomp
-    // sandbox restored.
-    if cfg.shell.enable {
-        info!("Landlock sandbox: skipped (incompatible with [shell] enable=true; PR_SET_NO_NEW_PRIVS would block sudo)");
-    } else if let Err(e) = sandbox::install(&sandbox_policy) {
-        warn!(error = %e, "Landlock sandbox failed to install — running without it");
+    // For ordinary non-shell instances this remains compatibility mode:
+    // Landlock is attempted on this calling thread and partial/unavailable
+    // enforcement is warned about but tolerated. The post-runtime seccomp
+    // path below is likewise not process-wide. Only fixed-export uses the
+    // mandatory pre-runtime gate.
+    if !cfg.fixed_export.enabled {
+        let sandbox_policy = sandbox_policy_from_config(&cfg);
+        if cfg.shell.enable {
+            info!(
+                "Landlock sandbox: skipped (incompatible with [shell] enable=true; PR_SET_NO_NEW_PRIVS would block sudo)"
+            );
+        } else if let Err(e) = sandbox::install(&sandbox_policy) {
+            warn!(error = %e, "Landlock sandbox failed to install — running without it");
+        }
     }
 
     // seccomp-bpf syscall filter. Linux only, default-off so
     // upgrades from v0.2 don't surprise operators. Operator
     // opts in via `[seccomp] mode = "log"` (audit-only) to
     // observe any spurious hits in dmesg, then `"kill"` for
-    // production hardening. Once installed (in any non-Off
-    // mode), the filter cannot be loosened for this process or
-    // its children. Must come AFTER any setup syscalls that
-    // the filter would deny. See
+    // production hardening. This legacy post-runtime call filters
+    // only its calling thread and future descendants, not Tokio
+    // workers that already exist; it is not process-wide enforcement.
+    // Fixed-export rejects every non-Off mode above. Must come AFTER
+    // any setup syscalls that the filter would deny. See
     // `crates/evelin-server/src/seccomp.rs` for the deny-list.
     match seccomp::parse_mode(&cfg.seccomp.mode) {
         Ok(mode) => {
@@ -653,7 +837,11 @@ async fn run(cfg: ServerConfig) -> Result<()> {
     let identity_seed = identity.to_seed();
     drop(identity);
     let authorized = Arc::new(authorized);
-    let policies = Arc::new(ServerPolicies::from_cfg(&cfg));
+    let policies = Arc::new(ServerPolicies::from_cfg(
+        &cfg,
+        #[cfg(unix)]
+        fixed_export,
+    ));
     let semaphore = Arc::new(Semaphore::new(cfg.limits.max_connections));
 
     // v1.2.0: per-IP rate limiter. Always present; disabled
@@ -666,8 +854,7 @@ async fn run(cfg: ServerConfig) -> Result<()> {
         max_tracked_ips: cfg.ratelimit.max_tracked_ips,
         handshake_timeout: std::time::Duration::from_secs(cfg.ratelimit.handshake_timeout_seconds),
     }));
-    let handshake_timeout =
-        std::time::Duration::from_secs(cfg.ratelimit.handshake_timeout_seconds);
+    let handshake_timeout = std::time::Duration::from_secs(cfg.ratelimit.handshake_timeout_seconds);
 
     info!(
         per_ip_cps = cfg.ratelimit.per_ip_connect_per_sec,
@@ -679,10 +866,7 @@ async fn run(cfg: ServerConfig) -> Result<()> {
 
     // v1.3.0: CIDR allow/deny. Built once at startup; any parse
     // error is fatal at config-load time, not at first connection.
-    let network_acl = match cidr::CidrPolicy::build(
-        &cfg.network_acl.deny,
-        &cfg.network_acl.allow,
-    ) {
+    let network_acl = match cidr::CidrPolicy::build(&cfg.network_acl.deny, &cfg.network_acl.allow) {
         Ok(p) => Arc::new(p),
         Err((idx, raw, e)) => {
             return Err(Error::Config(format!(
@@ -762,12 +946,7 @@ async fn run(cfg: ServerConfig) -> Result<()> {
             cfg.audit_log.keep_rotated,
             cfg.audit_log.honeypot,
         )
-        .map_err(|e| {
-            Error::Config(format!(
-                "failed to open audit log {:?}: {e}",
-                p
-            ))
-        })?,
+        .map_err(|e| Error::Config(format!("failed to open audit log {:?}: {e}", p)))?,
         _ => audit::AuditLog::disabled(),
     });
     // v1.5.0: spawn the dedicated audit-log writer task. record()
@@ -821,7 +1000,8 @@ async fn run(cfg: ServerConfig) -> Result<()> {
                     identities,
                     seed,
                     handshake_timeout,
-                ).await
+                )
+                .await
             })
         })
         .collect();
@@ -835,7 +1015,9 @@ async fn run(cfg: ServerConfig) -> Result<()> {
     match set.join_next().await {
         Some(Ok(Ok(Ok(())))) => Ok(()),
         Some(Ok(Ok(Err(e)))) => Err(e),
-        Some(Ok(Err(join_err))) => Err(Error::Config(format!("acceptor task panicked: {join_err}"))),
+        Some(Ok(Err(join_err))) => {
+            Err(Error::Config(format!("acceptor task panicked: {join_err}")))
+        }
         Some(Err(outer)) => Err(Error::Config(format!("JoinSet error: {outer}"))),
         None => Ok(()),
     }
@@ -950,7 +1132,15 @@ async fn accept_loop(
             let peer_str = peer.to_string();
             let outcome = tokio::time::timeout(
                 handshake_timeout,
-                handle_conn(sock, seed, auth, pol, idents, Arc::clone(&alog), peer_str.clone()),
+                handle_conn(
+                    sock,
+                    seed,
+                    auth,
+                    pol,
+                    idents,
+                    Arc::clone(&alog),
+                    peer_str.clone(),
+                ),
             )
             .await;
             match outcome {
@@ -1047,8 +1237,7 @@ async fn handle_conn(
     // `None` (max_protocol_version == 1) ⇒ strict v1, byte-identical.
     let server_offer = build_server_offer(policies.max_protocol_version, policies.max_frame_kib);
     let accept_v2 = server_offer.is_some();
-    let hc_buf =
-        evelin_handshake::framing::read_hello_client(&mut sock, accept_v2).await?;
+    let hc_buf = evelin_handshake::framing::read_hello_client(&mut sock, accept_v2).await?;
 
     let identity = evelin_crypto::SigSecretKey::from_seed(&identity_seed);
 
@@ -1126,10 +1315,19 @@ async fn handle_conn(
     // v1.3.0: per-session rate buckets. Owned here, mutated
     // through &mut as channel-opens arrive. Local to this session;
     // drops with it.
-    let mut session_buckets =
-        session_rate::SessionRateBuckets::new(policies.session_rate);
+    let mut session_buckets = session_rate::SessionRateBuckets::new(policies.session_rate);
 
     while let Some(open) = inbound.recv().await {
+        if !fixed_export_channel_allowed(policies.fixed_export_only, &open.channel_type) {
+            warn!(
+                channel_type = %open.channel_type,
+                "rejecting non-export channel on dedicated fixed-export server"
+            );
+            let _ = mux.reject_inbound(open.peer_id, 1, "channel denied").await;
+            drop(open.reply);
+            continue;
+        }
+
         // Classify the request kind for rate-limiting purposes.
         let req_kind = classify_request_kind(&open.channel_type);
         if let Some(kind) = req_kind {
@@ -1157,7 +1355,7 @@ async fn handle_conn(
         let mux2 = mux.clone();
         let pol = Arc::clone(&policies);
         tokio::spawn(async move {
-            dispatch_inbound(mux2, open, pol).await;
+            dispatch_inbound(mux2, open, pol, peer_fp).await;
         });
     }
 
@@ -1172,10 +1370,25 @@ fn classify_request_kind(channel_type: &str) -> Option<session_rate::RequestKind
     match channel_type {
         "session" => Some(session_rate::RequestKind::Exec),
         "direct-tcpip" => Some(session_rate::RequestKind::Forward),
-        t if t == FILECOPY_CHANNEL_TYPE => {
-            Some(session_rate::RequestKind::Filecopy)
-        }
+        t if t == FILECOPY_CHANNEL_TYPE => Some(session_rate::RequestKind::Filecopy),
+        #[cfg(unix)]
+        t if t == FIXED_EXPORT_CHANNEL_TYPE => Some(session_rate::RequestKind::Filecopy),
         _ => None,
+    }
+}
+
+fn fixed_export_channel_allowed(fixed_export_only: bool, channel_type: &str) -> bool {
+    if !fixed_export_only {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        channel_type == FIXED_EXPORT_CHANNEL_TYPE
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = channel_type;
+        false
     }
 }
 
@@ -1183,14 +1396,67 @@ async fn dispatch_inbound(
     mux: Mux,
     open: InboundOpen,
     policies: Arc<ServerPolicies>,
+    peer_fingerprint: [u8; 32],
 ) {
     let ch_type = open.channel_type.clone();
+    if !fixed_export_channel_allowed(policies.fixed_export_only, &ch_type) {
+        let _ = mux.reject_inbound(open.peer_id, 1, "channel denied").await;
+        drop(open.reply);
+        return;
+    }
     match ch_type.as_str() {
         "session" => serve_session(mux, open, policies).await,
         "direct-tcpip" => serve_direct_tcpip(mux, open, &policies.forward).await,
         t if t == FILECOPY_CHANNEL_TYPE => {
             if let Err(e) = dispatch_filecopy(&mux, open, &policies.filecopy).await {
                 warn!(error = %e, "filecopy channel ended with error");
+            }
+        }
+        #[cfg(unix)]
+        t if t == FIXED_EXPORT_CHANNEL_TYPE => {
+            let request = match decode_fixed_export_open(&open.params) {
+                Ok(request) => request,
+                Err(_) => {
+                    let _ = mux
+                        .reject_inbound(open.peer_id, 1, "fixed export denied")
+                        .await;
+                    drop(open.reply);
+                    return;
+                }
+            };
+            let (exporter, _permit) = match policies.fixed_export.admit(&request, &peer_fingerprint)
+            {
+                Ok(admission) => admission,
+                Err(fixed_export_policy::FixedExportAdmissionError::PolicyDenied) => {
+                    let _ = mux
+                        .reject_inbound(open.peer_id, 1, "fixed export denied")
+                        .await;
+                    drop(open.reply);
+                    return;
+                }
+                Err(fixed_export_policy::FixedExportAdmissionError::Busy) => {
+                    let _ = mux
+                        .reject_inbound(open.peer_id, 4, "fixed export busy")
+                        .await;
+                    drop(open.reply);
+                    return;
+                }
+            };
+            let spec = FixedExportServerSpec {
+                socket_path: exporter.socket_path.clone(),
+                backend_identity: exporter
+                    .backend_identity
+                    .expect("enabled fixed exporter has pinned backend identity"),
+                format: exporter.format,
+                definition_sha256: exporter.definition_sha256,
+                max_bytes: exporter.max_bytes,
+                ready_timeout: exporter.ready_timeout,
+                idle_timeout: exporter.idle_timeout,
+                max_runtime: exporter.max_runtime,
+                commit_timeout: exporter.commit_timeout,
+            };
+            if let Err(error) = serve_fixed_export(mux, open, request, spec).await {
+                warn!(error = %error, "fixed-export channel ended with error");
             }
         }
         t if t == evelin_session::reverse_forward::REVERSE_FORWARD_CHANNEL_TYPE => {
@@ -1238,18 +1504,12 @@ async fn serve_reverse_forward(
         }
     };
     drop(open.reply);
-    if let Err(e) =
-        run_reverse_forward_server(mux, handle, bind_host, bind_port, policy).await
-    {
+    if let Err(e) = run_reverse_forward_server(mux, handle, bind_host, bind_port, policy).await {
         warn!(error = %e, "reverse-forward ended with error");
     }
 }
 
-async fn serve_session(
-    mux: Mux,
-    open: InboundOpen,
-    policies: Arc<ServerPolicies>,
-) {
+async fn serve_session(mux: Mux, open: InboundOpen, policies: Arc<ServerPolicies>) {
     let handle = match mux.accept_inbound(open.peer_id, vec![]).await {
         Ok(h) => h,
         Err(e) => {
@@ -1260,24 +1520,11 @@ async fn serve_session(
     };
     drop(open.reply);
 
-    // We don't peek the request inside the handler — the
-    // exec module already drains the first request and
-    // dispatches "exec" / "shell" / "subsystem" / "pty-req".
-    // For shells we route to a separate handler that wires
-    // the PTY backend (under feature flag).
-    #[cfg(feature = "pty-shell")]
-    {
-        if policies.shell_enabled {
-            let cmd = policies.shell_command.clone();
-            let args = policies.shell_args.clone();
-            let allow = policies.exec.clone();
-            if let Err(e) = serve_session_with_shell(mux, handle, allow, cmd, args).await {
-                warn!(error = %e, "shell-capable session ended with error");
-            }
-            return;
-        }
-    }
-
+    // The session dispatcher owns the first request so exec, agent
+    // forwarding, and PTY policy all take the same path. In
+    // particular, keep shell_login_user attached to the PTY handoff;
+    // bypassing this dispatcher would spawn the configured shell as
+    // the Evelin server uid instead of the requested login user.
     let allow = policies.exec.clone();
     let scfg = SessionConfig {
         allow_agent_forward: policies.allow_agent_forward,
@@ -1291,24 +1538,7 @@ async fn serve_session(
     }
 }
 
-#[cfg(feature = "pty-shell")]
-async fn serve_session_with_shell(
-    mux: Mux,
-    handle: evelin_channel::ChannelHandle,
-    _allow: AllowList,
-    shell_cmd: String,
-    shell_args: Vec<String>,
-) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    evelin_session::pty_shell::run_shell_session(mux, handle, shell_cmd, shell_args)
-        .await
-        .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as _)
-}
-
-async fn serve_direct_tcpip(
-    mux: Mux,
-    open: InboundOpen,
-    policy: &ForwardPolicy,
-) {
+async fn serve_direct_tcpip(mux: Mux, open: InboundOpen, policy: &ForwardPolicy) {
     use evelin_channel::params::DirectTcpip;
     let target = match DirectTcpip::decode(&open.params) {
         Ok(t) => t,
@@ -1363,6 +1593,204 @@ log_level = "info"
         );
         let f = write_temp("evelin-srvcfg-", &toml);
         ServerConfig::load(f.path()).expect("load")
+    }
+
+    fn fixed_export_security_cfg() -> ServerConfig {
+        let mut cfg = make_minimal_cfg(
+            Path::new("/nonexistent/id.key"),
+            Path::new("/nonexistent/authorized_keys"),
+        );
+        cfg.fixed_export.enabled = true;
+        cfg.seccomp.mode = "off".into();
+        cfg
+    }
+
+    fn assert_fixed_export_security_rejected(cfg: &ServerConfig) {
+        assert!(
+            validate_fixed_export_security_configuration(cfg).is_err(),
+            "unsafe generic channel configuration must fail closed"
+        );
+    }
+
+    #[test]
+    fn fixed_export_rejects_shell_mode_that_skips_landlock() {
+        let mut cfg = fixed_export_security_cfg();
+        cfg.shell.enable = true;
+        let result = validate_fixed_export_security_configuration(&cfg);
+        assert!(result.is_err());
+        assert!(format!("{}", result.unwrap_err()).contains("Landlock"));
+    }
+
+    #[test]
+    fn fixed_export_rejects_init_before_identity_creation() {
+        let cfg = fixed_export_security_cfg();
+        let error = validate_fixed_export_startup_mode(&cfg, true)
+            .expect_err("fixed-export --init must fail closed");
+        assert!(error.to_string().contains("forbids --init"));
+        assert!(validate_fixed_export_startup_mode(&cfg, false).is_ok());
+
+        let mut ordinary = cfg;
+        ordinary.fixed_export.enabled = false;
+        assert!(validate_fixed_export_startup_mode(&ordinary, true).is_ok());
+    }
+
+    #[test]
+    fn ordinary_instances_preserve_shell_compatibility() {
+        let mut cfg = fixed_export_security_cfg();
+        cfg.fixed_export.enabled = false;
+        cfg.shell.enable = true;
+        cfg.exec.allow.push("/bin/true".into());
+        cfg.forward.allow.push("127.0.0.1:1".into());
+        cfg.filecopy.allow_download = true;
+        cfg.reverse_forward.allow.push("127.0.0.1:1".into());
+        cfg.agent_forward.enable = true;
+        cfg.seccomp.mode = "kill".into();
+        assert!(validate_fixed_export_security_configuration(&cfg).is_ok());
+    }
+
+    #[test]
+    fn fixed_export_rejects_every_generic_channel() {
+        let baseline = fixed_export_security_cfg();
+
+        let mut cfg = baseline.clone();
+        cfg.exec.allow.push("/bin/true".into());
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline.clone();
+        cfg.forward.allow.push("127.0.0.1:1".into());
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline.clone();
+        cfg.forward.wildcards = true;
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline.clone();
+        cfg.filecopy.roots.push("/srv/export".into());
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline.clone();
+        cfg.filecopy.allow_download = true;
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline.clone();
+        cfg.filecopy.allow_upload = true;
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline.clone();
+        cfg.filecopy.max_file_size = 1;
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline.clone();
+        cfg.reverse_forward.allow.push("127.0.0.1:1".into());
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline;
+        cfg.agent_forward.enable = true;
+        assert_fixed_export_security_rejected(&cfg);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fixed_export_runtime_gate_rejects_all_non_export_channel_types() {
+        for channel_type in [
+            "session",
+            "direct-tcpip",
+            FILECOPY_CHANNEL_TYPE,
+            evelin_session::reverse_forward::REVERSE_FORWARD_CHANNEL_TYPE,
+            evelin_session::agent::AGENT_CHANNEL_TYPE,
+            "unknown-extension@invalid",
+        ] {
+            assert!(
+                !fixed_export_channel_allowed(true, channel_type),
+                "dedicated fixed-export gate admitted {channel_type}"
+            );
+            assert!(fixed_export_channel_allowed(false, channel_type));
+        }
+        assert!(fixed_export_channel_allowed(
+            true,
+            FIXED_EXPORT_CHANNEL_TYPE
+        ));
+    }
+
+    #[test]
+    fn fixed_export_runtime_gate_precedes_rate_and_task_dispatch() {
+        let source = include_str!("main.rs");
+        let loop_start = source
+            .find("while let Some(open) = inbound.recv().await")
+            .expect("channel receive loop");
+        let loop_end = source[loop_start..]
+            .find("info!(peer = %peer_addr, \"client disconnected\")")
+            .map(|offset| loop_start + offset)
+            .expect("channel receive loop end");
+        let receive_loop = &source[loop_start..loop_end];
+        let dedicated_gate = receive_loop
+            .find("fixed_export_channel_allowed")
+            .expect("dedicated fixed-export gate");
+        let rate_classification = receive_loop
+            .find("classify_request_kind")
+            .expect("rate classification");
+        let task_spawn = receive_loop.find("tokio::spawn").expect("task dispatch");
+        assert!(dedicated_gate < rate_classification);
+        assert!(dedicated_gate < task_spawn);
+    }
+
+    #[test]
+    fn production_runtime_build_remains_after_pre_runtime_gate() {
+        let source = include_str!("main.rs");
+        let main_start = source
+            .find("fn main() -> Result<()>")
+            .expect("main function");
+        let main_end = source[main_start..]
+            .find("/// Bundle of operator-facing policies")
+            .map(|offset| main_start + offset)
+            .expect("end of main function");
+        let production_main = &source[main_start..main_end];
+        let preparation = production_main
+            .find("prepare_startup_config(cfg)?")
+            .expect("startup configuration preparation");
+        let runtime = production_main
+            .find("prepared.build_runtime()?")
+            .expect("runtime builder consuming prepared configuration");
+        assert!(
+            preparation < runtime,
+            "Tokio runtime must be created after startup preparation"
+        );
+        let forbidden_literal = ["FixedExportPreRuntimeSandbox", " {"].concat();
+        assert!(
+            !source.contains(&forbidden_literal),
+            "main must not construct the sandbox module's sealed proof"
+        );
+    }
+
+    #[test]
+    fn ordinary_config_uses_explicit_compatibility_variant() {
+        let ak = write_temp("evelin-ak-", "");
+        let cfg = make_minimal_cfg(Path::new("/nonexistent/id.key"), ak.path());
+        assert!(matches!(
+            prepare_startup_config(cfg).expect("ordinary startup preparation"),
+            PreparedStartupConfig::Compatibility(_)
+        ));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn fixed_export_linux_configuration_requires_runtime_probe() {
+        let baseline = fixed_export_security_cfg();
+        assert!(validate_fixed_export_security_configuration(&baseline).is_ok());
+
+        let mut cfg = baseline.clone();
+        cfg.seccomp.mode = "log".into();
+        assert_fixed_export_security_rejected(&cfg);
+
+        let mut cfg = baseline;
+        cfg.seccomp.mode = "kill".into();
+        assert_fixed_export_security_rejected(&cfg);
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn fixed_export_is_rejected_off_linux() {
+        assert_fixed_export_security_rejected(&fixed_export_security_cfg());
     }
 
     #[test]

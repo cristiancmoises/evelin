@@ -88,8 +88,8 @@
 pub mod envelope;
 
 use chacha20poly1305::{
-    aead::{Aead, KeyInit, Payload},
     XChaCha20Poly1305, XNonce,
+    aead::{Aead, KeyInit, Payload},
 };
 use evelin_ext::TicketPlaintext;
 use zeroize::Zeroize;
@@ -213,9 +213,9 @@ pub fn open(
 
     // Combine: prefer current, then previous. We've run both to
     // completion, so the timing is independent of which succeeded.
-    let mut pt = result_current.or_else(|_| {
-        result_previous.unwrap_or(Err(chacha20poly1305::Error))
-    }).map_err(|_| TicketError::BadTag)?;
+    let mut pt = result_current
+        .or_else(|_| result_previous.unwrap_or(Err(chacha20poly1305::Error)))
+        .map_err(|_| TicketError::BadTag)?;
 
     let parsed = TicketPlaintext::decode(&pt).map_err(|_| TicketError::BadPlaintext);
 
@@ -286,14 +286,20 @@ mod tests {
         let curr = [0x22u8; 32];
         let prev = [0x11u8; 32];
         let blob = seal(&sample_plaintext(), &real).unwrap();
-        assert_eq!(open(&blob, &curr, Some(&prev)).unwrap_err(), TicketError::BadTag);
+        assert_eq!(
+            open(&blob, &curr, Some(&prev)).unwrap_err(),
+            TicketError::BadTag
+        );
     }
 
     #[test]
     fn open_rejects_short_blob() {
         let short = vec![0u8; 100];
         let key = [0x42u8; 32];
-        assert_eq!(open(&short, &key, None).unwrap_err(), TicketError::BadLength);
+        assert_eq!(
+            open(&short, &key, None).unwrap_err(),
+            TicketError::BadLength
+        );
     }
 
     #[test]
@@ -342,18 +348,23 @@ mod tests {
         getrandom::fill(&mut nonce_bytes).unwrap();
         let nonce = XNonce::from_slice(&nonce_bytes);
         let pt_bytes = sample_plaintext().encode();
-        let ct = cipher.encrypt(
-            nonce,
-            Payload {
-                msg: &pt_bytes,
-                aad: b"some-other-protocol",
-            },
-        ).unwrap();
+        let ct = cipher
+            .encrypt(
+                nonce,
+                Payload {
+                    msg: &pt_bytes,
+                    aad: b"some-other-protocol",
+                },
+            )
+            .unwrap();
         let mut blob = Vec::with_capacity(SEALED_TICKET_LEN);
         blob.extend_from_slice(&nonce_bytes);
         blob.extend_from_slice(&ct);
         // Open with the right key but the wrong AD bound in: must fail.
-        assert_eq!(open(&blob, &key_arr, None).unwrap_err(), TicketError::BadTag);
+        assert_eq!(
+            open(&blob, &key_arr, None).unwrap_err(),
+            TicketError::BadTag
+        );
     }
 
     #[test]

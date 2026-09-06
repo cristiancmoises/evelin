@@ -32,17 +32,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[cfg(target_os = "linux")]
+mod fixed_export_sandbox;
 mod progress;
 mod raw_term;
 
-use clap::{Parser, Subcommand};
-use evelin_channel::params::{
-    DirectTcpip, ExecRequest, ExitStatus, ForwardedTcpip, PtyRequest,
-};
+use clap::{Parser, Subcommand, ValueEnum};
+use evelin_channel::params::{DirectTcpip, ExecRequest, ExitStatus, ForwardedTcpip, PtyRequest};
 use evelin_channel::{InboundOpen, Mux};
 use evelin_config::ClientConfig;
 use evelin_core::{Error, Result};
-use evelin_handshake::{cap, log2_for_kib, Capabilities, ClientHandshake};
+use evelin_handshake::{Capabilities, ClientHandshake, cap, log2_for_kib};
 
 /// Build the client's protocol-v2 capability offer from config, or
 /// `None` for protocol v1 (the byte-identical default).
@@ -63,8 +63,7 @@ fn build_client_offer(max_protocol_version: u16, max_frame_kib: u32) -> Option<C
     }
     // validate_protocol_settings ran before any connection; a
     // failure here is a programming error, not an input error.
-    let log2 = log2_for_kib(max_frame_kib)
-        .expect("max_frame_kib validated at startup");
+    let log2 = log2_for_kib(max_frame_kib).expect("max_frame_kib validated at startup");
     let mut c = Capabilities::new();
     c.set_u8(cap::MAX_FRAME_LOG2, log2)
         .expect("two-entry offer is within capability limits");
@@ -97,14 +96,18 @@ use evelin_record::{RecordReceiver, RecordSender};
 // v2.5: client_upload / client_download accessed via fully-qualified
 // path through the _with_progress wrappers; bare imports unused.
 use evelin_session::reverse_forward::{
-    encode_bind, handle_inbound_forwarded_tcpip_client, REVERSE_FORWARD_CHANNEL_TYPE,
+    REVERSE_FORWARD_CHANNEL_TYPE, encode_bind, handle_inbound_forwarded_tcpip_client,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tracing::{error, info, warn};
 
 #[derive(Debug, Parser)]
-#[command(name = "evelin-client", about = "Evelin client (post-quantum)", version)]
+#[command(
+    name = "evelin-client",
+    about = "Evelin client (post-quantum)",
+    version
+)]
 struct Args {
     /// Path to the client config TOML.
     #[arg(short, long)]
@@ -240,6 +243,54 @@ enum Cmd {
         resume_from_bytes: u64,
     },
 
+    /// Receive one server-defined export into a new local file.
+    ///
+    /// Linux only. The server chooses the producer; this command cannot send a
+    /// remote command, path, argument, environment value, or credential.
+    #[cfg(target_os = "linux")]
+    FixedExport {
+        /// Server-owned exporter identifier.
+        #[arg(long)]
+        producer_id: String,
+
+        /// New local destination. Existing files and symlinks are refused.
+        #[arg(long)]
+        destination: PathBuf,
+
+        /// SHA-256 of the exact server-side exporter definition.
+        #[arg(long)]
+        definition_sha256: String,
+
+        /// Hard maximum accepted output size.
+        #[arg(long)]
+        max_bytes: u64,
+
+        /// Exact expected output format. This also fixes the local validator's
+        /// argument vector; no validator arguments are accepted from the CLI.
+        #[arg(long, value_enum, default_value_t = FixedExportCliFormat::PostgresqlCustom)]
+        format: FixedExportCliFormat,
+
+        /// Local root-owned PostgreSQL validator. Required for
+        /// postgresql-custom and forbidden for forgejo-tar-pax.
+        #[arg(long)]
+        validator_program: Option<PathBuf>,
+
+        #[arg(long, default_value_t = 10)]
+        open_timeout_seconds: u64,
+
+        #[arg(long, default_value_t = 300)]
+        idle_timeout_seconds: u64,
+
+        #[arg(long, default_value_t = 21_600)]
+        max_runtime_seconds: u64,
+
+        #[arg(long, default_value_t = 240)]
+        validator_timeout_seconds: u64,
+
+        #[arg(long, default_value_t = 30)]
+        commit_timeout_seconds: u64,
+    },
+
     /// Local TCP port forward (-L style).
     Forward {
         /// `local_port:remote_host:remote_port`.
@@ -315,6 +366,13 @@ enum Cmd {
     },
 }
 
+#[cfg(target_os = "linux")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum FixedExportCliFormat {
+    PostgresqlCustom,
+    ForgejoTarPax,
+}
+
 /// Map the CLI verbosity flags to a tracing filter, SSH-style.
 /// Default (no flags) is `warn` so a successful connection prints
 /// nothing but the remote session itself.
@@ -360,8 +418,534 @@ fn install_logging(format: &str, filter: &str) {
     }
 }
 
+enum PreparedClientStartup {
+    /// Existing behavior for every command except fixed-export. No sandbox
+    /// enforcement claim is attached to this variant.
+    Compatibility { args: Args, config: ClientConfig },
+    #[cfg(target_os = "linux")]
+    FixedExport {
+        args: Args,
+        config: ClientConfig,
+        connection: Box<PreparedConnectionSecurity>,
+        sandbox: fixed_export_sandbox::FixedExportPreRuntimeSandbox,
+    },
+}
+
+struct PreparedJumpSecurity {
+    identity: evelin_crypto::SigSecretKey,
+    expected_fingerprint: [u8; 32],
+}
+
+struct PreparedConnectionSecurity {
+    identity: evelin_crypto::SigSecretKey,
+    expected_fingerprint: [u8; 32],
+    jump: Option<PreparedJumpSecurity>,
+}
+
+struct PreparedClientRuntime {
+    args: Args,
+    config: ClientConfig,
+    connection: Option<Box<PreparedConnectionSecurity>>,
+    runtime: tokio::runtime::Runtime,
+}
+
+impl PreparedClientStartup {
+    fn build_runtime(self) -> Result<PreparedClientRuntime> {
+        let build = || {
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .map_err(Error::Io)
+        };
+        match self {
+            Self::Compatibility { args, config } => Ok(PreparedClientRuntime {
+                args,
+                config,
+                connection: None,
+                runtime: build()?,
+            }),
+            #[cfg(target_os = "linux")]
+            Self::FixedExport {
+                args,
+                config,
+                connection,
+                sandbox,
+            } => {
+                let runtime = build()?;
+                // The sealed proof remains live until every Tokio worker has
+                // inherited Landlock from the original startup thread.
+                drop(sandbox);
+                Ok(PreparedClientRuntime {
+                    args,
+                    config,
+                    connection: Some(connection),
+                    runtime,
+                })
+            }
+        }
+    }
+}
+
+fn prepare_client_startup(
+    mut args: Args,
+    mut config: ClientConfig,
+) -> Result<PreparedClientStartup> {
+    #[cfg(target_os = "linux")]
+    if matches!(args.cmd, Some(Cmd::FixedExport { .. })) {
+        if args.addr.is_some() {
+            return Err(Error::Config(
+                "fixed-export forbids --addr; the endpoint must come from the pinned config".into(),
+            ));
+        }
+        if args.jump.is_some() {
+            return Err(Error::Config(
+                "fixed-export forbids --jump and requires a direct connection".into(),
+            ));
+        }
+        if args.proxy_command.is_some() {
+            return Err(Error::Config(
+                "fixed-export forbids --proxy-command because its shell is outside the sealed policy"
+                    .into(),
+            ));
+        }
+        if args.forward_agent {
+            return Err(Error::Config(
+                "fixed-export forbids agent forwarding".into(),
+            ));
+        }
+
+        let connection = Box::new(prepare_fixed_export_connection_security(&mut config)?);
+
+        let (destination_parent, validator_program) = match args.cmd.as_mut() {
+            Some(Cmd::FixedExport {
+                destination,
+                format,
+                validator_program,
+                max_bytes,
+                open_timeout_seconds,
+                idle_timeout_seconds,
+                max_runtime_seconds,
+                validator_timeout_seconds,
+                commit_timeout_seconds,
+                ..
+            }) => {
+                if *max_bytes == 0
+                    || *open_timeout_seconds == 0
+                    || *idle_timeout_seconds == 0
+                    || *max_runtime_seconds == 0
+                    || *validator_timeout_seconds == 0
+                    || *commit_timeout_seconds == 0
+                {
+                    return Err(Error::Config(
+                        "fixed-export sizes and timeouts must be non-zero".into(),
+                    ));
+                }
+                let parent = prepare_destination_path(destination)?;
+                let validator = match format {
+                    FixedExportCliFormat::PostgresqlCustom => {
+                        let path = validator_program.as_ref().ok_or_else(|| {
+                            Error::Config(
+                                "postgresql-custom fixed-export requires --validator-program"
+                                    .into(),
+                            )
+                        })?;
+                        let canonical = validate_validator_program(path)?;
+                        *validator_program = Some(canonical.clone());
+                        Some(canonical)
+                    }
+                    FixedExportCliFormat::ForgejoTarPax if validator_program.is_none() => None,
+                    FixedExportCliFormat::ForgejoTarPax => {
+                        return Err(Error::Config(
+                            "forgejo-tar-pax forbids an external validator".into(),
+                        ));
+                    }
+                };
+                (parent, validator)
+            }
+            _ => unreachable!("fixed-export variant checked above"),
+        };
+        reject_sensitive_inputs_beneath_destination(&destination_parent, &args.config, &config)?;
+        reject_validator_beneath_destination(&destination_parent, validator_program.as_deref())?;
+
+        let policy = fixed_export_sandbox::FixedExportSandboxPolicy {
+            destination_parent,
+            validator_program,
+        };
+        let sandbox =
+            fixed_export_sandbox::install_fixed_export_pre_runtime(&policy).map_err(|error| {
+                Error::Config(format!(
+                    "fixed-export requires fully enforced pre-runtime Landlock: {error}"
+                ))
+            })?;
+        return Ok(PreparedClientStartup::FixedExport {
+            args,
+            config,
+            connection,
+            sandbox,
+        });
+    }
+
+    Ok(PreparedClientStartup::Compatibility { args, config })
+}
+
+#[cfg(target_os = "linux")]
+struct PinnedPrivateInput {
+    canonical_path: PathBuf,
+    file: std::fs::File,
+}
+
+#[cfg(target_os = "linux")]
+impl PinnedPrivateInput {
+    fn proc_path(&self) -> PathBuf {
+        use std::os::fd::AsRawFd;
+
+        PathBuf::from(format!("/proc/self/fd/{}", self.file.as_raw_fd()))
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn open_pinned_private_input(path: &Path, label: &str) -> Result<PinnedPrivateInput> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    if !path.is_absolute() {
+        return Err(Error::Config(format!(
+            "fixed-export {label} path must be absolute"
+        )));
+    }
+    let canonical_path = std::fs::canonicalize(path)
+        .map_err(|error| Error::Config(format!("fixed-export {label} preflight: {error}")))?;
+    if canonical_path != path {
+        return Err(Error::Config(format!(
+            "fixed-export {label} path must already be canonical and symlink-free"
+        )));
+    }
+    validate_private_input_ancestry(&canonical_path, label)?;
+
+    let path_metadata = std::fs::symlink_metadata(&canonical_path)
+        .map_err(|error| Error::Config(format!("fixed-export {label} metadata: {error}")))?;
+    let file = std::fs::File::open(&canonical_path)
+        .map_err(|error| Error::Config(format!("fixed-export {label} open: {error}")))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| Error::Config(format!("fixed-export {label} fd metadata: {error}")))?;
+    let effective_uid = rustix::process::geteuid().as_raw();
+    if !metadata.is_file()
+        || metadata.dev() != path_metadata.dev()
+        || metadata.ino() != path_metadata.ino()
+        || metadata.nlink() != 1
+        || metadata.uid() != effective_uid
+        || metadata.permissions().mode() & 0o077 != 0
+    {
+        return Err(Error::Config(format!(
+            "fixed-export {label} must be a single-link private regular file owned by the client uid"
+        )));
+    }
+    Ok(PinnedPrivateInput {
+        canonical_path,
+        file,
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn validate_private_input_ancestry(path: &Path, label: &str) -> Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let effective_uid = rustix::process::geteuid().as_raw();
+    let mut ancestor = path
+        .parent()
+        .ok_or_else(|| Error::Config(format!("fixed-export {label} has no parent")))?;
+    loop {
+        let metadata = std::fs::symlink_metadata(ancestor)
+            .map_err(|error| Error::Config(format!("fixed-export {label} ancestry: {error}")))?;
+        let mode = metadata.permissions().mode();
+        let owner_is_trusted = metadata.uid() == 0 || metadata.uid() == effective_uid;
+        let writable_is_root_sticky =
+            metadata.uid() == 0 && mode & 0o022 != 0 && mode & 0o1000 != 0;
+        if !metadata.is_dir()
+            || !owner_is_trusted
+            || (mode & 0o022 != 0 && !writable_is_root_sticky)
+        {
+            return Err(Error::Config(format!(
+                "fixed-export {label} ancestry is not root/client controlled"
+            )));
+        }
+        let Some(parent) = ancestor.parent() else {
+            break;
+        };
+        if parent == ancestor {
+            break;
+        }
+        ancestor = parent;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn load_pinned_fixed_export_config(path: &Path) -> Result<ClientConfig> {
+    let input = open_pinned_private_input(path, "client config")?;
+    ClientConfig::load(&input.proc_path())
+}
+
+#[cfg(target_os = "linux")]
+fn prepare_fixed_export_connection_security(
+    config: &mut ClientConfig,
+) -> Result<PreparedConnectionSecurity> {
+    let identity_input = open_pinned_private_input(&config.identity_key, "identity")?;
+    config.identity_key = identity_input.canonical_path.clone();
+    let identity = load_identity_file(&identity_input.proc_path())?;
+
+    let configured_fingerprint = config.server_fingerprint_bytes()?;
+    let known_hosts_path = config.known_hosts_path();
+    let known_hosts_input = if known_hosts_path
+        .try_exists()
+        .map_err(|error| Error::Config(format!("fixed-export known_hosts preflight: {error}")))?
+    {
+        let input = open_pinned_private_input(&known_hosts_path, "known_hosts")?;
+        config.known_hosts = Some(input.canonical_path.clone());
+        Some(input)
+    } else {
+        None
+    };
+    let expected_fingerprint = match configured_fingerprint {
+        Some(fingerprint) => fingerprint,
+        None => {
+            let known_hosts_input = known_hosts_input.as_ref().ok_or_else(|| {
+                Error::Config("fixed-export requires pinned trust in config or known_hosts".into())
+            })?;
+            let known_hosts = evelin_keys::KnownHosts::load(&known_hosts_input.proc_path())
+                .map_err(|error| Error::Config(format!("known_hosts load: {error}")))?;
+            known_hosts
+                .lookup(&config.server_addr)
+                .ok_or_else(|| {
+                    Error::Config(format!(
+                        "fixed-export server {} is absent from pinned known_hosts",
+                        config.server_addr
+                    ))
+                })?
+                .fingerprint
+        }
+    };
+
+    Ok(PreparedConnectionSecurity {
+        identity,
+        expected_fingerprint,
+        jump: None,
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn reject_sensitive_inputs_beneath_destination(
+    destination_parent: &Path,
+    config_path: &Path,
+    config: &ClientConfig,
+) -> Result<()> {
+    let mut protected_paths = vec![config_path.to_path_buf(), config.identity_key.clone()];
+    if let Some(path) = config.known_hosts.as_ref() {
+        protected_paths.push(path.clone());
+    }
+    if protected_paths
+        .iter()
+        .any(|path| path.starts_with(destination_parent))
+    {
+        return Err(Error::Config(
+            "fixed-export destination parent must not contain client config, identity, or trust files"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn reject_validator_beneath_destination(
+    destination_parent: &Path,
+    validator_program: Option<&Path>,
+) -> Result<()> {
+    if validator_program.is_some_and(|validator| validator.starts_with(destination_parent)) {
+        return Err(Error::Config(
+            "fixed-export validator must be outside the writable destination directory".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn prepare_compatibility_connection_security(
+    args: &Args,
+    config: &ClientConfig,
+) -> Result<PreparedConnectionSecurity> {
+    let identity = load_identity_file(&config.identity_key)?;
+    let server_addr = args.addr.as_ref().unwrap_or(&config.server_addr);
+    let configured_fingerprint = config.server_fingerprint_bytes()?;
+    let known_hosts_path = config.known_hosts_path();
+    let known_hosts = if configured_fingerprint.is_none() || args.jump.is_some() {
+        Some(
+            evelin_keys::KnownHosts::load(&known_hosts_path)
+                .map_err(|error| Error::Config(format!("known_hosts load: {error}")))?,
+        )
+    } else {
+        None
+    };
+    let expected_fingerprint = match configured_fingerprint {
+        Some(fingerprint) => fingerprint,
+        None => {
+            known_hosts
+                .as_ref()
+                .and_then(|hosts| hosts.lookup(server_addr))
+                .ok_or_else(|| {
+                    Error::Config(format!(
+                        "no fingerprint pinned and {server_addr} not in {}.\n  \
+                     Discover the server's fingerprint with:\n    \
+                     evelin-keyscan {server_addr}\n  \
+                     Then add it with:\n    \
+                     evelin-client trust --addr {server_addr} \
+                     --fingerprint <hex>\n  \
+                     Always verify the fingerprint via a second \
+                     channel before trusting it.",
+                        known_hosts_path.display()
+                    ))
+                })?
+                .fingerprint
+        }
+    };
+    let jump = match args.jump.as_ref() {
+        Some(jump_addr) => {
+            let expected_fingerprint = known_hosts
+                .as_ref()
+                .and_then(|hosts| hosts.lookup(jump_addr))
+                .ok_or_else(|| {
+                    Error::Config(format!(
+                        "jump host {jump_addr} not in {}.\n  \
+                         Discover its fingerprint with `evelin-keyscan` and \
+                         trust it first.",
+                        known_hosts_path.display()
+                    ))
+                })?
+                .fingerprint;
+            Some(PreparedJumpSecurity {
+                identity: load_identity_file(&config.identity_key)?,
+                expected_fingerprint,
+            })
+        }
+        None => None,
+    };
+
+    Ok(PreparedConnectionSecurity {
+        identity,
+        expected_fingerprint,
+        jump,
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn prepare_destination_path(destination: &mut PathBuf) -> Result<PathBuf> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    if !destination.is_absolute() {
+        return Err(Error::Config(
+            "fixed-export destination must be absolute".into(),
+        ));
+    }
+    let name = destination
+        .file_name()
+        .ok_or_else(|| Error::Config("fixed-export destination has no file name".into()))?
+        .to_os_string();
+    let parent = destination
+        .parent()
+        .ok_or_else(|| Error::Config("fixed-export destination has no parent".into()))?;
+    let canonical_parent = std::fs::canonicalize(parent)
+        .map_err(|error| Error::Config(format!("fixed-export destination parent: {error}")))?;
+    if canonical_parent != parent {
+        return Err(Error::Config(
+            "fixed-export destination parent must already be canonical and symlink-free".into(),
+        ));
+    }
+    let metadata = std::fs::metadata(&canonical_parent)
+        .map_err(|error| Error::Config(format!("fixed-export destination metadata: {error}")))?;
+    if !metadata.is_dir()
+        || metadata.uid() != rustix::process::geteuid().as_raw()
+        || metadata.permissions().mode() & 0o077 != 0
+    {
+        return Err(Error::Config(
+            "fixed-export destination parent must be private and owned by the client uid".into(),
+        ));
+    }
+    match std::fs::symlink_metadata(&*destination) {
+        Ok(_) => {
+            return Err(Error::Config(
+                "fixed-export destination already exists".into(),
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(Error::Config(format!(
+                "fixed-export destination preflight: {error}"
+            )));
+        }
+    }
+    *destination = canonical_parent.join(name);
+    Ok(canonical_parent)
+}
+
+#[cfg(target_os = "linux")]
+fn validate_validator_program(path: &Path) -> Result<PathBuf> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    if !path.is_absolute() {
+        return Err(Error::Config(
+            "fixed-export validator must be absolute".into(),
+        ));
+    }
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|error| Error::Config(format!("fixed-export validator preflight: {error}")))?;
+    if canonical != path {
+        return Err(Error::Config(
+            "fixed-export validator path must already be canonical".into(),
+        ));
+    }
+    let metadata = std::fs::metadata(&canonical)
+        .map_err(|error| Error::Config(format!("fixed-export validator metadata: {error}")))?;
+    if !metadata.is_file()
+        || metadata.uid() != 0
+        || metadata.permissions().mode() & 0o111 == 0
+        || metadata.permissions().mode() & 0o022 != 0
+    {
+        return Err(Error::Config(
+            "fixed-export validator must be root-owned, executable, and non-writable by group/other"
+                .into(),
+        ));
+    }
+    let mut ancestor = canonical
+        .parent()
+        .ok_or_else(|| Error::Config("fixed-export validator has no parent".into()))?;
+    loop {
+        let metadata = std::fs::symlink_metadata(ancestor)
+            .map_err(|error| Error::Config(format!("fixed-export validator ancestry: {error}")))?;
+        let mode = metadata.permissions().mode();
+        let writable_is_sticky = mode & 0o022 != 0 && mode & 0o1000 != 0;
+        if !metadata.is_dir() || metadata.uid() != 0 || (mode & 0o022 != 0 && !writable_is_sticky) {
+            return Err(Error::Config(
+                "fixed-export validator ancestry is not root-controlled".into(),
+            ));
+        }
+        let Some(parent) = ancestor.parent() else {
+            break;
+        };
+        if parent == ancestor {
+            break;
+        }
+        ancestor = parent;
+    }
+    Ok(canonical)
+}
+
 fn main() -> Result<()> {
     let args = Args::parse();
+    #[cfg(target_os = "linux")]
+    let cfg = if matches!(&args.cmd, Some(Cmd::FixedExport { .. })) {
+        load_pinned_fixed_export_config(&args.config)?
+    } else {
+        ClientConfig::load(&args.config)?
+    };
+    #[cfg(not(target_os = "linux"))]
     let cfg = ClientConfig::load(&args.config)?;
     // Install logging first so warnings below are captured. The
     // console level comes from -v/-q (quiet by default, SSH-style);
@@ -382,7 +966,11 @@ fn main() -> Result<()> {
     // These subcommands don't open a connection — handle them
     // up front and return.
     match &args.cmd {
-        Some(Cmd::Trust { addr, fingerprint, comment }) => {
+        Some(Cmd::Trust {
+            addr,
+            fingerprint,
+            comment,
+        }) => {
             return run_trust(&cfg, addr, fingerprint, comment);
         }
         Some(Cmd::KnownHosts) => {
@@ -394,13 +982,20 @@ fn main() -> Result<()> {
         _ => {}
     }
 
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(Error::Io)?;
+    // Fixed-export installs and verifies Landlock synchronously on this
+    // original thread. Its sealed preparation is consumed only after Tokio
+    // creates workers that inherit the restriction. Other commands retain
+    // their existing unsandboxed compatibility path.
+    let prepared = prepare_client_startup(args, cfg)?;
+    let PreparedClientRuntime {
+        args,
+        config: cfg,
+        connection,
+        runtime: rt,
+    } = prepared.build_runtime()?;
 
     let exit = rt.block_on(async move {
-        match run(args, cfg).await {
+        match run(args, cfg, connection).await {
             Ok(code) => Ok(code),
             Err(e) => {
                 error!(error = %e, "client exiting on error");
@@ -423,8 +1018,7 @@ fn run_trust(cfg: &ClientConfig, addr: &str, fp_hex: &str, comment: &str) -> Res
             fp_hex.len()
         )));
     }
-    let bytes = hex::decode(fp_hex)
-        .map_err(|e| Error::Config(format!("hex decode: {e}")))?;
+    let bytes = hex::decode(fp_hex).map_err(|e| Error::Config(format!("hex decode: {e}")))?;
     let mut fp = [0u8; 32];
     fp.copy_from_slice(&bytes);
     let path = cfg.known_hosts_path();
@@ -475,36 +1069,35 @@ fn run_print_auth_line(cfg: &ClientConfig, comment: &str) -> Result<()> {
     Ok(())
 }
 
-async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
-    let identity = load_identity_file(&cfg.identity_key)?;
-    let server_addr = args.addr.clone().unwrap_or_else(|| cfg.server_addr.clone());
-
-    // Resolve the expected fingerprint for the *final*
-    // destination (server_addr).
-    let expected_fp: [u8; 32] = match cfg.server_fingerprint_bytes()? {
-        Some(fp) => fp,
-        None => {
-            let kh_path = cfg.known_hosts_path();
-            let kh = evelin_keys::KnownHosts::load(&kh_path)
-                .map_err(|e| Error::Config(format!("known_hosts load: {e}")))?;
-            match kh.lookup(&server_addr) {
-                Some(entry) => entry.fingerprint,
-                None => {
-                    return Err(Error::Config(format!(
-                        "no fingerprint pinned and {server_addr} not in {}.\n  \
-                         Discover the server's fingerprint with:\n    \
-                         evelin-keyscan {server_addr}\n  \
-                         Then add it with:\n    \
-                         evelin-client trust --addr {server_addr} \
-                         --fingerprint <hex>\n  \
-                         Always verify the fingerprint via a second \
-                         channel before trusting it.",
-                        kh_path.display()
-                    )));
-                }
-            }
-        }
+async fn run(
+    args: Args,
+    cfg: ClientConfig,
+    prepared_connection: Option<Box<PreparedConnectionSecurity>>,
+) -> Result<i32> {
+    #[cfg(target_os = "linux")]
+    let is_fixed_export = matches!(&args.cmd, Some(Cmd::FixedExport { .. }));
+    #[cfg(not(target_os = "linux"))]
+    let is_fixed_export = false;
+    if prepared_connection.is_some()
+        && (!is_fixed_export
+            || args.addr.is_some()
+            || args.jump.is_some()
+            || args.proxy_command.is_some()
+            || args.forward_agent)
+    {
+        return Err(Error::Config(
+            "invalid fixed-export prepared connection state".into(),
+        ));
+    }
+    let PreparedConnectionSecurity {
+        identity,
+        expected_fingerprint: expected_fp,
+        mut jump,
+    } = match prepared_connection {
+        Some(connection) => *connection,
+        None => prepare_compatibility_connection_security(&args, &cfg)?,
     };
+    let server_addr = args.addr.clone().unwrap_or_else(|| cfg.server_addr.clone());
 
     // ---- Open transport: either a direct TCP connection, a
     //      ChannelStream nested inside an Evelin tunnel to the
@@ -512,7 +1105,15 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
     let (mux, state) = match (args.jump.as_ref(), args.proxy_command.as_ref()) {
         (None, None) => {
             let sock = open_tcp_with_timeout(&server_addr, args.connect_timeout).await?;
-            handshake_over::<TcpStream>(sock, identity, expected_fp, &server_addr, cfg.max_protocol_version, cfg.max_frame_kib).await?
+            handshake_over::<TcpStream>(
+                sock,
+                identity,
+                expected_fp,
+                &server_addr,
+                cfg.max_protocol_version,
+                cfg.max_frame_kib,
+            )
+            .await?
         }
         (None, Some(cmd)) => {
             // ProxyCommand path: spawn /bin/sh -c, attach stdin
@@ -520,31 +1121,32 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
             let (host, port) = parse_host_port(&server_addr)?;
             info!(proxy_command = %cmd, "spawning proxy command");
             let transport = open_proxy_command(cmd, &host, port).await?;
-            handshake_over::<ProxyTransport>(transport, identity, expected_fp, &server_addr, cfg.max_protocol_version, cfg.max_frame_kib).await?
+            handshake_over::<ProxyTransport>(
+                transport,
+                identity,
+                expected_fp,
+                &server_addr,
+                cfg.max_protocol_version,
+                cfg.max_frame_kib,
+            )
+            .await?
         }
         (Some(jump_addr), None) => {
-            // Look up jump-host fingerprint in known_hosts.
-            let kh_path = cfg.known_hosts_path();
-            let kh = evelin_keys::KnownHosts::load(&kh_path)
-                .map_err(|e| Error::Config(format!("known_hosts load: {e}")))?;
-            let jump_fp = kh
-                .lookup(jump_addr)
-                .ok_or_else(|| {
-                    Error::Config(format!(
-                        "jump host {jump_addr} not in {}.\n  \
-                         Discover its fingerprint with `evelin-keyscan` and \
-                         trust it first.",
-                        kh_path.display()
-                    ))
-                })?
-                .fingerprint;
+            let jump_security = jump.take().ok_or_else(|| {
+                Error::Config("jump host trust was not prepared before connecting".into())
+            })?;
 
             info!(jump = %jump_addr, "opening jump-host tunnel");
             let jump_sock = open_tcp_with_timeout(jump_addr, args.connect_timeout).await?;
-            let jump_identity = load_identity_file(&cfg.identity_key)?;
-            let (jump_mux, _jump_state) =
-                handshake_over::<TcpStream>(jump_sock, jump_identity, jump_fp, jump_addr, cfg.max_protocol_version, cfg.max_frame_kib)
-                    .await?;
+            let (jump_mux, _jump_state) = handshake_over::<TcpStream>(
+                jump_sock,
+                jump_security.identity,
+                jump_security.expected_fingerprint,
+                jump_addr,
+                cfg.max_protocol_version,
+                cfg.max_frame_kib,
+            )
+            .await?;
 
             let (host, port) = parse_host_port(&server_addr)?;
             let target = DirectTcpip {
@@ -559,7 +1161,15 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
                 .map_err(|e| Error::Config(format!("open direct-tcpip via jump: {e}")))?;
             let stream = evelin_channel::ChannelStream::new(handle, jump_mux.clone());
             info!(via = %jump_addr, target = %server_addr, "running nested handshake over jump");
-            handshake_over::<evelin_channel::ChannelStream>(stream, identity, expected_fp, &server_addr, cfg.max_protocol_version, cfg.max_frame_kib).await?
+            handshake_over::<evelin_channel::ChannelStream>(
+                stream,
+                identity,
+                expected_fp,
+                &server_addr,
+                cfg.max_protocol_version,
+                cfg.max_frame_kib,
+            )
+            .await?
         }
         (Some(_), Some(_)) => {
             // clap's conflicts_with should prevent reaching here.
@@ -589,28 +1199,141 @@ async fn run(args: Args, cfg: ClientConfig) -> Result<i32> {
         Some(Cmd::Pipe { command }) => run_pipe(&mux, command).await,
         Some(Cmd::Exec { argv }) => run_exec_with_agent(&mux, argv, args.forward_agent).await,
         Some(Cmd::Shell { term, cols, rows }) => run_shell(&mux, term, cols, rows).await,
-        Some(Cmd::Cp { src, dst, mode, resume, resume_from_bytes }) => {
+        Some(Cmd::Cp {
+            src,
+            dst,
+            mode,
+            resume,
+            resume_from_bytes,
+        }) => {
             let verbosity = progress::Verbosity::from_flags(args.verbose, args.quiet);
             run_cp(&mux, &src, &dst, mode, resume, resume_from_bytes, verbosity).await
+        }
+        #[cfg(target_os = "linux")]
+        Some(Cmd::FixedExport {
+            producer_id,
+            destination,
+            definition_sha256,
+            max_bytes,
+            format,
+            validator_program,
+            open_timeout_seconds,
+            idle_timeout_seconds,
+            max_runtime_seconds,
+            validator_timeout_seconds,
+            commit_timeout_seconds,
+        }) => {
+            run_fixed_export(
+                &mux,
+                producer_id,
+                destination,
+                definition_sha256,
+                max_bytes,
+                format,
+                validator_program,
+                open_timeout_seconds,
+                idle_timeout_seconds,
+                max_runtime_seconds,
+                validator_timeout_seconds,
+                commit_timeout_seconds,
+            )
+            .await
         }
         Some(Cmd::Forward { local }) => run_forward(mux, &local).await,
         Some(Cmd::ReverseForward { remote, bind_host }) => {
             run_reverse_forward(mux, &bind_host, &remote, state.routes).await
         }
         Some(Cmd::Socks { port, bind }) => run_socks(mux, &bind, port).await,
-        Some(Cmd::Trust { .. })
-        | Some(Cmd::KnownHosts)
-        | Some(Cmd::PrintAuthLine { .. }) => unreachable!(),
+        Some(Cmd::Trust { .. }) | Some(Cmd::KnownHosts) | Some(Cmd::PrintAuthLine { .. }) => {
+            unreachable!()
+        }
     }
 }
 
+#[cfg(target_os = "linux")]
+#[allow(clippy::too_many_arguments)]
+async fn run_fixed_export(
+    mux: &Mux,
+    producer_id: String,
+    destination: PathBuf,
+    definition_sha256: String,
+    max_bytes: u64,
+    format: FixedExportCliFormat,
+    validator_program: Option<PathBuf>,
+    open_timeout_seconds: u64,
+    idle_timeout_seconds: u64,
+    max_runtime_seconds: u64,
+    validator_timeout_seconds: u64,
+    commit_timeout_seconds: u64,
+) -> Result<i32> {
+    use evelin_session::fixed_export::FixedExportFormat;
+    use evelin_session::fixed_export::client::{
+        FixedExportClientError, FixedExportClientSpec, receive_fixed_export,
+    };
+
+    let definition_sha256 = decode_fixed_export_definition(&definition_sha256)?;
+    let expected_format = match format {
+        FixedExportCliFormat::PostgresqlCustom => FixedExportFormat::PostgreSqlCustom,
+        FixedExportCliFormat::ForgejoTarPax => FixedExportFormat::ForgejoTarPax,
+    };
+    let spec = FixedExportClientSpec {
+        request: evelin_session::fixed_export::FixedExportOpen {
+            producer_id,
+            expected_format,
+            client_max_bytes: max_bytes,
+            expected_definition_sha256: definition_sha256,
+        },
+        destination_path: destination,
+        validator_program,
+        open_timeout: Duration::from_secs(open_timeout_seconds),
+        idle_timeout: Duration::from_secs(idle_timeout_seconds),
+        max_runtime: Duration::from_secs(max_runtime_seconds),
+        validator_timeout: Duration::from_secs(validator_timeout_seconds),
+        commit_timeout: Duration::from_secs(commit_timeout_seconds),
+    };
+    let receipt = receive_fixed_export(mux, &spec).await.map_err(|error| {
+        let recovery_path = match &error {
+            FixedExportClientError::PostCommitRecoveryRequired { partial_path, .. }
+            | FixedExportClientError::PostCommitProtocolRecoveryRequired { partial_path } => {
+                Some(partial_path)
+            }
+            _ => None,
+        };
+        if let Some(path) = recovery_path {
+            Error::Config(format!(
+                "fixed export failed after commit; retained recovery archive at {}",
+                path.display()
+            ))
+        } else {
+            Error::Config(format!("fixed export failed: {error}"))
+        }
+    })?;
+    info!(
+        total_bytes = receipt.total_bytes,
+        "fixed export durably committed"
+    );
+    Ok(0)
+}
+
+#[cfg(target_os = "linux")]
+fn decode_fixed_export_definition(encoded: &str) -> Result<[u8; 32]> {
+    if encoded.len() != 64 {
+        return Err(Error::Config(
+            "fixed-export definition SHA-256 must be exactly 64 hexadecimal characters".into(),
+        ));
+    }
+    let decoded = hex::decode(encoded).map_err(|_| {
+        Error::Config("fixed-export definition SHA-256 is not valid hexadecimal".into())
+    })?;
+    decoded
+        .try_into()
+        .map_err(|_| Error::Config("fixed-export definition SHA-256 has an invalid length".into()))
+}
+
 async fn open_tcp_with_timeout(addr: &str, timeout_s: u64) -> Result<TcpStream> {
-    let sock = tokio::time::timeout(
-        Duration::from_secs(timeout_s),
-        TcpStream::connect(addr),
-    )
-    .await
-    .map_err(|_| Error::Config(format!("connect timeout after {timeout_s}s to {addr}")))??;
+    let sock = tokio::time::timeout(Duration::from_secs(timeout_s), TcpStream::connect(addr))
+        .await
+        .map_err(|_| Error::Config(format!("connect timeout after {timeout_s}s to {addr}")))??;
     sock.set_nodelay(true)?;
     Ok(sock)
 }
@@ -693,7 +1416,11 @@ async fn open_proxy_command(cmd: &str, host: &str, port: u16) -> Result<ProxyTra
         .take()
         .ok_or_else(|| Error::Config("proxy command missing stdout".into()))?;
 
-    Ok(ProxyTransport { stdin, stdout, _child: child })
+    Ok(ProxyTransport {
+        stdin,
+        stdout,
+        _child: child,
+    })
 }
 
 fn parse_host_port(addr: &str) -> Result<(String, u16)> {
@@ -779,20 +1506,26 @@ where
         "handshake complete"
     );
 
-    let mut sender = RecordSender::new(write_half, std::mem::replace(
-        &mut out.outbound,
-        evelin_crypto::Aead::new(
-            &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
-            evelin_core::Direction::ClientToServer,
+    let mut sender = RecordSender::new(
+        write_half,
+        std::mem::replace(
+            &mut out.outbound,
+            evelin_crypto::Aead::new(
+                &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
+                evelin_core::Direction::ClientToServer,
+            ),
         ),
-    ));
-    let mut receiver = RecordReceiver::new(read_half, std::mem::replace(
-        &mut out.inbound,
-        evelin_crypto::Aead::new(
-            &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
-            evelin_core::Direction::ServerToClient,
+    );
+    let mut receiver = RecordReceiver::new(
+        read_half,
+        std::mem::replace(
+            &mut out.inbound,
+            evelin_crypto::Aead::new(
+                &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
+                evelin_core::Direction::ServerToClient,
+            ),
         ),
-    ));
+    );
     // v4.0 (Sprint 4): apply the negotiated MAX_FRAME_LOG2 to the
     // record layer. Both peers computed the same `min` from their
     // transcript-bound offers, so both clamp to the same value;
@@ -802,7 +1535,10 @@ where
     if let Some(bytes) = out.negotiated.max_frame_bytes() {
         sender.set_max_frame_len(bytes);
         receiver.set_max_frame_len(bytes);
-        info!(max_frame_len = sender.max_frame_len(), "v2 negotiated frame size applied");
+        info!(
+            max_frame_len = sender.max_frame_len(),
+            "v2 negotiated frame size applied"
+        );
     }
     let (mux, inbound, _tasks) = Mux::spawn(sender, receiver);
 
@@ -827,10 +1563,7 @@ where
                 // default reject arm below.
                 #[cfg(unix)]
                 t if t == evelin_session::agent::AGENT_CHANNEL_TYPE => {
-                    let path = agent_sock_for_inbound
-                        .lock()
-                        .expect("agent_sock")
-                        .clone();
+                    let path = agent_sock_for_inbound.lock().expect("agent_sock").clone();
                     match path {
                         None => {
                             warn!(
@@ -849,10 +1582,7 @@ where
                         Some(p) => {
                             let mux2 = mux_for_inbound.clone();
                             tokio::spawn(async move {
-                                let handle = match mux2
-                                    .accept_inbound(open.peer_id, vec![])
-                                    .await
-                                {
+                                let handle = match mux2.accept_inbound(open.peer_id, vec![]).await {
                                     Ok(h) => h,
                                     Err(e) => {
                                         warn!(error = %e, "accept auth-agent failed");
@@ -861,10 +1591,11 @@ where
                                     }
                                 };
                                 drop(open.reply);
-                                if let Err(e) = evelin_session::agent::handle_inbound_agent_channel_client(
-                                    mux2, handle, p,
-                                )
-                                .await
+                                if let Err(e) =
+                                    evelin_session::agent::handle_inbound_agent_channel_client(
+                                        mux2, handle, p,
+                                    )
+                                    .await
                                 {
                                     warn!(error = %e, "auth-agent bridge ended");
                                 }
@@ -886,7 +1617,6 @@ where
     Ok((mux, state))
 }
 
-
 // ---------- pipe (default / backward-compat) ----------
 
 async fn run_pipe(mux: &Mux, command: Option<String>) -> Result<i32> {
@@ -900,17 +1630,41 @@ async fn run_exec(mux: &Mux, argv: Vec<String>) -> Result<i32> {
     run_exec_with_agent(mux, argv, false).await
 }
 
+struct AbortClientChannelOnDrop {
+    mux: Mux,
+    local_id: u32,
+}
+
+impl AbortClientChannelOnDrop {
+    fn new(mux: &Mux, local_id: u32) -> Self {
+        Self {
+            mux: mux.clone(),
+            local_id,
+        }
+    }
+}
+
+impl Drop for AbortClientChannelOnDrop {
+    fn drop(&mut self) {
+        self.mux.abort_channel(self.local_id);
+    }
+}
+
+struct AbortClientTaskOnDrop(tokio::task::AbortHandle);
+
+impl Drop for AbortClientTaskOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// Open a session, optionally request agent forwarding, then
 /// send `exec` and stream stdout/exit-status back. The
 /// `forward_agent` flag triggers a `forward-agent@…` channel
 /// request *before* the `exec` request — the server sets
 /// `EVELIN_AUTH_SOCK` on the spawned child if its policy
 /// permits agent forwarding.
-async fn run_exec_with_agent(
-    mux: &Mux,
-    argv: Vec<String>,
-    forward_agent: bool,
-) -> Result<i32> {
+async fn run_exec_with_agent(mux: &Mux, argv: Vec<String>, forward_agent: bool) -> Result<i32> {
     if argv.is_empty() {
         return Err(Error::Config("exec: no command given".into()));
     }
@@ -919,6 +1673,7 @@ async fn run_exec_with_agent(
         .open("session", vec![])
         .await
         .map_err(|e| Error::Config(format!("open session: {e}")))?;
+    let _channel_guard = AbortClientChannelOnDrop::new(mux, handle.local_id);
 
     if forward_agent {
         mux.send_request(
@@ -963,11 +1718,17 @@ async fn run_exec_with_agent(
         }
     }
 
+    Ok(drain_session_output(handle).await)
+}
+
+async fn drain_session_output(mut handle: evelin_channel::ChannelHandle) -> i32 {
     let mut stdout = tokio::io::stdout();
     let mut exit_code: i32 = 0;
-    loop {
+    let mut data_open = true;
+    let mut requests_open = true;
+    while data_open || requests_open {
         tokio::select! {
-            data = handle.data_rx.recv() => {
+            data = handle.data_rx.recv(), if data_open => {
                 match data {
                     Some(chunk) => {
                         let _ = stdout.write_all(&chunk).await;
@@ -979,21 +1740,24 @@ async fn run_exec_with_agent(
                         }
                         let _ = stdout.flush().await;
                     }
-                    None => break,
+                    None => data_open = false,
                 }
             }
-            req = handle.request_rx.recv() => {
-                let Some(req) = req else { break };
-                if req.request_type == "exit-status" {
-                    if let Ok(status) = ExitStatus::decode(&req.params) {
-                        exit_code = status.code;
+            req = handle.request_rx.recv(), if requests_open => {
+                match req {
+                    Some(req) if req.request_type == "exit-status" => {
+                        if let Ok(status) = ExitStatus::decode(&req.params) {
+                            exit_code = status.code;
+                        }
                     }
+                    Some(_) => {}
+                    None => requests_open = false,
                 }
             }
         }
     }
     let _ = stdout.flush().await;
-    Ok(exit_code)
+    exit_code
 }
 
 // ---------- shell ----------
@@ -1003,6 +1767,7 @@ async fn run_shell(mux: &Mux, term: String, cols: u16, rows: u16) -> Result<i32>
         .open("session", vec![])
         .await
         .map_err(|e| Error::Config(format!("open session: {e}")))?;
+    let _channel_guard = AbortClientChannelOnDrop::new(mux, handle.local_id);
 
     // Try to detect actual terminal size at startup; fall back
     // to the user-supplied defaults if stdin isn't a tty.
@@ -1082,7 +1847,7 @@ async fn run_shell(mux: &Mux, term: String, cols: u16, rows: u16) -> Result<i32>
     let mux_for_winch = mux.clone();
     #[cfg(unix)]
     let winch_task = tokio::spawn(async move {
-        use tokio::signal::unix::{signal, SignalKind};
+        use tokio::signal::unix::{SignalKind, signal};
         let mut sig = match signal(SignalKind::window_change()) {
             Ok(s) => s,
             Err(_) => return,
@@ -1103,36 +1868,10 @@ async fn run_shell(mux: &Mux, term: String, cols: u16, rows: u16) -> Result<i32>
     });
     #[cfg(not(unix))]
     let winch_task: tokio::task::JoinHandle<()> = tokio::spawn(async {});
+    let _stdin_task_guard = AbortClientTaskOnDrop(stdin_task.abort_handle());
+    let _winch_task_guard = AbortClientTaskOnDrop(winch_task.abort_handle());
 
-    let mut stdout = tokio::io::stdout();
-    let mut exit_code: i32 = 0;
-    loop {
-        tokio::select! {
-            data = handle.data_rx.recv() => {
-                match data {
-                    Some(chunk) => {
-                        let _ = stdout.write_all(&chunk).await;
-                        // Coalesce any already-queued chunks into a
-                        // single flush. Latency is unchanged: we flush
-                        // as soon as nothing more is immediately ready.
-                        while let Ok(chunk) = handle.data_rx.try_recv() {
-                            let _ = stdout.write_all(&chunk).await;
-                        }
-                        let _ = stdout.flush().await;
-                    }
-                    None => break,
-                }
-            }
-            req = handle.request_rx.recv() => {
-                let Some(req) = req else { break };
-                if req.request_type == "exit-status" {
-                    if let Ok(status) = ExitStatus::decode(&req.params) {
-                        exit_code = status.code;
-                    }
-                }
-            }
-        }
-    }
+    let exit_code = drain_session_output(handle).await;
     stdin_task.abort();
     winch_task.abort();
     // _raw_guard drops here — terminal restored.
@@ -1171,7 +1910,8 @@ async fn run_cp(
                     return Err(Error::Config(
                         "cp --resume: must also pass --resume-from-bytes <N>; \
                          N is the number of bytes the server already has \
-                         (i.e. the size of the .evelin.partial file)".into(),
+                         (i.e. the size of the .evelin.partial file)"
+                            .into(),
                     ));
                 }
                 if resume_from_bytes > bytes_before {
@@ -1207,8 +1947,14 @@ async fn run_cp(
                 // throughout in v2.4.x because no callback was wired).
                 let cb = pb.progress_cb();
                 if let Err(e) = evelin_session::filecopy::client_upload_with_progress(
-                    mux, local, remote_dst, mode, Some(cb)
-                ).await {
+                    mux,
+                    local,
+                    remote_dst,
+                    mode,
+                    Some(cb),
+                )
+                .await
+                {
                     pb.finish_aborted(0, &format!("{e}"));
                     return Err(Error::Config(format!("upload: {e}")));
                 }
@@ -1232,8 +1978,13 @@ async fn run_cp(
             let pb = progress::ProgressBarHandle::new_download(src, dst, cfg);
             let cb = pb.progress_cb();
             let n = match evelin_session::filecopy::client_download_with_progress(
-                mux, remote_src, local, Some(cb)
-            ).await {
+                mux,
+                remote_src,
+                local,
+                Some(cb),
+            )
+            .await
+            {
                 Ok(n) => n,
                 Err(e) => {
                     pb.finish_aborted(0, &format!("{e}"));
@@ -1431,8 +2182,7 @@ async fn dispatch_forwarded_tcpip(
         }
     };
     drop(open.reply);
-    if let Err(e) =
-        handle_inbound_forwarded_tcpip_client(mux, handle, local_host, local_port).await
+    if let Err(e) = handle_inbound_forwarded_tcpip_client(mux, handle, local_host, local_port).await
     {
         warn!(error = %e, "forwarded-tcpip bridge ended");
     }
@@ -1593,4 +2343,282 @@ async fn socks_reply(sock: &mut TcpStream, rep: u8) -> std::io::Result<()> {
     let r = [0x05u8, rep, 0x00, 0x01, 0, 0, 0, 0, 0, 0];
     sock.write_all(&r).await?;
     sock.flush().await
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod fixed_export_cli_tests {
+    use super::*;
+
+    fn test_config() -> ClientConfig {
+        ClientConfig {
+            max_protocol_version: 1,
+            max_frame_kib: 1024,
+            server_addr: "127.0.0.1:2200".into(),
+            identity_key: "/nonexistent/identity".into(),
+            server_fingerprint: "11".repeat(32),
+            known_hosts: None,
+            log_format: "text".into(),
+            log_level: "warn".into(),
+        }
+    }
+
+    fn fixed_export_args() -> Args {
+        Args::try_parse_from([
+            "ev",
+            "--config",
+            "/nonexistent/client.toml",
+            "fixed-export",
+            "--producer-id",
+            "forgejo-files-v1",
+            "--destination",
+            "/nonexistent/export.tar",
+            "--definition-sha256",
+            &"42".repeat(32),
+            "--max-bytes",
+            "1048576",
+            "--format",
+            "forgejo-tar-pax",
+        ])
+        .expect("fixed-export command parses")
+    }
+
+    #[test]
+    fn definition_digest_is_exact_and_hexadecimal() {
+        assert_eq!(
+            decode_fixed_export_definition(&"a5".repeat(32)).unwrap(),
+            [0xa5; 32]
+        );
+        assert!(decode_fixed_export_definition(&"00".repeat(31)).is_err());
+        assert!(decode_fixed_export_definition(&"zz".repeat(32)).is_err());
+    }
+
+    #[test]
+    fn fixed_export_cli_has_fail_closed_defaults() {
+        let args = Args::try_parse_from([
+            "ev",
+            "--config",
+            "/tmp/client.toml",
+            "fixed-export",
+            "--producer-id",
+            "forgejo-postgresql-v1",
+            "--destination",
+            "/tmp/forgejo.dump",
+            "--definition-sha256",
+            &"24".repeat(32),
+            "--max-bytes",
+            "1048576",
+            "--validator-program",
+            "/gnu/store/test-postgresql/bin/pg_restore",
+        ])
+        .unwrap();
+        let Some(Cmd::FixedExport {
+            max_bytes,
+            format,
+            validator_program,
+            open_timeout_seconds,
+            idle_timeout_seconds,
+            max_runtime_seconds,
+            validator_timeout_seconds,
+            commit_timeout_seconds,
+            ..
+        }) = args.cmd
+        else {
+            panic!("fixed-export command did not parse");
+        };
+        assert_eq!(max_bytes, 1_048_576);
+        assert_eq!(format, FixedExportCliFormat::PostgresqlCustom);
+        assert_eq!(
+            validator_program,
+            Some(PathBuf::from("/gnu/store/test-postgresql/bin/pg_restore"))
+        );
+        assert_eq!(open_timeout_seconds, 10);
+        assert_eq!(idle_timeout_seconds, 300);
+        assert_eq!(max_runtime_seconds, 21_600);
+        assert_eq!(validator_timeout_seconds, 240);
+        assert_eq!(commit_timeout_seconds, 30);
+    }
+
+    #[test]
+    fn fixed_export_cli_selects_distinct_forgejo_tar_format() {
+        let args = Args::try_parse_from([
+            "ev",
+            "--config",
+            "/tmp/client.toml",
+            "fixed-export",
+            "--producer-id",
+            "forgejo-files-v1",
+            "--destination",
+            "/tmp/forgejo.tar",
+            "--definition-sha256",
+            &"42".repeat(32),
+            "--max-bytes",
+            "1048576",
+            "--format",
+            "forgejo-tar-pax",
+        ])
+        .unwrap();
+        let Some(Cmd::FixedExport { format, .. }) = args.cmd else {
+            panic!("fixed-export command did not parse");
+        };
+        assert_eq!(format, FixedExportCliFormat::ForgejoTarPax);
+    }
+
+    #[test]
+    fn ordinary_command_uses_explicit_compatibility_path() {
+        let args = Args::try_parse_from(["ev", "--config", "/tmp/client.toml", "pipe"])
+            .expect("ordinary command parses");
+        assert!(matches!(
+            prepare_client_startup(args, test_config()).expect("compatibility preparation"),
+            PreparedClientStartup::Compatibility { .. }
+        ));
+    }
+
+    #[test]
+    fn fixed_export_rejects_proxy_shell_before_filesystem_preflight() {
+        let args = Args::try_parse_from([
+            "ev",
+            "--config",
+            "/nonexistent/client.toml",
+            "--proxy-command",
+            "unsafe helper",
+            "fixed-export",
+            "--producer-id",
+            "forgejo-files-v1",
+            "--destination",
+            "/nonexistent/export.tar",
+            "--definition-sha256",
+            &"42".repeat(32),
+            "--max-bytes",
+            "1048576",
+            "--format",
+            "forgejo-tar-pax",
+        ])
+        .expect("fixed-export command parses");
+        let error = prepare_client_startup(args, test_config())
+            .err()
+            .expect("proxy command must fail closed");
+        assert!(error.to_string().contains("proxy-command"));
+    }
+
+    #[test]
+    fn fixed_export_rejects_endpoint_overrides_before_sensitive_preflight() {
+        let mut args = fixed_export_args();
+        args.addr = Some("127.0.0.1:1".into());
+        let error = prepare_client_startup(args, test_config())
+            .err()
+            .expect("address override must fail closed");
+        assert!(error.to_string().contains("--addr"));
+
+        let mut args = fixed_export_args();
+        args.jump = Some("127.0.0.1:2".into());
+        let error = prepare_client_startup(args, test_config())
+            .err()
+            .expect("jump host must fail closed");
+        assert!(error.to_string().contains("--jump"));
+    }
+
+    #[test]
+    fn fixed_export_landlock_does_not_allowlist_client_secret_paths() {
+        let source = include_str!("fixed_export_sandbox.rs");
+        for forbidden in ["config_path", "identity_path", "known_hosts_path"] {
+            assert!(
+                !source.contains(forbidden),
+                "Landlock policy must not expose {forbidden} to validator children"
+            );
+        }
+    }
+
+    #[test]
+    fn fixed_export_destination_cannot_cover_sensitive_inputs() {
+        let mut config = test_config();
+        config.identity_key = "/private/exports/identity".into();
+        let error = reject_sensitive_inputs_beneath_destination(
+            Path::new("/private/exports"),
+            Path::new("/private/config/client.toml"),
+            &config,
+        )
+        .expect_err("identity beneath writable destination must fail closed");
+        assert!(error.to_string().contains("must not contain"));
+    }
+
+    #[test]
+    fn fixed_export_destination_cannot_cover_validator() {
+        let error = reject_validator_beneath_destination(
+            Path::new("/private/exports"),
+            Some(Path::new("/private/exports/pg_restore")),
+        )
+        .expect_err("validator beneath writable destination must fail closed");
+        assert!(error.to_string().contains("validator must be outside"));
+        assert!(
+            reject_validator_beneath_destination(
+                Path::new("/private/exports"),
+                Some(Path::new("/usr/bin/pg_restore")),
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn pinned_inputs_reject_multiple_links() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let suffix = format!(
+            "{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        );
+        let directory = std::env::temp_dir().join(format!("evelin-pinned-input-{suffix}"));
+        std::fs::create_dir(&directory).expect("create input test directory");
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
+            .expect("secure input test directory");
+        let input = directory.join("client.toml");
+        std::fs::write(&input, b"pinned input").expect("write input");
+        std::fs::set_permissions(&input, std::fs::Permissions::from_mode(0o600))
+            .expect("secure input");
+        assert!(open_pinned_private_input(&input, "test input").is_ok());
+
+        let alias = directory.join("alias");
+        std::fs::hard_link(&input, &alias).expect("create hard link");
+        assert!(open_pinned_private_input(&input, "test input").is_err());
+        std::fs::remove_dir_all(&directory).expect("clean input test directory");
+    }
+
+    #[test]
+    fn fixed_export_preparation_precedes_runtime_build() {
+        let source = include_str!("main.rs");
+        let main_start = source
+            .find("fn main() -> Result<()>")
+            .expect("main function");
+        let main_source = &source[main_start..];
+        let prepare = main_source
+            .find("prepare_client_startup(args, cfg)?")
+            .expect("client startup preparation");
+        let runtime = main_source
+            .find("prepared.build_runtime()?")
+            .expect("prepared runtime build");
+        assert!(prepare < runtime, "Landlock preparation must precede Tokio");
+        let forbidden_literal = ["FixedExportPreRuntimeSandbox", " {"].concat();
+        assert!(
+            !source.contains(&forbidden_literal),
+            "main must not construct the sandbox module's sealed proof"
+        );
+
+        let preparation_start = source
+            .find("fn prepare_client_startup(")
+            .expect("startup preparation function");
+        let preparation_source = &source[preparation_start..main_start];
+        let pinned_inputs = preparation_source
+            .find("prepare_fixed_export_connection_security")
+            .expect("pinned identity and trust preparation");
+        let sandbox_install = preparation_source
+            .find("install_fixed_export_pre_runtime")
+            .expect("mandatory Landlock installation");
+        assert!(
+            pinned_inputs < sandbox_install,
+            "identity and trust must be pinned before Landlock and runtime creation"
+        );
+    }
 }

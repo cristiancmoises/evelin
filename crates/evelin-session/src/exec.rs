@@ -18,6 +18,9 @@
 
 use std::process::Stdio;
 
+#[cfg(unix)]
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use evelin_channel::params::{ExecRequest, ExitStatus};
 use evelin_channel::{ChannelHandle, Mux};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -46,6 +49,60 @@ impl AllowList {
     }
 }
 
+struct AbortMuxChannelOnDrop {
+    mux: Mux,
+    local_id: u32,
+}
+
+impl AbortMuxChannelOnDrop {
+    fn new(mux: &Mux, local_id: u32) -> Self {
+        Self {
+            mux: mux.clone(),
+            local_id,
+        }
+    }
+}
+
+impl Drop for AbortMuxChannelOnDrop {
+    fn drop(&mut self) {
+        self.mux.abort_channel(self.local_id);
+    }
+}
+
+struct AbortAgentListenerOnDrop {
+    task: tokio::task::JoinHandle<()>,
+    path: std::path::PathBuf,
+}
+
+impl AbortAgentListenerOnDrop {
+    fn abort(&self) {
+        self.task.abort();
+    }
+
+    fn is_finished(&self) -> bool {
+        self.task.is_finished()
+    }
+}
+
+impl Drop for AbortAgentListenerOnDrop {
+    fn drop(&mut self) {
+        self.task.abort();
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+#[cfg(unix)]
+static NEXT_AGENT_SOCKET_NONCE: AtomicU64 = AtomicU64::new(1);
+
+#[cfg(unix)]
+fn unique_agent_socket_path(local_id: u32) -> std::path::PathBuf {
+    let nonce = NEXT_AGENT_SOCKET_NONCE.fetch_add(1, Ordering::Relaxed);
+    std::path::PathBuf::from(format!(
+        "/tmp/evelin-agent-fwd-{}-{nonce}-{local_id}.sock",
+        std::process::id()
+    ))
+}
+
 /// Run one accepted session channel to completion.
 /// Configuration for a single session — passed by the server's
 /// dispatcher so the session handler knows which optional
@@ -69,13 +126,14 @@ pub struct SessionConfig {
     /// Only meaningful when `allow_shell == true`.
     pub shell_command: String,
 
-    /// Args passed to `shell_command` on every spawn.
+    /// Args passed to an interactive `shell_command`. An explicit
+    /// exec request uses the shell's `-c` interface instead.
     pub shell_args: Vec<String>,
 
     /// v2.2: username (or numeric uid) to spawn the shell as.
-    /// Empty = use the server's own uid. Non-empty = wrap the
-    /// shell with `su -` to drop to the target user (requires
-    /// the server to run as root).
+    /// Empty = use the server's own uid. Non-empty = resolve the
+    /// account (including a numeric uid), then use a trusted
+    /// root-owned `su` to drop to it (server must run as root).
     pub shell_login_user: String,
 }
 
@@ -88,11 +146,12 @@ pub async fn handle_session_server(
     allow: AllowList,
     cfg: SessionConfig,
 ) -> Result<(), SessionError> {
+    let _channel_guard = AbortMuxChannelOnDrop::new(&mux, handle.local_id);
     // Optional per-session state set by pre-exec requests.
     // For now: an `EVELIN_AUTH_SOCK` path if forward-agent
     // was requested AND the server policy allows it.
     let mut forwarded_agent_sock: Option<std::path::PathBuf> = None;
-    let mut agent_listener_task: Option<tokio::task::JoinHandle<()>> = None;
+    let mut agent_listener_task: Option<AbortAgentListenerOnDrop> = None;
 
     // Process pre-exec requests in a loop until exec/shell
     // arrives. Cap at a small number to prevent a malicious
@@ -109,9 +168,7 @@ pub async fn handle_session_server(
                 if !cfg.allow_agent_forward {
                     debug!("forward-agent denied by policy");
                     if req.want_reply {
-                        let _ = mux
-                            .reply_failure(handle.remote_id.unwrap_or(0))
-                            .await;
+                        let _ = mux.reply_failure(handle.remote_id.unwrap_or(0)).await;
                     }
                     continue;
                 }
@@ -122,9 +179,7 @@ pub async fn handle_session_server(
                 {
                     debug!("forward-agent unsupported on this platform");
                     if req.want_reply {
-                        let _ = mux
-                            .reply_failure(handle.remote_id.unwrap_or(0))
-                            .await;
+                        let _ = mux.reply_failure(handle.remote_id.unwrap_or(0)).await;
                     }
                     continue;
                 }
@@ -134,33 +189,55 @@ pub async fn handle_session_server(
                 // but we also rm-on-success.
                 #[cfg(unix)]
                 {
-                    let sock_path = std::path::PathBuf::from(format!(
-                        "/tmp/evelin-agent-fwd-{}-{}.sock",
-                        std::process::id(),
-                        handle.local_id
-                    ));
+                    // A repeated request for this session is idempotent:
+                    // keep the already-bound listener and path. Rebinding
+                    // would let the old listener guard unlink the new one.
+                    if let (Some(sock_path), Some(listener)) =
+                        (&forwarded_agent_sock, &agent_listener_task)
+                    {
+                        if !listener.is_finished() {
+                            debug!(path = %sock_path.display(), "agent listener already active");
+                            if req.want_reply {
+                                let _ = mux.reply_success(handle.remote_id.unwrap_or(0)).await;
+                            }
+                            continue;
+                        }
+                    }
+
+                    // A listener that exited is never reused. Dropping its
+                    // guard removes the stale path before a unique replacement
+                    // is bound.
+                    drop(agent_listener_task.take());
+                    forwarded_agent_sock = None;
+
+                    let sock_path = unique_agent_socket_path(handle.local_id);
+                    let listener = match crate::agent::bind_agent_listener(&sock_path) {
+                        Ok(listener) => listener,
+                        Err(e) => {
+                            warn!(error = %e, "agent listener bind failed");
+                            if req.want_reply {
+                                let _ = mux.reply_failure(handle.remote_id.unwrap_or(0)).await;
+                            }
+                            continue;
+                        }
+                    };
                     let mux_for_listener = mux.clone();
-                    let p = sock_path.clone();
+                    let cleanup_path = sock_path.clone();
                     let task = tokio::spawn(async move {
-                        if let Err(e) = crate::agent::run_agent_listener(
-                            mux_for_listener,
-                            p.clone(),
-                        )
-                        .await
+                        if let Err(e) =
+                            crate::agent::run_bound_agent_listener(mux_for_listener, listener).await
                         {
                             warn!(error = %e, "agent listener ended");
                         }
-                        let _ = std::fs::remove_file(&p);
                     });
-                    // Give the listener a moment to bind so the
-                    // child process doesn't see ENOENT on connect.
-                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    let listener_guard = AbortAgentListenerOnDrop {
+                        task,
+                        path: cleanup_path,
+                    };
                     forwarded_agent_sock = Some(sock_path);
-                    agent_listener_task = Some(task);
+                    agent_listener_task = Some(listener_guard);
                     if req.want_reply {
-                        let _ = mux
-                            .reply_success(handle.remote_id.unwrap_or(0))
-                            .await;
+                        let _ = mux.reply_success(handle.remote_id.unwrap_or(0)).await;
                     }
                     continue;
                 }
@@ -169,10 +246,8 @@ pub async fn handle_session_server(
                 let exec = ExecRequest::decode(&req.params)?;
                 if !allow.permits(&exec.command) {
                     if req.want_reply {
-                        mux.reply_failure(
-                            handle.remote_id.expect("opened channel has remote_id"),
-                        )
-                        .await?;
+                        mux.reply_failure(handle.remote_id.expect("opened channel has remote_id"))
+                            .await?;
                     }
                     debug!(command = %exec.command, "exec denied by allow-list");
                     let _ = mux.send_close(handle.local_id).await;
@@ -182,10 +257,8 @@ pub async fn handle_session_server(
                     return Err(SessionError::Denied(exec.command));
                 }
                 if req.want_reply {
-                    mux.reply_success(
-                        handle.remote_id.expect("opened channel has remote_id"),
-                    )
-                    .await?;
+                    mux.reply_success(handle.remote_id.expect("opened channel has remote_id"))
+                        .await?;
                 }
                 let res = run_exec(mux, handle, exec, forwarded_agent_sock.clone()).await;
                 if let Some(t) = agent_listener_task {
@@ -206,15 +279,15 @@ pub async fn handle_session_server(
                 if !cfg.allow_shell {
                     debug!("pty-req denied: [shell] enable = false");
                     if req.want_reply {
-                        let _ = mux
-                            .reply_failure(handle.remote_id.unwrap_or(0))
-                            .await;
+                        let _ = mux.reply_failure(handle.remote_id.unwrap_or(0)).await;
                     }
                     let _ = mux.send_close(handle.local_id).await;
                     if let Some(t) = agent_listener_task {
                         t.abort();
                     }
-                    return Err(SessionError::UnsupportedRequest("pty-req (shell disabled)".into()));
+                    return Err(SessionError::UnsupportedRequest(
+                        "pty-req (shell disabled)".into(),
+                    ));
                 }
 
                 #[cfg(feature = "pty-shell")]
@@ -234,21 +307,19 @@ pub async fn handle_session_server(
                         Err(e) => {
                             warn!(error = %e, "pty-req decode failed");
                             if req.want_reply {
-                                let _ = mux
-                                    .reply_failure(handle.remote_id.unwrap_or(0))
-                                    .await;
+                                let _ = mux.reply_failure(handle.remote_id.unwrap_or(0)).await;
                             }
                             let _ = mux.send_close(handle.local_id).await;
                             if let Some(t) = agent_listener_task {
                                 t.abort();
                             }
-                            return Err(SessionError::UnsupportedRequest(format!("pty-req decode: {e}")));
+                            return Err(SessionError::UnsupportedRequest(format!(
+                                "pty-req decode: {e}"
+                            )));
                         }
                     };
                     if req.want_reply {
-                        let _ = mux
-                            .reply_success(handle.remote_id.unwrap_or(0))
-                            .await;
+                        let _ = mux.reply_success(handle.remote_id.unwrap_or(0)).await;
                     }
                     let res = crate::pty_shell::run_shell_session_with_pty_req(
                         mux,
@@ -268,23 +339,21 @@ pub async fn handle_session_server(
                 {
                     warn!("pty-req received but server was not built with pty-shell feature");
                     if req.want_reply {
-                        let _ = mux
-                            .reply_failure(handle.remote_id.unwrap_or(0))
-                            .await;
+                        let _ = mux.reply_failure(handle.remote_id.unwrap_or(0)).await;
                     }
                     let _ = mux.send_close(handle.local_id).await;
                     if let Some(t) = agent_listener_task {
                         t.abort();
                     }
-                    return Err(SessionError::UnsupportedRequest("pty-req (build without pty-shell)".into()));
+                    return Err(SessionError::UnsupportedRequest(
+                        "pty-req (build without pty-shell)".into(),
+                    ));
                 }
             }
             other => {
                 warn!(request = %other, "unsupported session request");
                 if req.want_reply {
-                    let _ = mux
-                        .reply_failure(handle.remote_id.unwrap_or(0))
-                        .await;
+                    let _ = mux.reply_failure(handle.remote_id.unwrap_or(0)).await;
                 }
                 let _ = mux.send_close(handle.local_id).await;
                 if let Some(t) = agent_listener_task {
@@ -453,7 +522,10 @@ mod tests {
 
     #[test]
     fn split_command_strips_whitespace() {
-        assert_eq!(split_command("  /bin/echo   hello  "), vec!["/bin/echo", "hello"]);
+        assert_eq!(
+            split_command("  /bin/echo   hello  "),
+            vec!["/bin/echo", "hello"]
+        );
         assert_eq!(split_command(""), Vec::<String>::new());
     }
 }

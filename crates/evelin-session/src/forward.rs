@@ -35,17 +35,12 @@ pub async fn handle_direct_tcpip_server(
         return Err(ForwardError::Denied(target.dst_host, target.dst_port));
     }
 
-    let upstream =
-        TcpStream::connect((target.dst_host.as_str(), target.dst_port)).await?;
+    let upstream = TcpStream::connect((target.dst_host.as_str(), target.dst_port)).await?;
     pump(mux, handle, upstream).await
 }
 
 /// Pump bytes between an opened channel and a TCP socket.
-async fn pump(
-    mux: Mux,
-    handle: ChannelHandle,
-    upstream: TcpStream,
-) -> Result<(), ForwardError> {
+async fn pump(mux: Mux, handle: ChannelHandle, upstream: TcpStream) -> Result<(), ForwardError> {
     let local_id = handle.local_id;
     let (mut up_r, mut up_w) = upstream.into_split();
     let mut data_rx = handle.data_rx;
@@ -103,9 +98,9 @@ impl ForwardPolicy {
         }
     }
     pub fn permits(&self, host: &str, port: u16) -> bool {
-        self.allow.iter().any(|(h, p)| {
-            *p == port && (h == host || (self.allow_wildcards && h == "*"))
-        })
+        self.allow
+            .iter()
+            .any(|(h, p)| *p == port && (h == host || (self.allow_wildcards && h == "*")))
     }
 }
 
@@ -136,10 +131,7 @@ pub async fn run_local_forward(
         tgt.orig_host = peer.ip().to_string();
         tgt.orig_port = peer.port();
         tokio::spawn(async move {
-            let handle = match mux
-                .open("direct-tcpip", tgt.encode())
-                .await
-            {
+            let handle = match mux.open("direct-tcpip", tgt.encode()).await {
                 Ok(h) => h,
                 Err(e) => {
                     warn!(error = %e, "direct-tcpip open failed");

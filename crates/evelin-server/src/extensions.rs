@@ -7,6 +7,4 @@
 // server crate.
 
 #[allow(unused_imports)]
-pub use evelin_ext::{
-    Extensions, EXT_BIG_FRAME, EXT_KNOWN_BITS, EXT_PIPELINE, EXT_RESUME,
-};
+pub use evelin_ext::{EXT_BIG_FRAME, EXT_KNOWN_BITS, EXT_PIPELINE, EXT_RESUME, Extensions};

@@ -23,7 +23,7 @@
 #[cfg(unix)]
 use rustix::stdio::stdin as rustix_stdin;
 #[cfg(unix)]
-use rustix::termios::{tcgetattr, tcsetattr, OptionalActions, Termios};
+use rustix::termios::{OptionalActions, Termios, tcgetattr, tcsetattr};
 #[cfg(unix)]
 use std::sync::{Mutex, OnceLock};
 
@@ -66,8 +66,8 @@ impl RawTerminal {
     /// the panic-hook safety net.
     pub fn enter() -> std::io::Result<Self> {
         let stdin = rustix_stdin();
-        let current = tcgetattr(stdin)
-            .map_err(|e| std::io::Error::other(format!("tcgetattr: {e:?}")))?;
+        let current =
+            tcgetattr(stdin).map_err(|e| std::io::Error::other(format!("tcgetattr: {e:?}")))?;
         let mut raw = current.clone();
         // cfmakeraw equivalent — disable canonical mode, echo,
         // signal generation, output processing, and per-character

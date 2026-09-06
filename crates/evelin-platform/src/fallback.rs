@@ -11,7 +11,9 @@ use crate::{EnforcementLevel, PlatformError, Sandbox};
 pub struct DefaultSandbox;
 
 impl DefaultSandbox {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Sandbox for DefaultSandbox {

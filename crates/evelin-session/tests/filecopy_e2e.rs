@@ -27,13 +27,13 @@ use std::time::Duration;
 
 use evelin_channel::Mux;
 use evelin_core::Result as CoreResult;
-use evelin_crypto::{sig, SigSecretKey};
+use evelin_crypto::{SigSecretKey, sig};
 use evelin_handshake::{
-    ClientHandshake, ServerHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN,
+    ClientHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN, ServerHandshake,
 };
 use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::filecopy::{
-    client_download, client_upload, dispatch_filecopy, FileCopyPolicy, FILECOPY_CHANNEL_TYPE,
+    FILECOPY_CHANNEL_TYPE, FileCopyPolicy, client_download, client_upload, dispatch_filecopy,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -101,7 +101,7 @@ async fn filecopy_upload_then_download_roundtrip_over_real_tcp() {
             allow_roots: vec![server_root_clone.clone()],
             allow_download: true,
             allow_upload: true,
-        max_file_size: 0,
+            max_file_size: 0,
         });
 
         while let Some(open) = inbound.recv().await {

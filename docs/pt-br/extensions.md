@@ -3,7 +3,7 @@
 # Extensões e negociação de capacidades
 
 Esta página descreve a arquitetura de extensões do Evelin exatamente como
-ela existe na árvore de código-fonte da v4.3.0. Duas coisas distintas na base
+ela existe na árvore de código-fonte da v4.4.0. Duas coisas distintas na base
 de código foram, em momentos diferentes, chamadas de "extensões"; este
 documento as mantém separadas porque elas são conectadas de formas bem
 diferentes:
@@ -417,3 +417,11 @@ recurso faltante:
 - **A vazão não muda com a negociação.** Negociar um `MAX_FRAME_LOG2` maior
   muda o que a camada de record vai aceitar, não o teto de vazão medido em
   single-core.
+
+## Versão do canal de exportação fixa
+
+A versão 4.4.0 adiciona `fixed-export-v2@evelin.securityops.co`, um canal de
+aplicação com codecs próprios versionados de abertura/resultado/commit. O `v2`
+no nome é independente de `max_protocol_version` do handshake. Ele não adiciona
+um ID de capacidade ao `evelin-negotiation`; a autorização ocorre pela política
+dedicada `[fixed_export]`. Veja [exportações fixas](fixed-export.md).

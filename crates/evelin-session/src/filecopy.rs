@@ -168,8 +168,7 @@ pub fn decode_request(buf: &[u8]) -> Result<FileCopyRequest, FileCopyError> {
         2 => FileCopyOp::UploadResume,
         b => return Err(FileCopyError::BadOp(b)),
     };
-    let path_len =
-        u32::from_be_bytes(buf[1..5].try_into().unwrap()) as usize;
+    let path_len = u32::from_be_bytes(buf[1..5].try_into().unwrap()) as usize;
     // v3.9: cap path_len BEFORE any arithmetic with it, and use
     // checked_add for the length check. `path_len` is peer-supplied
     // (u32, up to ~4 GiB); on a 32-bit target `5 + path_len + 8 + 4`
@@ -199,9 +198,7 @@ pub fn decode_request(buf: &[u8]) -> Result<FileCopyRequest, FileCopyError> {
         let off = mode_off + 4;
         // off is already bounded (path_len <= MAX_PATH_LEN), but keep
         // the resume-tail length check overflow-safe for consistency.
-        let need_resume = off
-            .checked_add(8 + 32)
-            .ok_or(FileCopyError::BadParams)?;
+        let need_resume = off.checked_add(8 + 32).ok_or(FileCopyError::BadParams)?;
         if buf.len() < need_resume {
             return Err(FileCopyError::BadParams);
         }
@@ -311,9 +308,9 @@ impl FileCopyPolicy {
                 let parent_real = parent.canonicalize().map_err(|e| {
                     FileCopyError::PolicyDenied(format!("canonicalize parent: {e}"))
                 })?;
-                let file = raw.file_name().ok_or_else(|| {
-                    FileCopyError::PolicyDenied("no file name".into())
-                })?;
+                let file = raw
+                    .file_name()
+                    .ok_or_else(|| FileCopyError::PolicyDenied("no file name".into()))?;
                 parent_real.join(file)
             }
         };
@@ -549,10 +546,8 @@ async fn server_receive_upload_resume(
         // so the client's reply_rx returns None promptly.
         let _ = mux.send_close(handle.local_id).await;
         // Best-effort drain with a short deadline.
-        let drain_deadline =
-            tokio::time::Instant::now() + Duration::from_millis(500);
-        while let Ok(Some(_)) =
-            tokio::time::timeout_at(drain_deadline, handle.data_rx.recv()).await
+        let drain_deadline = tokio::time::Instant::now() + Duration::from_millis(500);
+        while let Ok(Some(_)) = tokio::time::timeout_at(drain_deadline, handle.data_rx.recv()).await
         {
             // Just consume; deadline aborts the loop.
         }
@@ -778,8 +773,7 @@ async fn server_receive_upload(
                     || elapsed_since_log.as_secs() >= log_threshold_secs
                 {
                     let mb_per_sec = if elapsed_since_log.as_secs_f64() > 0.0 {
-                        ((total - last_log_bytes) as f64
-                            / elapsed_since_log.as_secs_f64())
+                        ((total - last_log_bytes) as f64 / elapsed_since_log.as_secs_f64())
                             / (1024.0 * 1024.0)
                     } else {
                         0.0
@@ -931,12 +925,7 @@ async fn server_send_download(
     // Send size as a small header request first so the
     // receiver can pre-allocate / show progress.
     let _ = mux
-        .send_request(
-            handle.local_id,
-            "size",
-            false,
-            size.to_be_bytes().to_vec(),
-        )
+        .send_request(handle.local_id, "size", false, size.to_be_bytes().to_vec())
         .await;
 
     let mut file = safe_open_options().open(real_path).await?;
@@ -1094,9 +1083,9 @@ async fn client_upload_inner(
         }
 
         // Reclaim the updated hasher.
-        hasher = hash_handle.await.map_err(|e| {
-            std::io::Error::other(format!("hash worker join failed: {e}"))
-        })?;
+        hasher = hash_handle
+            .await
+            .map_err(|e| std::io::Error::other(format!("hash worker join failed: {e}")))?;
 
         // Progress log: every 16 MiB or 2s
         let now = std::time::Instant::now();
@@ -1105,8 +1094,7 @@ async fn client_upload_inner(
             || elapsed_since_log.as_secs() >= log_threshold_secs
         {
             let mb_per_sec = if elapsed_since_log.as_secs_f64() > 0.0 {
-                ((bytes_sent - last_log_bytes) as f64
-                    / elapsed_since_log.as_secs_f64())
+                ((bytes_sent - last_log_bytes) as f64 / elapsed_since_log.as_secs_f64())
                     / (1024.0 * 1024.0)
             } else {
                 0.0
@@ -1394,7 +1382,10 @@ async fn client_download_inner(
 
     if let Some(e) = expected {
         if total < e {
-            return Err(FileCopyError::Truncated { got: total, expected: e });
+            return Err(FileCopyError::Truncated {
+                got: total,
+                expected: e,
+            });
         }
     }
     let local_digest: [u8; 32] = hasher.finalize().into();
@@ -1487,9 +1478,7 @@ pub async fn dispatch_filecopy(
     // `beneath_supported()` returns false.
     #[cfg(target_os = "linux")]
     if crate::safe_open::beneath_supported() {
-        if let Ok((root, rel, _full)) =
-            policy.check_with_root(req.op, Path::new(&req.path))
-        {
+        if let Ok((root, rel, _full)) = policy.check_with_root(req.op, Path::new(&req.path)) {
             // For uploads, the destination doesn't exist yet,
             // so we can't read it strictly. Probe the *parent*
             // directory instead.
@@ -1514,9 +1503,7 @@ pub async fn dispatch_filecopy(
                     .reject_inbound(
                         open.peer_id,
                         1,
-                        &format!(
-                            "filecopy denied: openat2(BENEATH) probe failed: {e}"
-                        ),
+                        &format!("filecopy denied: openat2(BENEATH) probe failed: {e}"),
                     )
                     .await;
                 drop(open.reply);
@@ -1557,7 +1544,10 @@ mod tests {
         bad.extend_from_slice(&0xFFFF_FFFFu32.to_be_bytes()); // path_len ~4 GiB
         // no path/size/mode bytes follow
         let r = decode_request(&bad);
-        assert!(matches!(r, Err(FileCopyError::PathTooLong(_)) | Err(FileCopyError::BadParams)));
+        assert!(matches!(
+            r,
+            Err(FileCopyError::PathTooLong(_)) | Err(FileCopyError::BadParams)
+        ));
     }
 
     // A path_len that is large-but-under-cap with a truncated buffer
@@ -1619,7 +1609,10 @@ mod tests {
         })
         .unwrap();
         buf[0] = 99;
-        assert!(matches!(decode_request(&buf), Err(FileCopyError::BadOp(99))));
+        assert!(matches!(
+            decode_request(&buf),
+            Err(FileCopyError::BadOp(99))
+        ));
     }
 
     #[test]

@@ -122,12 +122,10 @@ impl Gauge {
         let mut cur = self.inner.load(Ordering::Relaxed);
         loop {
             let new = cur.saturating_sub(1);
-            match self.inner.compare_exchange_weak(
-                cur,
-                new,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            ) {
+            match self
+                .inner
+                .compare_exchange_weak(cur, new, Ordering::Relaxed, Ordering::Relaxed)
+            {
                 Ok(_) => return,
                 Err(actual) => cur = actual,
             }
@@ -292,58 +290,97 @@ impl Metrics {
         let mut out = String::with_capacity(4096);
 
         // Counters with no labels.
-        write_counter(&mut out, "evelin_connections_accepted_total",
+        write_counter(
+            &mut out,
+            "evelin_connections_accepted_total",
             "Total TCP connections admitted past initial gates",
-            self.connections_accepted.get());
-        write_counter_labeled(&mut out, "evelin_connections_rejected_total",
-            "Total TCP connections rejected, by reason", &[
-            ("banned", self.connections_rejected_banned.get()),
-            ("rate", self.connections_rejected_rate.get()),
-            ("global", self.connections_rejected_global.get()),
-            ("cidr", self.connections_rejected_cidr.get()),
-        ]);
+            self.connections_accepted.get(),
+        );
+        write_counter_labeled(
+            &mut out,
+            "evelin_connections_rejected_total",
+            "Total TCP connections rejected, by reason",
+            &[
+                ("banned", self.connections_rejected_banned.get()),
+                ("rate", self.connections_rejected_rate.get()),
+                ("global", self.connections_rejected_global.get()),
+                ("cidr", self.connections_rejected_cidr.get()),
+            ],
+        );
 
-        write_counter(&mut out, "evelin_handshake_failures_total",
+        write_counter(
+            &mut out,
+            "evelin_handshake_failures_total",
             "Handshakes that ended with a non-timeout error",
-            self.handshake_failures.get());
-        write_counter(&mut out, "evelin_handshake_timeouts_total",
+            self.handshake_failures.get(),
+        );
+        write_counter(
+            &mut out,
+            "evelin_handshake_timeouts_total",
             "Handshakes that exceeded the configured timeout",
-            self.handshake_timeouts.get());
-        write_histogram(&mut out, "evelin_handshake_duration_seconds",
+            self.handshake_timeouts.get(),
+        );
+        write_histogram(
+            &mut out,
+            "evelin_handshake_duration_seconds",
             "Handshake duration in seconds",
-            &self.handshake_duration);
+            &self.handshake_duration,
+        );
 
-        write_gauge(&mut out, "evelin_active_sessions",
+        write_gauge(
+            &mut out,
+            "evelin_active_sessions",
             "Number of currently-open sessions",
-            self.active_sessions.get());
-        write_counter(&mut out, "evelin_audit_events_total",
+            self.active_sessions.get(),
+        );
+        write_counter(
+            &mut out,
+            "evelin_audit_events_total",
             "Total audit events recorded (any type)",
-            self.audit_events.get());
+            self.audit_events.get(),
+        );
 
-        write_counter(&mut out, "evelin_resume_tickets_issued_total",
+        write_counter(
+            &mut out,
+            "evelin_resume_tickets_issued_total",
             "Resumption tickets sealed and sent to clients",
-            self.resume_tickets_issued.get());
-        write_counter_labeled(&mut out, "evelin_resume_tickets_redeemed_total",
-            "Resumption ticket presentations, by outcome", &[
-            ("ok", self.resume_tickets_redeemed_ok.get()),
-            ("stale", self.resume_tickets_redeemed_stale.get()),
-            ("replay", self.resume_tickets_redeemed_replay.get()),
-            ("bad", self.resume_tickets_redeemed_bad.get()),
-        ]);
+            self.resume_tickets_issued.get(),
+        );
+        write_counter_labeled(
+            &mut out,
+            "evelin_resume_tickets_redeemed_total",
+            "Resumption ticket presentations, by outcome",
+            &[
+                ("ok", self.resume_tickets_redeemed_ok.get()),
+                ("stale", self.resume_tickets_redeemed_stale.get()),
+                ("replay", self.resume_tickets_redeemed_replay.get()),
+                ("bad", self.resume_tickets_redeemed_bad.get()),
+            ],
+        );
 
-        write_counter_labeled(&mut out, "evelin_extension_negotiated_total",
-            "Extension bits agreed during handshake, by extension", &[
-            ("resume", self.extension_resume_negotiated.get()),
-            ("big_frame", self.extension_big_frame_negotiated.get()),
-            ("pipeline", self.extension_pipeline_negotiated.get()),
-        ]);
+        write_counter_labeled(
+            &mut out,
+            "evelin_extension_negotiated_total",
+            "Extension bits agreed during handshake, by extension",
+            &[
+                ("resume", self.extension_resume_negotiated.get()),
+                ("big_frame", self.extension_big_frame_negotiated.get()),
+                ("pipeline", self.extension_pipeline_negotiated.get()),
+            ],
+        );
 
-        write_counter(&mut out, "evelin_record_bytes_in_total",
+        write_counter(
+            &mut out,
+            "evelin_record_bytes_in_total",
             "Total record-layer plaintext bytes received",
-            self.record_bytes_in.get());
-        write_counter(&mut out, "evelin_record_bytes_out_total",
+            self.record_bytes_in.get(),
+        );
+        write_counter(
+            &mut out,
+            "evelin_record_bytes_out_total",
             "Total record-layer plaintext bytes sent",
-            self.record_bytes_out.get());
+            self.record_bytes_out.get(),
+        );
 
         out
     }
@@ -427,7 +464,9 @@ mod tests {
                 }
             }));
         }
-        for h in handles { h.join().unwrap(); }
+        for h in handles {
+            h.join().unwrap();
+        }
         assert_eq!(c.get(), 16_000);
     }
 

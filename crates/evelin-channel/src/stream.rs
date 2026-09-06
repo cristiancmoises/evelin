@@ -151,10 +151,7 @@ impl AsyncWrite for ChannelStream {
         }
     }
 
-    fn poll_flush(
-        self: Pin<&mut Self>,
-        _cx: &mut Context<'_>,
-    ) -> Poll<Result<(), std::io::Error>> {
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), std::io::Error>> {
         // The mux flushes records as it sends them; there's no
         // local buffer to flush.
         Poll::Ready(Ok(()))
@@ -180,12 +177,12 @@ impl AsyncWrite for ChannelStream {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::ChannelMsg;
     use crate::Mux;
+    use crate::wire::ChannelMsg;
     use evelin_core::Direction;
     use evelin_crypto::{Aead, AeadKey};
     use evelin_record::{RecordReceiver, RecordSender};
-    use tokio::io::{duplex, AsyncReadExt, AsyncWriteExt};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
 
     async fn paired_muxes() -> (Mux, Mux, tokio::sync::mpsc::Receiver<crate::InboundOpen>) {
         let (a, b) = duplex(64 * 1024);
@@ -209,7 +206,10 @@ mod tests {
         // Server: accept the channel and echo bytes.
         let server_task = tokio::spawn(async move {
             let open = server_inbound.recv().await.unwrap();
-            let handle = server_mux.accept_inbound(open.peer_id, vec![]).await.unwrap();
+            let handle = server_mux
+                .accept_inbound(open.peer_id, vec![])
+                .await
+                .unwrap();
             drop(open.reply);
             let mut stream = ChannelStream::new(handle, server_mux.clone());
             let mut buf = vec![0u8; 4096];

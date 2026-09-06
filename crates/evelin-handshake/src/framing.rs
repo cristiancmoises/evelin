@@ -10,12 +10,12 @@
 //! exactly what `tests/integration_tcp_v2.rs` exercises over a real
 //! socket, so the binaries and the test share one implementation.
 
-use evelin_core::{Error, Result, PROTOCOL_V2};
+use evelin_core::{Error, PROTOCOL_V2, Result};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::messages::{
-    HEADER_LEN, HELLO_CLIENT_FIXED_BODY_LEN, HELLO_CLIENT_LEN,
-    HELLO_SERVER_FIXED_BODY_LEN, HELLO_SERVER_LEN, HELLO_SERVER_SIG_LEN,
+    HEADER_LEN, HELLO_CLIENT_FIXED_BODY_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_FIXED_BODY_LEN,
+    HELLO_SERVER_LEN, HELLO_SERVER_SIG_LEN,
 };
 
 /// Read a HelloClient (v1 or v2) off `r` into a complete buffer.

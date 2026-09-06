@@ -2,7 +2,7 @@
 
 # Perguntas frequentes
 
-As respostas refletem o Evelin v4.3.0 (2026-07-24). Toda resposta abaixo se
+As respostas refletem o Evelin v4.4.0 (2026-09-06). Toda resposta abaixo se
 baseia em um arquivo deste repositório — a fonte é indicada ao final de cada
 resposta. Quando a resposta honesta é "não" ou "ainda não", é isso que você vai
 ler.
@@ -133,8 +133,8 @@ está fixado (pinned) em `client.toml` ou `known_hosts`, e espera-se que você
 obtenha a impressão digital do servidor por um canal externo (telefone, papel,
 e-mail assinado) e a adicione com o subcomando `trust` do cliente. Do lado do
 servidor, os clientes são verificados contra `authorized_keys`. As impressões
-digitais são SHA-512 truncado para 256 bits, representado como 64 caracteres
-hexadecimais. (Fontes: `docs/THREAT-MODEL.md` §1.3, `README.md`.)
+digitais são SHA-256 da chave pública ML-DSA-87 codificada, representado como
+64 caracteres hexadecimais. (Fontes: `docs/THREAT-MODEL.md` §1.3, `README.md`.)
 
 ## Postura de segurança
 
@@ -310,3 +310,13 @@ de licença dupla que o restante do projeto. O detentor dos direitos autorais
 reserva-se o direito de relicenciar a obra combinada sob termos de código aberto
 diferentes no futuro, desde que esses termos permaneçam ao menos tão copyleft
 quanto a AGPL atual. (Fonte: `NOTICE`.)
+
+## Posso receber uma exportação fixa sem permitir exec remoto?
+
+Sim. A versão 4.4.0 adiciona `fixed-export`, exclusivo do Linux, desabilitado por
+padrão e servido por uma instância dedicada. Suporta dumps PostgreSQL custom e
+um arquivo pax restrito do Forgejo. As duas pontas exigem Landlock totalmente
+aplicado antes do runtime; o receptor valida e confirma um arquivo parcial
+privado antes de publicá-lo. Veja [exportações fixas](fixed-export.md) para
+configuração, regras de descritores sem terminal, limites e recuperação. Um
+arquivo de dados Forgejo sozinho não é um backup completo.

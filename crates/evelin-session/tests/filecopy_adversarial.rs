@@ -36,13 +36,17 @@ use evelin_core::Direction;
 use evelin_crypto::{Aead, AeadKey};
 use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::filecopy::{
-    client_upload, dispatch_filecopy, FileCopyPolicy, FILECOPY_CHANNEL_TYPE, SAFE_MODE_MASK,
+    FILECOPY_CHANNEL_TYPE, FileCopyPolicy, SAFE_MODE_MASK, client_upload, dispatch_filecopy,
 };
 use tokio::io::duplex;
 
 /// Spin up a back-to-back mux pair over `tokio::io::duplex`
 /// with real ChaCha20-Poly1305 records, return both sides.
-async fn paired_muxes() -> (Mux, Mux, tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>) {
+async fn paired_muxes() -> (
+    Mux,
+    Mux,
+    tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>,
+) {
     let (a, b) = duplex(64 * 1024);
     let key_c2s = AeadKey::from_bytes([0x42u8; 32]);
     let key_s2c = AeadKey::from_bytes([0x77u8; 32]);
@@ -77,7 +81,9 @@ fn drive_server_for(
     tokio::spawn(async move {
         let p = Arc::new(policy);
         for _ in 0..expect_n {
-            let Some(open) = inbound.recv().await else { break };
+            let Some(open) = inbound.recv().await else {
+                break;
+            };
             let mux2 = server_mux.clone();
             let pp = Arc::clone(&p);
             tokio::spawn(async move {
@@ -115,7 +121,7 @@ async fn upload_refuses_when_destination_is_a_symlink() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 
@@ -159,7 +165,7 @@ async fn upload_with_setuid_bit_strips_it() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 
@@ -216,7 +222,7 @@ async fn corrupted_upload_leaves_destination_path_untouched() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 
@@ -268,7 +274,7 @@ async fn upload_outside_allowed_root_is_rejected() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 
@@ -305,7 +311,7 @@ async fn upload_path_traversal_is_rejected() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     };
     let server = drive_server_for(server_mux, server_inbound, policy, 1);
 

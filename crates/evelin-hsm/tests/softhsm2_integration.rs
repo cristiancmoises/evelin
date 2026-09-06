@@ -54,25 +54,31 @@ fn softhsm2_full_lifecycle() {
 
     // 1. Generate a fresh key pair on the HSM. Use a unique
     //    label per run so re-runs don't collide.
-    let label = format!("evelin-test-{}", std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
-    let (pk_bytes, pubh, privh) =
-        hsm.generate_ed25519(&label).expect("generate keypair");
+    let label = format!(
+        "evelin-test-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let (pk_bytes, pubh, privh) = hsm.generate_ed25519(&label).expect("generate keypair");
 
     assert_eq!(pk_bytes.len(), 32, "Ed25519 public key must be 32 bytes");
 
     // 2. Sign a message of every size class we care about.
     let messages: Vec<Vec<u8>> = vec![
-        b"".to_vec(),                                   // empty
-        b"evelin-release-manifest-v0.1.0".to_vec(),    // typical
-        vec![0xAB; 1024],                              // 1KB
+        b"".to_vec(),                               // empty
+        b"evelin-release-manifest-v0.1.0".to_vec(), // typical
+        vec![0xAB; 1024],                           // 1KB
     ];
 
     // Build a stock ed25519-dalek verifier from the raw 32-byte
     // public key the HSM gave us. This is the independent oracle:
     // if the dalek verifier disagrees with PKCS#11 on a signature,
     // the HSM is producing something that *isn't* Ed25519.
-    let pk_array: [u8; 32] = pk_bytes.as_slice().try_into()
+    let pk_array: [u8; 32] = pk_bytes
+        .as_slice()
+        .try_into()
         .expect("HSM returned wrong public key length");
     let dalek_pk = ed25519_dalek::VerifyingKey::from_bytes(&pk_array)
         .expect("HSM public key bytes must be a valid Ed25519 point");
@@ -96,7 +102,9 @@ fn softhsm2_full_lifecycle() {
         // they agree the signature verifies, we have strong evidence
         // the HSM key is a real Ed25519 key, not a self-consistent
         // stub.
-        let sig_array: [u8; 64] = sig.as_slice().try_into()
+        let sig_array: [u8; 64] = sig
+            .as_slice()
+            .try_into()
             .expect("HSM returned wrong signature length");
         let dalek_sig = ed25519_dalek::Signature::from_bytes(&sig_array);
         dalek_pk
@@ -105,8 +113,10 @@ fn softhsm2_full_lifecycle() {
 
         // 3d. And dalek must reject the tampered message too.
         let dalek_bad = dalek_pk.verify_strict(&tampered, &dalek_sig);
-        assert!(dalek_bad.is_err(),
-            "stock ed25519-dalek must reject the tampered message");
+        assert!(
+            dalek_bad.is_err(),
+            "stock ed25519-dalek must reject the tampered message"
+        );
     }
 
     eprintln!(

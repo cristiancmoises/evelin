@@ -33,7 +33,7 @@ pub use kem::{
     KemCiphertext, KemDecapKey, KemEncapKey, KemSharedSecret, ML_KEM_1024_CT_LEN,
     ML_KEM_1024_EK_LEN,
 };
-pub use sig::{SigPublicKey, SigSecretKey, SigSignature, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN};
+pub use sig::{ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN, SigPublicKey, SigSecretKey, SigSignature};
 
 /// Construct a CSPRNG backed by the operating system's secure
 /// entropy source. Treated as infallible (`UnwrapErr`) — a

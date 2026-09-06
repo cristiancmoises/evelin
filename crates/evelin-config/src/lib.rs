@@ -76,6 +76,11 @@ pub struct ServerConfig {
     #[serde(default)]
     pub exec: ExecPolicy,
 
+    /// Fixed, server-defined export policy. Omission keeps the
+    /// feature disabled and exposes no exporters.
+    #[serde(default)]
+    pub fixed_export: FixedExportPolicy,
+
     /// `direct-tcpip` (port-forward) policy.
     #[serde(default)]
     pub forward: ForwardPolicyCfg,
@@ -150,6 +155,107 @@ pub struct ServerConfig {
     pub reuseport: ReusePortCfg,
 }
 
+/// Policy for fixed, server-defined exports.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FixedExportPolicy {
+    /// Fixed exports are denied unless explicitly enabled.
+    #[serde(default)]
+    pub enabled: bool,
+
+    /// Maximum number of exports that may run concurrently.
+    #[serde(default = "default_fixed_export_max_concurrent")]
+    pub max_concurrent: usize,
+
+    /// Server-defined exporters available to authorized clients.
+    #[serde(default)]
+    pub exporters: Vec<FixedExporter>,
+}
+
+impl Default for FixedExportPolicy {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_concurrent: default_fixed_export_max_concurrent(),
+            exporters: Vec::new(),
+        }
+    }
+}
+
+fn default_fixed_export_max_concurrent() -> usize {
+    1
+}
+
+/// One fixed exporter definition. The server supplies the producer;
+/// clients cannot configure commands, arguments, environment, users,
+/// programs, or remote paths through this schema.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FixedExporter {
+    /// Stable exporter identifier requested by the client.
+    pub id: String,
+
+    /// Local Unix socket used by the server-owned producer.
+    pub socket_path: PathBuf,
+
+    /// Numeric owner required for the socket inode (normally the dedicated
+    /// Evelin service UID so mode 0600 permits only that client).
+    pub socket_owner_uid: u32,
+
+    /// Numeric owner required for the socket directory (normally root/0).
+    pub socket_parent_uid: u32,
+
+    /// Numeric UID and GID required from `SO_PEERCRED` after connect.  With a
+    /// systemd `Accept=yes` listener these identify the socket activator and
+    /// must be validated on the target host before enablement.
+    pub backend_peer_uid: u32,
+    pub backend_peer_gid: u32,
+
+    /// Export protocol format version.
+    pub format: u16,
+
+    /// SHA-256 of the server-owned export definition.
+    pub definition_sha256: String,
+
+    /// Client identity fingerprints permitted to request this exporter.
+    pub allowed_client_fingerprints: Vec<String>,
+
+    /// Maximum committed export size in bytes.
+    pub max_bytes: u64,
+
+    /// Maximum wait for the producer to become ready.
+    #[serde(default = "default_fixed_export_ready_timeout_seconds")]
+    pub ready_timeout_seconds: u64,
+
+    /// Maximum time without export progress.
+    #[serde(default = "default_fixed_export_idle_timeout_seconds")]
+    pub idle_timeout_seconds: u64,
+
+    /// Maximum total producer runtime.
+    #[serde(default = "default_fixed_export_max_runtime_seconds")]
+    pub max_runtime_seconds: u64,
+
+    /// Maximum wait for final commit metadata.
+    #[serde(default = "default_fixed_export_commit_timeout_seconds")]
+    pub commit_timeout_seconds: u64,
+}
+
+fn default_fixed_export_ready_timeout_seconds() -> u64 {
+    10
+}
+
+fn default_fixed_export_idle_timeout_seconds() -> u64 {
+    300
+}
+
+fn default_fixed_export_max_runtime_seconds() -> u64 {
+    21_600
+}
+
+fn default_fixed_export_commit_timeout_seconds() -> u64 {
+    60
+}
+
 /// Async-runtime configuration. New in v1.5.0.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -194,19 +300,31 @@ pub struct RuntimeCfg {
     pub io_uring_profile: String,
 }
 
-fn default_blocking_threads() -> usize { 512 }
+fn default_blocking_threads() -> usize {
+    512
+}
 /// v4.0: default maximum protocol version (1 = strict v1).
-fn default_max_protocol_version() -> u16 { 1 }
+fn default_max_protocol_version() -> u16 {
+    1
+}
 /// v4.1: default advertised max frame = 1 MiB (the record-layer
 /// build default; keeps the default v2 offer byte-identical to
 /// v4.0.0).
-fn default_max_frame_kib() -> u32 { 1024 }
+fn default_max_frame_kib() -> u32 {
+    1024
+}
 // v2.1: pipeline depth 1 → 16 to enable parallel AEAD decode +
 // 16-deep streaming filecopy throughput. Operators with low-RAM
 // hosts can dial down via [runtime] pipeline_depth.
-fn default_pipeline_depth() -> u32 { 16 }
-fn default_parallel_aead() -> bool { true }
-fn default_io_uring_profile() -> String { "off".into() }
+fn default_pipeline_depth() -> u32 {
+    16
+}
+fn default_parallel_aead() -> bool {
+    true
+}
+fn default_io_uring_profile() -> String {
+    "off".into()
+}
 
 /// Session-resumption configuration. New in v1.5.0.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -250,9 +368,15 @@ pub struct ResumeCfg {
 
 // v1.8: max_age_secs lowered from 7 days to 48 hours.
 // See `ResumeCfg::max_age_secs` documentation above for rationale.
-fn default_ticket_max_age() -> u64 { 48 * 3600 }
-fn default_ticket_rotation() -> u64 { 24 * 3600 }
-fn default_replay_window() -> u64 { 3600 }
+fn default_ticket_max_age() -> u64 {
+    48 * 3600
+}
+fn default_ticket_rotation() -> u64 {
+    24 * 3600
+}
+fn default_replay_window() -> u64 {
+    3600
+}
 
 /// SO_REUSEPORT acceptor-fanout configuration. New in v1.5.0.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -304,7 +428,9 @@ impl Default for IdentityLimitsCfg {
     }
 }
 
-fn default_max_sessions_per_identity() -> u32 { 8 }
+fn default_max_sessions_per_identity() -> u32 {
+    8
+}
 
 /// Per-session request rate limits.
 ///
@@ -340,10 +466,18 @@ impl Default for SessionRateCfg {
     }
 }
 
-fn default_exec_per_sec() -> u32 { 10 }
-fn default_filecopy_per_sec() -> u32 { 5 }
-fn default_forward_per_sec() -> u32 { 20 }
-fn default_burst_multiplier() -> u32 { 3 }
+fn default_exec_per_sec() -> u32 {
+    10
+}
+fn default_filecopy_per_sec() -> u32 {
+    5
+}
+fn default_forward_per_sec() -> u32 {
+    20
+}
+fn default_burst_multiplier() -> u32 {
+    3
+}
 
 /// Audit log file. Independent from the tracing/journald stream.
 ///
@@ -381,8 +515,12 @@ impl Default for AuditLogCfg {
     }
 }
 
-fn default_audit_max_bytes() -> u64 { 50 * 1024 * 1024 }
-fn default_audit_keep_rotated() -> u32 { 7 }
+fn default_audit_max_bytes() -> u64 {
+    50 * 1024 * 1024
+}
+fn default_audit_keep_rotated() -> u32 {
+    7
+}
 
 /// Per-IP rate-limiting and abuse-mitigation configuration.
 ///
@@ -450,11 +588,21 @@ impl Default for RateLimitCfg {
 // defaults now match a normal admin host that may run dozens
 // of concurrent automation tasks per minute without false-
 // positive bans.
-fn default_per_ip_connect_per_sec() -> u32 { 50 }
-fn default_per_ip_handshake_failures_per_min() -> u32 { 100 }
-fn default_ban_duration_seconds() -> u64 { 60 }
-fn default_max_tracked_ips() -> usize { 65_536 }
-fn default_handshake_timeout_seconds() -> u64 { 30 }
+fn default_per_ip_connect_per_sec() -> u32 {
+    50
+}
+fn default_per_ip_handshake_failures_per_min() -> u32 {
+    100
+}
+fn default_ban_duration_seconds() -> u64 {
+    60
+}
+fn default_max_tracked_ips() -> usize {
+    65_536
+}
+fn default_handshake_timeout_seconds() -> u64 {
+    30
+}
 
 /// seccomp-bpf configuration.
 ///
@@ -616,7 +764,8 @@ pub struct ShellPolicy {
     #[serde(default = "default_shell")]
     pub command: String,
 
-    /// Extra args to pass to the shell.
+    /// Extra args to pass to an interactive shell. An explicit exec
+    /// request uses the shell's `-c` interface instead.
     #[serde(default)]
     pub args: Vec<String>,
 
@@ -626,9 +775,9 @@ pub struct ShellPolicy {
     ///
     /// When set to a different user, the server MUST be running
     /// with sufficient privileges to setuid (typically `User=root`
-    /// in the systemd unit). At PTY-spawn time the child process
-    /// will `initgroups` + `setgid` + `setuid` to the target user
-    /// before exec.
+    /// in the systemd unit). At PTY-spawn time Evelin resolves a
+    /// numeric uid through the local account database and invokes a
+    /// trusted root-owned `su` with an explicit option boundary.
     ///
     /// Common values:
     ///   - `""` (default): spawn shells as the server uid
@@ -753,7 +902,10 @@ impl ClientConfig {
             return PathBuf::from(xdg).join("evelin").join("known_hosts");
         }
         if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(".config").join("evelin").join("known_hosts");
+            return PathBuf::from(home)
+                .join(".config")
+                .join("evelin")
+                .join("known_hosts");
         }
         PathBuf::from(".evelin-known-hosts")
     }
@@ -895,8 +1047,10 @@ keep_rotated = 2
 honeypot = true
 "#;
         let c: ServerConfig = toml::from_str(s).unwrap();
-        assert_eq!(c.audit_log.path.as_deref().unwrap(),
-            std::path::Path::new("/var/log/evelin/audit.log"));
+        assert_eq!(
+            c.audit_log.path.as_deref().unwrap(),
+            std::path::Path::new("/var/log/evelin/audit.log")
+        );
         assert_eq!(c.audit_log.max_bytes, 1000);
         assert_eq!(c.audit_log.keep_rotated, 2);
         assert!(c.audit_log.honeypot);
@@ -914,5 +1068,159 @@ weird = "field"
 "#;
         let r: std::result::Result<ServerConfig, _> = toml::from_str(s);
         assert!(r.is_err(), "unknown field must be rejected");
+    }
+
+    #[test]
+    fn fixed_export_omission_defaults_to_denied() {
+        let s = r#"
+identity_key = "k"
+authorized_keys = "ak"
+"#;
+        let c: ServerConfig = toml::from_str(s).unwrap();
+        assert!(!c.fixed_export.enabled);
+        assert_eq!(c.fixed_export.max_concurrent, 1);
+        assert!(c.fixed_export.exporters.is_empty());
+    }
+
+    #[test]
+    fn fixed_export_explicit_configuration_parses() {
+        let s = r#"
+identity_key = "k"
+authorized_keys = "ak"
+
+[fixed_export]
+enabled = true
+max_concurrent = 2
+
+[[fixed_export.exporters]]
+id = "forgejo-database"
+socket_path = "/run/evelin/exporters/forgejo-database.sock"
+socket_owner_uid = 991
+socket_parent_uid = 0
+backend_peer_uid = 0
+backend_peer_gid = 0
+format = 1
+definition_sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+allowed_client_fingerprints = ["client-fingerprint"]
+max_bytes = 68719476736
+ready_timeout_seconds = 11
+idle_timeout_seconds = 301
+max_runtime_seconds = 21601
+commit_timeout_seconds = 61
+"#;
+        let c: ServerConfig = toml::from_str(s).unwrap();
+        assert!(c.fixed_export.enabled);
+        assert_eq!(c.fixed_export.max_concurrent, 2);
+        assert_eq!(c.fixed_export.exporters.len(), 1);
+
+        let exporter = &c.fixed_export.exporters[0];
+        assert_eq!(exporter.id, "forgejo-database");
+        assert_eq!(
+            exporter.socket_path,
+            std::path::Path::new("/run/evelin/exporters/forgejo-database.sock")
+        );
+        assert_eq!(exporter.format, 1);
+        assert_eq!(exporter.socket_owner_uid, 991);
+        assert_eq!(exporter.socket_parent_uid, 0);
+        assert_eq!(exporter.backend_peer_uid, 0);
+        assert_eq!(exporter.backend_peer_gid, 0);
+        assert_eq!(exporter.definition_sha256.len(), 64);
+        assert_eq!(exporter.allowed_client_fingerprints, ["client-fingerprint"]);
+        assert_eq!(exporter.max_bytes, 68_719_476_736);
+        assert_eq!(exporter.ready_timeout_seconds, 11);
+        assert_eq!(exporter.idle_timeout_seconds, 301);
+        assert_eq!(exporter.max_runtime_seconds, 21_601);
+        assert_eq!(exporter.commit_timeout_seconds, 61);
+    }
+
+    #[test]
+    fn fixed_export_unknown_fields_are_rejected() {
+        let policy_unknown = r#"
+identity_key = "k"
+authorized_keys = "ak"
+
+[fixed_export]
+command = "/bin/false"
+"#;
+        let r: std::result::Result<ServerConfig, _> = toml::from_str(policy_unknown);
+        assert!(r.is_err(), "unknown policy field must be rejected");
+
+        for forbidden in [
+            "credentials",
+            "command",
+            "args",
+            "env",
+            "user",
+            "remote_path",
+            "program",
+        ] {
+            let s = format!(
+                r#"
+identity_key = "k"
+authorized_keys = "ak"
+
+[fixed_export]
+
+[[fixed_export.exporters]]
+id = "exporter"
+socket_path = "/run/evelin/exporter.sock"
+socket_owner_uid = 991
+socket_parent_uid = 0
+backend_peer_uid = 0
+backend_peer_gid = 0
+format = 1
+definition_sha256 = "definition"
+allowed_client_fingerprints = []
+max_bytes = 1
+{forbidden} = "forbidden"
+"#
+            );
+            let r: std::result::Result<ServerConfig, _> = toml::from_str(&s);
+            assert!(
+                r.is_err(),
+                "forbidden exporter field {forbidden:?} accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn fixed_export_max_concurrent_defaults_to_one() {
+        let s = r#"
+identity_key = "k"
+authorized_keys = "ak"
+
+[fixed_export]
+enabled = true
+"#;
+        let c: ServerConfig = toml::from_str(s).unwrap();
+        assert_eq!(c.fixed_export.max_concurrent, 1);
+    }
+
+    #[test]
+    fn fixed_export_timeout_defaults_apply() {
+        let s = r#"
+identity_key = "k"
+authorized_keys = "ak"
+
+[fixed_export]
+
+[[fixed_export.exporters]]
+id = "exporter"
+socket_path = "/run/evelin/exporter.sock"
+socket_owner_uid = 991
+socket_parent_uid = 0
+backend_peer_uid = 0
+backend_peer_gid = 0
+format = 1
+definition_sha256 = "definition"
+allowed_client_fingerprints = []
+max_bytes = 1
+"#;
+        let c: ServerConfig = toml::from_str(s).unwrap();
+        let exporter = &c.fixed_export.exporters[0];
+        assert_eq!(exporter.ready_timeout_seconds, 10);
+        assert_eq!(exporter.idle_timeout_seconds, 300);
+        assert_eq!(exporter.max_runtime_seconds, 21_600);
+        assert_eq!(exporter.commit_timeout_seconds, 60);
     }
 }

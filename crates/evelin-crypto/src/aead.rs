@@ -463,8 +463,16 @@ mod tests {
         // Tag appended, length grew by exactly the tag.
         assert_eq!(buf.len(), n + AEAD_TAG_LEN);
         // No reallocation: capacity and base pointer unchanged.
-        assert_eq!(buf.capacity(), cap_before, "buffer reallocated (capacity changed)");
-        assert_eq!(buf.as_ptr(), ptr_before, "buffer reallocated (pointer moved)");
+        assert_eq!(
+            buf.capacity(),
+            cap_before,
+            "buffer reallocated (capacity changed)"
+        );
+        assert_eq!(
+            buf.as_ptr(),
+            ptr_before,
+            "buffer reallocated (pointer moved)"
+        );
     }
 
     #[test]
@@ -636,7 +644,7 @@ mod tests {
         let mut a = Aead::new(&key, Direction::ClientToServer);
 
         let _ = a.seal(b"zero").unwrap(); // counter=0 → 1
-        let _ = a.seal(b"one").unwrap();  // counter=1 → 2
+        let _ = a.seal(b"one").unwrap(); // counter=1 → 2
 
         // Skip ahead to counter=100. This is fine — 100 has never
         // been used. Subsequent seal at counter=100 should pass.
@@ -672,6 +680,7 @@ mod tests {
 
         // First post-ratchet seal at counter=0 must succeed —
         // this exact (new_key, 0) pair has never been used.
-        a.seal(b"post-ratchet-first").expect("first post-ratchet seal must succeed");
+        a.seal(b"post-ratchet-first")
+            .expect("first post-ratchet seal must succeed");
     }
 }

@@ -36,10 +36,10 @@
 //! shard. The accept path now scales linearly with worker
 //! threads up to the shard count (DashMap default = 4 × cores).
 
+use dashmap::DashMap;
+use parking_lot::Mutex;
 use std::collections::VecDeque;
 use std::net::IpAddr;
-use parking_lot::Mutex;
-use dashmap::DashMap;
 use std::time::{Duration, Instant};
 
 /// Configuration for the rate limiter. Comes from
@@ -79,7 +79,7 @@ impl Default for RateLimitConfig {
         Self {
             per_ip_connect_per_sec: 5,
             per_ip_handshake_failures_per_min: 10,
-            ban_duration: Duration::from_secs(300),  // 5 minutes
+            ban_duration: Duration::from_secs(300), // 5 minutes
             max_tracked_ips: 65_536,
             handshake_timeout: Duration::from_secs(10),
         }
@@ -181,7 +181,8 @@ impl RateLimiter {
         // grabs a *shard*-level lock for this. Once we have the
         // entry we drop into a per-IP Mutex that's only contended
         // by other connections from the same IP.
-        let entry = self.state
+        let entry = self
+            .state
             .entry(ip)
             .or_insert_with(|| Mutex::new(IpState::new(now, bucket_capacity)));
         let mut state = entry.value().lock();
@@ -204,7 +205,9 @@ impl RateLimiter {
 
         // Refill the connect-rate bucket.
         if self.cfg.per_ip_connect_per_sec > 0 {
-            let elapsed = now.saturating_duration_since(state.connect_last_refill).as_secs_f64();
+            let elapsed = now
+                .saturating_duration_since(state.connect_last_refill)
+                .as_secs_f64();
             let refill = elapsed * (self.cfg.per_ip_connect_per_sec as f64);
             state.connect_tokens = (state.connect_tokens + refill).min(bucket_capacity);
             state.connect_last_refill = now;
@@ -246,7 +249,8 @@ impl RateLimiter {
         }
 
         let bucket_capacity = self.cfg.per_ip_connect_per_sec as f64;
-        let entry = self.state
+        let entry = self
+            .state
             .entry(ip)
             .or_insert_with(|| Mutex::new(IpState::new(now, bucket_capacity)));
         let mut state = entry.value().lock();
@@ -356,8 +360,7 @@ impl RateLimiter {
         // select_nth_unstable puts the `to_drop`-th smallest at
         // that index; everything left of it is <= cutoff.
         // O(N), not O(N log N).
-        let (_, cutoff_ref, _) =
-            last_seens.select_nth_unstable(to_drop.saturating_sub(1));
+        let (_, cutoff_ref, _) = last_seens.select_nth_unstable(to_drop.saturating_sub(1));
         let cutoff = *cutoff_ref;
 
         // Single sweep: drop entries whose last_seen <= cutoff.
@@ -550,16 +553,20 @@ mod tests {
         // while every entry is fresh.
         rl.admit_at(ip(4), t0 + Duration::from_secs(3));
         let warm_count = rl.tracked_ip_count();
-        assert!((3..=4).contains(&warm_count),
-                "warm entries can briefly exceed cap; got {warm_count}");
+        assert!(
+            (3..=4).contains(&warm_count),
+            "warm entries can briefly exceed cap; got {warm_count}"
+        );
 
         // Wait > 5 minutes, then add a 5th: now everything before
         // is evictable.
         let later = t0 + Duration::from_secs(310);
         rl.admit_at(ip(5), later);
         let cool_count = rl.tracked_ip_count();
-        assert!(cool_count <= 3,
-                "after cutoff and over-budget, table prunes; got {cool_count}");
+        assert!(
+            cool_count <= 3,
+            "after cutoff and over-budget, table prunes; got {cool_count}"
+        );
     }
 
     #[test]
@@ -578,13 +585,14 @@ mod tests {
         // 4× headroom).
         for i in 0..1000u32 {
             let octets = i.to_le_bytes();
-            let addr = IpAddr::V4(std::net::Ipv4Addr::new(
-                10, octets[0], octets[1], octets[2],
-            ));
+            let addr = IpAddr::V4(std::net::Ipv4Addr::new(10, octets[0], octets[1], octets[2]));
             rl.admit_at(addr, t0 + Duration::from_secs(i as u64));
         }
-        assert!(rl.tracked_ip_count() < 4 * 50,
-                "table grew unboundedly: {}", rl.tracked_ip_count());
+        assert!(
+            rl.tracked_ip_count() < 4 * 50,
+            "table grew unboundedly: {}",
+            rl.tracked_ip_count()
+        );
     }
 
     #[test]
@@ -652,10 +660,7 @@ mod tests {
         // window for prune expires and pass-2 eviction trims
         // back to cap. Run one more admit at t0 + 5s.
         let final_t = t0 + Duration::from_secs(5);
-        let _ = rl.admit_at(
-            IpAddr::V4(Ipv4Addr::new(10, 99, 99, 99)),
-            final_t,
-        );
+        let _ = rl.admit_at(IpAddr::V4(Ipv4Addr::new(10, 99, 99, 99)), final_t);
         let count_after = rl.tracked_ip_count();
         assert!(
             count_after <= 50 + 1024,

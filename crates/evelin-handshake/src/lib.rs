@@ -34,22 +34,21 @@
 //! Evelin handshake state machine.
 
 pub mod client;
-pub mod messages;
-pub mod server;
 #[cfg(feature = "io")]
 pub mod framing;
+pub mod messages;
+pub mod server;
 
 pub use client::ClientHandshake;
 pub use messages::{
-    HELLO_CLIENT_LEN, HELLO_SERVER_LEN, FINISH_LEN, HEADER_LEN,
-    HELLO_CLIENT_FIXED_BODY_LEN, HELLO_SERVER_FIXED_BODY_LEN,
-    HELLO_SERVER_SIG_LEN, MAX_CAPS_BLOCK_LEN,
+    FINISH_LEN, HEADER_LEN, HELLO_CLIENT_FIXED_BODY_LEN, HELLO_CLIENT_LEN,
+    HELLO_SERVER_FIXED_BODY_LEN, HELLO_SERVER_LEN, HELLO_SERVER_SIG_LEN, MAX_CAPS_BLOCK_LEN,
 };
 pub use server::ServerHandshake;
 // v4.0: re-export the negotiation surface so transport code can
 // build offers and read the negotiated outcome without depending on
 // evelin-negotiation directly.
-pub use evelin_negotiation::{cap, log2_for_kib, Capabilities, Negotiated};
+pub use evelin_negotiation::{Capabilities, Negotiated, cap, log2_for_kib};
 
 use evelin_core::Result;
 use evelin_crypto::{Aead, SigPublicKey};

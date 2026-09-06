@@ -19,7 +19,7 @@
 
 #![forbid(unsafe_code)]
 
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use evelin_core::Direction;
 use evelin_crypto::{Aead, AeadKey};
 

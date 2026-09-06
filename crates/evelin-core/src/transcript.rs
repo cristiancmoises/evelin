@@ -36,10 +36,9 @@ impl Transcript {
     /// payload (with its length). Implementations on both sides
     /// MUST use identical labels, see `protocol::transcript_label`.
     pub fn extend(&mut self, label: &[u8], payload: &[u8]) {
-        let label_len = u32::try_from(label.len())
-            .expect("transcript label length fits in u32");
-        let payload_len = u32::try_from(payload.len())
-            .expect("transcript payload length fits in u32");
+        let label_len = u32::try_from(label.len()).expect("transcript label length fits in u32");
+        let payload_len =
+            u32::try_from(payload.len()).expect("transcript payload length fits in u32");
         self.inner.update(label_len.to_be_bytes());
         self.inner.update(label);
         self.inner.update(payload_len.to_be_bytes());

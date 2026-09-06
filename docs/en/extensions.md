@@ -1,7 +1,7 @@
 # Extensions and capability negotiation
 
 This page describes Evelin's extension architecture exactly as it exists in
-the v4.3.0 source tree. Two separate things in the codebase have, at
+the v4.4.0 source tree. Two separate things in the codebase have, at
 different times, been called "extensions"; this document keeps them
 distinct because they are wired very differently:
 
@@ -399,3 +399,11 @@ missing feature:
 - **Throughput is unchanged by negotiation.** Negotiating a larger
   `MAX_FRAME_LOG2` changes what the record layer will accept, not the
   measured single-core throughput ceiling.
+
+## Fixed-export channel version
+
+Version 4.4.0 adds `fixed-export-v2@evelin.securityops.co`, an application channel
+with its own versioned open/result/commit codecs. The `v2` in this channel name
+is independent of the handshake's `max_protocol_version` setting. It does not
+add a capability ID to `evelin-negotiation`; authorization is through the
+server's dedicated `[fixed_export]` policy. See [fixed exports](fixed-export.md).

@@ -244,8 +244,7 @@ impl<'a> Parser<'a> {
             return Err(Error::Wire("oversize string in params"));
         }
         let bytes = self.take(n)?;
-        String::from_utf8(bytes.to_vec())
-            .map_err(|_| Error::Wire("non-utf8 string in params"))
+        String::from_utf8(bytes.to_vec()).map_err(|_| Error::Wire("non-utf8 string in params"))
     }
 }
 

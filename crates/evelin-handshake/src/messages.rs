@@ -22,10 +22,10 @@
 //!   magic(4) || version(2) || msg_type(1) || reserved(1) ||
 //!   client_sig(4627)
 
-use evelin_core::{Error, Result, EVELIN_MAGIC, NONCE_LEN, PROTOCOL_V1, PROTOCOL_V2};
+use evelin_core::{EVELIN_MAGIC, Error, NONCE_LEN, PROTOCOL_V1, PROTOCOL_V2, Result};
 use evelin_crypto::{
-    KemCiphertext, KemEncapKey, ML_KEM_1024_CT_LEN, ML_KEM_1024_EK_LEN,
-    SigPublicKey, SigSignature, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN,
+    KemCiphertext, KemEncapKey, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN, ML_KEM_1024_CT_LEN,
+    ML_KEM_1024_EK_LEN, SigPublicKey, SigSignature,
 };
 use evelin_negotiation::Capabilities;
 
@@ -81,21 +81,18 @@ pub const HEADER_LEN: usize = 4 /* magic */ + 2 /* version */ + 1 /* msg_type */
 /// Byte length of the fixed (pre-capability) portion of a
 /// HelloClient body: `kem_pk || id_pk || nonce`. In v2 a
 /// length-prefixed capability block follows this on the wire.
-pub const HELLO_CLIENT_FIXED_BODY_LEN: usize =
-    ML_KEM_1024_EK_LEN + ML_DSA_87_PK_LEN + NONCE_LEN;
+pub const HELLO_CLIENT_FIXED_BODY_LEN: usize = ML_KEM_1024_EK_LEN + ML_DSA_87_PK_LEN + NONCE_LEN;
 
 /// Byte length of the fixed (pre-capability) portion of a
 /// HelloServer body: `id_pk || kem_ct || nonce`. In v2 a
 /// length-prefixed capability block and then the signature follow.
-pub const HELLO_SERVER_FIXED_BODY_LEN: usize =
-    ML_DSA_87_PK_LEN + ML_KEM_1024_CT_LEN + NONCE_LEN;
+pub const HELLO_SERVER_FIXED_BODY_LEN: usize = ML_DSA_87_PK_LEN + ML_KEM_1024_CT_LEN + NONCE_LEN;
 
 /// Byte length of the trailing ML-DSA-87 signature on a HelloServer.
 pub const HELLO_SERVER_SIG_LEN: usize = ML_DSA_87_SIG_LEN;
 
 /// Total size of a `HelloClient` message on the wire.
-pub const HELLO_CLIENT_LEN: usize =
-    HEADER_LEN + ML_KEM_1024_EK_LEN + ML_DSA_87_PK_LEN + NONCE_LEN;
+pub const HELLO_CLIENT_LEN: usize = HEADER_LEN + ML_KEM_1024_EK_LEN + ML_DSA_87_PK_LEN + NONCE_LEN;
 
 /// Total size of a `HelloServer` message on the wire.
 pub const HELLO_SERVER_LEN: usize =
@@ -310,8 +307,7 @@ impl HelloServer {
     /// the capability block is part of this signed body (it sits
     /// before the signature on the wire).
     pub fn encode_body_unsigned(&self) -> Vec<u8> {
-        let mut out =
-            Vec::with_capacity(ML_DSA_87_PK_LEN + ML_KEM_1024_CT_LEN + NONCE_LEN);
+        let mut out = Vec::with_capacity(ML_DSA_87_PK_LEN + ML_KEM_1024_CT_LEN + NONCE_LEN);
         out.extend_from_slice(self.id_pk.to_bytes().as_ref());
         out.extend_from_slice(&self.kem_ct.0);
         out.extend_from_slice(&self.nonce);

@@ -24,8 +24,10 @@
 //! test failure message will tell you which invariant; the audit
 //! report explains why it matters.
 
-use evelin_ext::{Extensions, EXT_BIG_FRAME, EXT_KNOWN_BITS, EXT_PIPELINE, EXT_RESUME, TICKET_NONCE_LEN};
-use evelin_ticket::{seal, envelope};
+use evelin_ext::{
+    EXT_BIG_FRAME, EXT_KNOWN_BITS, EXT_PIPELINE, EXT_RESUME, Extensions, TICKET_NONCE_LEN,
+};
+use evelin_ticket::{envelope, seal};
 
 // ============================================================
 // 1. cve_ticket_replay_window_evasion
@@ -41,9 +43,13 @@ use evelin_ticket::{seal, envelope};
 //     bounded the legitimate lifetime)
 
 mod resume_helpers {
-    use evelin_ext::{TicketPlaintext, TICKET_NONCE_LEN, TICKET_VERSION};
+    use evelin_ext::{TICKET_NONCE_LEN, TICKET_VERSION, TicketPlaintext};
 
-    pub fn make_plaintext(nonce: [u8; TICKET_NONCE_LEN], not_after: u64, client_fp: [u8; 32]) -> TicketPlaintext {
+    pub fn make_plaintext(
+        nonce: [u8; TICKET_NONCE_LEN],
+        not_after: u64,
+        client_fp: [u8; 32],
+    ) -> TicketPlaintext {
         TicketPlaintext {
             version: TICKET_VERSION,
             issued_at: 1_000_000_000,
@@ -64,30 +70,40 @@ fn cve_ticket_replay_window_evasion() {
     let nonce = [0x42; TICKET_NONCE_LEN];
 
     // First use at t=1000: ok.
-    assert!(guard.check_and_record(nonce, 1000),
-        "first presentation must succeed");
+    assert!(
+        guard.check_and_record(nonce, 1000),
+        "first presentation must succeed"
+    );
 
     // Replay at t=1000 (same instant): rejected.
-    assert!(!guard.check_and_record(nonce, 1000),
-        "exact-replay must be rejected");
+    assert!(
+        !guard.check_and_record(nonce, 1000),
+        "exact-replay must be rejected"
+    );
 
     // Replay at t=1059 (within window): rejected.
-    assert!(!guard.check_and_record(nonce, 1059),
-        "in-window replay must be rejected");
+    assert!(
+        !guard.check_and_record(nonce, 1059),
+        "in-window replay must be rejected"
+    );
 
     // Replay at t=1060 (boundary, equal to window): rejected.
     // Boundary semantics: the cutoff is `now - window_secs`, so an
     // entry recorded at t=1000 is still in the table iff
     // 1000 >= cutoff, i.e. cutoff <= 1000, i.e. now <= 1060.
-    assert!(!guard.check_and_record(nonce, 1060),
-        "boundary-equal replay must still be rejected");
+    assert!(
+        !guard.check_and_record(nonce, 1060),
+        "boundary-equal replay must still be rejected"
+    );
 
     // Replay at t=1061: window has expired by one second; the
     // entry was pruned, so reuse is permitted at the data-
     // structure level. (The ticket's own not_after stops legit
     // reuse at the protocol level.)
-    assert!(guard.check_and_record(nonce, 1061),
-        "post-window: nonce slot reusable");
+    assert!(
+        guard.check_and_record(nonce, 1061),
+        "post-window: nonce slot reusable"
+    );
 }
 
 // ============================================================
@@ -115,7 +131,10 @@ fn cve_ticket_key_rotation_oracle() {
 
     // Open with current=curr, previous=Some(prev): succeeds.
     let opened = evelin_ticket::open(&blob_under_prev, &key_curr, Some(&key_prev));
-    assert!(opened.is_ok(), "rotation-fallback must succeed for prev-sealed ticket");
+    assert!(
+        opened.is_ok(),
+        "rotation-fallback must succeed for prev-sealed ticket"
+    );
 
     // Open with both keys wrong: fails with same error class.
     let opened_bad = evelin_ticket::open(&blob_under_prev, &key_other, Some(&key_curr));
@@ -126,8 +145,10 @@ fn cve_ticket_key_rotation_oracle() {
     // run both to completion). The contract is that wrong-key
     // failure is indistinguishable from previous-key-rotated-out.
     let opened_no_prev = evelin_ticket::open(&blob_under_prev, &key_other, None);
-    assert!(opened_no_prev.is_err(),
-        "no-previous-key wrong-current fails the same way");
+    assert!(
+        opened_no_prev.is_err(),
+        "no-previous-key wrong-current fails the same way"
+    );
 }
 
 // ============================================================
@@ -174,7 +195,11 @@ fn cve_ticket_validation_order_no_replay_poison_expired() {
     // should not advance this counter — but redeem_ticket's
     // contract is to reject before reaching step 5. We check the
     // guard didn't grow:
-    assert_eq!(guard.tracked(), 1, "guard size only grows on successful redemption");
+    assert_eq!(
+        guard.tracked(),
+        1,
+        "guard size only grows on successful redemption"
+    );
 }
 
 // ============================================================
@@ -216,8 +241,10 @@ fn cve_ticket_validation_order_no_replay_poison_wrong_identity() {
 fn cve_ticket_envelope_truncation() {
     // Empty: try_parse should refuse (or return Ok(None)).
     let r_empty = envelope::try_parse(&[]);
-    assert!(r_empty.is_err() || matches!(r_empty, Ok(None)),
-        "empty input must not yield a parsed envelope");
+    assert!(
+        r_empty.is_err() || matches!(r_empty, Ok(None)),
+        "empty input must not yield a parsed envelope"
+    );
 
     // Just the magic.
     assert!(envelope::try_parse(b"EVTK").is_err());
@@ -235,8 +262,10 @@ fn cve_ticket_envelope_truncation() {
     buf.extend_from_slice(&137u16.to_be_bytes()); // length = 137
     buf.extend_from_slice(&[0u8; 50]); // only 50 bytes of "sealed"
     let r = envelope::try_parse(&buf);
-    assert!(r.is_err() || matches!(r, Ok(None)),
-        "truncated payload must be rejected");
+    assert!(
+        r.is_err() || matches!(r, Ok(None)),
+        "truncated payload must be rejected"
+    );
 }
 
 // ============================================================
@@ -262,8 +291,11 @@ fn cve_ticket_envelope_extra_trailing_bytes() {
     // the trailing-byte rejection. Either is acceptable as long
     // as the trailing bytes don't affect the parsed sealed blob.
     if let Ok(Some(sealed)) = r {
-        assert_eq!(sealed.len(), 137,
-            "trailing bytes must NOT be returned in sealed slice");
+        assert_eq!(
+            sealed.len(),
+            137,
+            "trailing bytes must NOT be returned in sealed slice"
+        );
         // The first 137 bytes after the header are 0xa5; trailing
         // bytes start with 'E' = 0x45.
         assert_eq!(sealed, &[0xa5u8; 137][..]);
@@ -299,8 +331,11 @@ fn cve_big_frame_memory_amplification() {
     // numeric cap moved. v2.5 makes 1 MiB the unconditional default
     // for both sender and receiver.
     use evelin_core::protocol::MAX_FRAME_LEN_BIG;
-    assert_eq!(MAX_FRAME_LEN_BIG, 1024 * 1024,
-        "the BIG_FRAME cap is the input to the bounds-check we rely on");
+    assert_eq!(
+        MAX_FRAME_LEN_BIG,
+        1024 * 1024,
+        "the BIG_FRAME cap is the input to the bounds-check we rely on"
+    );
 }
 
 // ============================================================
@@ -318,8 +353,11 @@ fn cve_big_frame_one_byte_over_negotiated() {
     // v2.1: ratio raised from 16x to 64x with the BIG_FRAME bump
     // to 1 MiB. The cap is enforced; over-cap rejection by even
     // one byte is in evelin-record's unit tests `big_frame_one_byte_over_*`.
-    assert_eq!(MAX_FRAME_LEN_BIG / MAX_FRAME_LEN, 64,
-        "v2.1+: BIG_FRAME is 64x the default cap (1 MiB / 16 KiB); both sides need this ratio for budgeting");
+    assert_eq!(
+        MAX_FRAME_LEN_BIG / MAX_FRAME_LEN,
+        64,
+        "v2.1+: BIG_FRAME is 64x the default cap (1 MiB / 16 KiB); both sides need this ratio for budgeting"
+    );
 }
 
 // ============================================================
@@ -331,9 +369,9 @@ fn cve_big_frame_one_byte_over_negotiated() {
 
 #[test]
 fn cve_pipeline_depth_unbounded_buffer() {
-    use evelin_record::{RecordSender, RecordReceiver};
-    use evelin_crypto::{Aead, AeadKey};
     use evelin_core::protocol::Direction;
+    use evelin_crypto::{Aead, AeadKey};
+    use evelin_record::{RecordReceiver, RecordSender};
     use tokio::io::duplex;
 
     // Build a sender + receiver pair with a tiny buffer; the
@@ -347,17 +385,25 @@ fn cve_pipeline_depth_unbounded_buffer() {
 
     sender.set_pipeline_depth(u32::MAX);
     receiver.set_pipeline_depth(u32::MAX);
-    assert_eq!(sender.pipeline_depth(), 64,
-        "setter MUST clamp u32::MAX to ceiling 64");
-    assert_eq!(receiver.pipeline_depth(), 64,
-        "setter MUST clamp u32::MAX to ceiling 64");
+    assert_eq!(
+        sender.pipeline_depth(),
+        64,
+        "setter MUST clamp u32::MAX to ceiling 64"
+    );
+    assert_eq!(
+        receiver.pipeline_depth(),
+        64,
+        "setter MUST clamp u32::MAX to ceiling 64"
+    );
 
     sender.set_pipeline_depth(0);
     receiver.set_pipeline_depth(0);
-    assert_eq!(sender.pipeline_depth(), 1,
-        "setter MUST clamp 0 to floor 1");
-    assert_eq!(receiver.pipeline_depth(), 1,
-        "setter MUST clamp 0 to floor 1");
+    assert_eq!(sender.pipeline_depth(), 1, "setter MUST clamp 0 to floor 1");
+    assert_eq!(
+        receiver.pipeline_depth(),
+        1,
+        "setter MUST clamp 0 to floor 1"
+    );
 }
 
 // ============================================================
@@ -379,14 +425,18 @@ fn cve_extension_negotiation_unknown_bits_dropped() {
 
     // Agreement: must equal exactly the known bits, no more.
     let agreed = local.agree(peer_future);
-    assert_eq!(agreed.0, EXT_KNOWN_BITS,
-        "agreement must mask to known bits, never enable unknowns");
+    assert_eq!(
+        agreed.0, EXT_KNOWN_BITS,
+        "agreement must mask to known bits, never enable unknowns"
+    );
 
     // Even the all-bits-set vs all-bits-set case stays bounded.
     let both_future = Extensions::from_bits(0xFFFF);
     let agreed_both = both_future.agree(peer_future);
-    assert_eq!(agreed_both.0, EXT_KNOWN_BITS,
-        "agreement bounded by EXT_KNOWN_BITS regardless of inputs");
+    assert_eq!(
+        agreed_both.0, EXT_KNOWN_BITS,
+        "agreement bounded by EXT_KNOWN_BITS regardless of inputs"
+    );
 
     // Specific bits we shipped:
     assert!(agreed.has(EXT_RESUME));
@@ -394,8 +444,11 @@ fn cve_extension_negotiation_unknown_bits_dropped() {
     assert!(agreed.has(EXT_PIPELINE));
 
     // Bit 3 (the first reserved bit) is NEVER set in agreed.
-    assert_eq!(agreed.0 & 0b1000, 0,
-        "reserved bits must always agree to zero");
+    assert_eq!(
+        agreed.0 & 0b1000,
+        0,
+        "reserved bits must always agree to zero"
+    );
 }
 
 // ============================================================
@@ -427,9 +480,11 @@ fn cve_metrics_label_no_user_input() {
     // The output must not contain any byte that resembles a
     // peer fingerprint (which would always be 64 hex chars).
     let suspicious_64hex = regex_like_64hex(&s);
-    assert!(suspicious_64hex.is_none(),
+    assert!(
+        suspicious_64hex.is_none(),
         "metrics output must NOT contain a 64-hex string (looks like a peer fp): found {:?}",
-        suspicious_64hex);
+        suspicious_64hex
+    );
 }
 
 fn regex_like_64hex(haystack: &str) -> Option<&str> {
@@ -470,8 +525,7 @@ fn cve_handshake_completion_atomicity() {
     use std::sync::Arc;
     let registry = Arc::new(evelin_server_for_test::identity_registry(8));
     let fp = [0xfe; 32];
-    assert_eq!(registry.count_for(&fp), 0,
-        "fresh registry: no slot held");
+    assert_eq!(registry.count_for(&fp), 0, "fresh registry: no slot held");
 
     // Successful acquisition records.
     let slot = registry.try_acquire(fp).unwrap();
@@ -479,8 +533,11 @@ fn cve_handshake_completion_atomicity() {
 
     // Drop releases.
     drop(slot);
-    assert_eq!(registry.count_for(&fp), 0,
-        "dropping the slot returns the count to 0 — handshake-failure atomicity");
+    assert_eq!(
+        registry.count_for(&fp),
+        0,
+        "dropping the slot returns the count to 0 — handshake-failure atomicity"
+    );
 }
 
 // ============================================================
@@ -525,8 +582,8 @@ impl TestReplayGuard {
 // public API in a tiny shim so this test crate doesn't depend on
 // the binary crate's private modules.
 mod evelin_server_for_test {
-    use std::sync::Arc;
     use dashmap::DashMap;
+    use std::sync::Arc;
 
     pub struct IdentityRegistry {
         cap: u32,
@@ -534,7 +591,10 @@ mod evelin_server_for_test {
     }
 
     pub fn identity_registry(cap: u32) -> IdentityRegistry {
-        IdentityRegistry { cap, counts: DashMap::new() }
+        IdentityRegistry {
+            cap,
+            counts: DashMap::new(),
+        }
     }
 
     pub struct IdentitySlot {
@@ -549,15 +609,24 @@ mod evelin_server_for_test {
 
         pub fn try_acquire(self: &Arc<Self>, fp: [u8; 32]) -> Option<IdentitySlot> {
             if self.cap == 0 {
-                return Some(IdentitySlot { fp, registry: Arc::clone(self) });
+                return Some(IdentitySlot {
+                    fp,
+                    registry: Arc::clone(self),
+                });
             }
-            let entry = self.counts.entry(fp).or_insert_with(|| parking_lot::Mutex::new(0));
+            let entry = self
+                .counts
+                .entry(fp)
+                .or_insert_with(|| parking_lot::Mutex::new(0));
             let mut c = entry.value().lock();
             if *c >= self.cap {
                 return None;
             }
             *c += 1;
-            Some(IdentitySlot { fp, registry: Arc::clone(self) })
+            Some(IdentitySlot {
+                fp,
+                registry: Arc::clone(self),
+            })
         }
     }
 

@@ -35,9 +35,7 @@ fn main_helper() -> Option<i32> {
     // We're in the child. Build the same filter the server
     // installs in Log mode and apply it. Exit 0 on success,
     // non-zero on failure.
-    use seccompiler::{
-        SeccompAction, SeccompFilter, SeccompRule, TargetArch,
-    };
+    use seccompiler::{SeccompAction, SeccompFilter, SeccompRule, TargetArch};
     use std::collections::BTreeMap;
 
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
@@ -99,9 +97,7 @@ fn seccomp_filter_actually_installs_in_subprocess() {
     // and compile our filter. We skip the actual `apply` here
     // because applying would lock down the cargo-test process.
 
-    use seccompiler::{
-        SeccompAction, SeccompFilter, SeccompRule, TargetArch,
-    };
+    use seccompiler::{SeccompAction, SeccompFilter, SeccompRule, TargetArch};
     use std::collections::BTreeMap;
 
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
@@ -118,8 +114,9 @@ fn seccomp_filter_actually_installs_in_subprocess() {
         TargetArch::x86_64,
     )
     .expect("Log filter must build");
-    let prog_log: seccompiler::BpfProgram =
-        filter_log.try_into().expect("Log filter must compile to BPF");
+    let prog_log: seccompiler::BpfProgram = filter_log
+        .try_into()
+        .expect("Log filter must compile to BPF");
     assert!(
         !prog_log.is_empty(),
         "compiled BPF program must contain instructions"
@@ -140,10 +137,7 @@ fn seccomp_filter_actually_installs_in_subprocess() {
 
     // Sanity: Log and Kill filters differ (different actions
     // produce different BPF instruction sequences).
-    assert_ne!(
-        prog_log, prog_kill,
-        "Log and Kill BPF programs must differ"
-    );
+    assert_ne!(prog_log, prog_kill, "Log and Kill BPF programs must differ");
 
     // Suppress unused warnings on the helper; it's reserved
     // for a future "actually apply in fork" test that needs

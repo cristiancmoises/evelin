@@ -6,9 +6,9 @@
 // integration test for the v0.1 protocol.
 
 use evelin_core::{Error, Result};
-use evelin_crypto::{sig, os_rng};
+use evelin_crypto::{os_rng, sig};
 use evelin_handshake::{
-    ClientHandshake, ServerHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN,
+    ClientHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN, ServerHandshake,
 };
 use evelin_record::{RecordReceiver, RecordSender};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -38,14 +38,13 @@ async fn tcp_handshake_and_record_roundtrip() {
 
         let id = evelin_crypto::SigSecretKey::from_seed(&server_seed);
         let allow_client_fp = client_fp;
-        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| {
-                if fp == &allow_client_fp {
-                    Ok(())
-                } else {
-                    Err(Error::Unauthorized)
-                }
-            });
+        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &allow_client_fp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
         let (st, hs_bytes) = ServerHandshake::respond(id, &hc_buf, &auth, None).unwrap();
 
         sock.write_all(&hs_bytes).await.unwrap();
@@ -57,20 +56,26 @@ async fn tcp_handshake_and_record_roundtrip() {
         assert_eq!(out.peer_identity.fingerprint(), client_fp);
 
         let (read_half, write_half) = sock.into_split();
-        let mut recv = RecordReceiver::new(read_half, std::mem::replace(
-            &mut out.inbound,
-            evelin_crypto::Aead::new(
-                &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
-                evelin_core::Direction::ClientToServer,
+        let mut recv = RecordReceiver::new(
+            read_half,
+            std::mem::replace(
+                &mut out.inbound,
+                evelin_crypto::Aead::new(
+                    &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
+                    evelin_core::Direction::ClientToServer,
+                ),
             ),
-        ));
-        let mut send = RecordSender::new(write_half, std::mem::replace(
-            &mut out.outbound,
-            evelin_crypto::Aead::new(
-                &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
-                evelin_core::Direction::ServerToClient,
+        );
+        let mut send = RecordSender::new(
+            write_half,
+            std::mem::replace(
+                &mut out.outbound,
+                evelin_crypto::Aead::new(
+                    &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
+                    evelin_core::Direction::ServerToClient,
+                ),
             ),
-        ));
+        );
 
         // Echo three records.
         for _ in 0..3 {
@@ -85,14 +90,13 @@ async fn tcp_handshake_and_record_roundtrip() {
 
         let id = evelin_crypto::SigSecretKey::from_seed(&client_seed);
         let allow_server_fp = server_fp;
-        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| {
-                if fp == &allow_server_fp {
-                    Ok(())
-                } else {
-                    Err(Error::Unauthorized)
-                }
-            });
+        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &allow_server_fp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
 
         let (client_st, hc_bytes) = ClientHandshake::start(id, &auth, None).unwrap();
         sock.write_all(&hc_bytes).await.unwrap();
@@ -108,20 +112,26 @@ async fn tcp_handshake_and_record_roundtrip() {
         assert_eq!(out.peer_identity.fingerprint(), server_fp);
 
         let (read_half, write_half) = sock.into_split();
-        let mut send = RecordSender::new(write_half, std::mem::replace(
-            &mut out.outbound,
-            evelin_crypto::Aead::new(
-                &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
-                evelin_core::Direction::ClientToServer,
+        let mut send = RecordSender::new(
+            write_half,
+            std::mem::replace(
+                &mut out.outbound,
+                evelin_crypto::Aead::new(
+                    &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
+                    evelin_core::Direction::ClientToServer,
+                ),
             ),
-        ));
-        let mut recv = RecordReceiver::new(read_half, std::mem::replace(
-            &mut out.inbound,
-            evelin_crypto::Aead::new(
-                &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
-                evelin_core::Direction::ServerToClient,
+        );
+        let mut recv = RecordReceiver::new(
+            read_half,
+            std::mem::replace(
+                &mut out.inbound,
+                evelin_crypto::Aead::new(
+                    &evelin_crypto::AeadKey::from_bytes([0u8; 32]),
+                    evelin_core::Direction::ServerToClient,
+                ),
             ),
-        ));
+        );
 
         let payloads: Vec<&[u8]> = vec![b"hello evelin", b"second message", b"third"];
         for p in &payloads {

@@ -143,9 +143,7 @@ mod tests {
 
     #[test]
     fn from_iter_round_trip() {
-        let allow: FingerprintAllowList = [[1u8; 32], [2u8; 32], [3u8; 32]]
-            .into_iter()
-            .collect();
+        let allow: FingerprintAllowList = [[1u8; 32], [2u8; 32], [3u8; 32]].into_iter().collect();
         assert_eq!(allow.len(), 3);
         assert!(allow.contains(&[1u8; 32]));
         assert!(allow.contains(&[2u8; 32]));

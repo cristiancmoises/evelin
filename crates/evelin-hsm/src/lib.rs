@@ -42,8 +42,8 @@
 #![forbid(unsafe_code)]
 
 use cryptoki::context::{CInitializeArgs, Pkcs11};
-use cryptoki::mechanism::eddsa::{EddsaParams, EddsaSignatureScheme};
 use cryptoki::mechanism::Mechanism;
+use cryptoki::mechanism::eddsa::{EddsaParams, EddsaSignatureScheme};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
 use cryptoki::session::{Session, UserType};
 use cryptoki::slot::Slot;
@@ -137,7 +137,9 @@ impl HsmHandle {
         )?;
 
         // Read EC_POINT (public key bytes) back out.
-        let attrs = self.session.get_attributes(pubh, &[AttributeType::EcPoint])?;
+        let attrs = self
+            .session
+            .get_attributes(pubh, &[AttributeType::EcPoint])?;
         let ec_point = attrs
             .into_iter()
             .find_map(|a| match a {

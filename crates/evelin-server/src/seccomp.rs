@@ -5,12 +5,11 @@
 //!
 //! ## Why
 //!
-//! Landlock (in `sandbox.rs`) confines the *filesystem* the
-//! server process can touch. seccomp confines the *syscalls*
-//! it can make. They're complementary: a compromised server
-//! that bypasses Landlock somehow (kernel bug, mistake in the
-//! allow-list) still can't, e.g., `ptrace` another process or
-//! `mount` a new filesystem if seccomp denies those.
+//! Landlock (in `sandbox.rs`) confines filesystem access. This
+//! seccomp installer confines syscalls only on the calling thread
+//! and on threads/processes subsequently created by it. It does not
+//! retroactively filter Tokio workers that already exist. Callers
+//! must not present a post-runtime install as process-wide coverage.
 //!
 //! ## Why deny-list, why log-mode default
 //!
@@ -37,6 +36,9 @@
 //! - Not a sandbox against same-UID attackers. seccomp filters
 //!   inherit across exec; an attacker who compromises the
 //!   process inherits the same filter.
+//! - The current installer does not use a thread-synchronizing
+//!   seccomp operation. Fixed-export therefore rejects `log` and
+//!   `kill` modes until all runtime workers can be verifiably filtered.
 //! - Not a defense against kernel bugs that let an attacker
 //!   bypass seccomp entirely (BPF JIT bugs, etc).
 //!
@@ -69,9 +71,7 @@ pub enum SeccompMode {
 
 #[cfg(target_os = "linux")]
 pub fn install(mode: SeccompMode) -> std::io::Result<bool> {
-    use seccompiler::{
-        SeccompAction, SeccompFilter, SeccompRule, TargetArch,
-    };
+    use seccompiler::{SeccompAction, SeccompFilter, SeccompRule, TargetArch};
     use std::collections::BTreeMap;
 
     if mode == SeccompMode::Off {
@@ -89,15 +89,15 @@ pub fn install(mode: SeccompMode) -> std::io::Result<bool> {
     // libc-name lookup so we don't depend on the local
     // toolchain's number resolution at runtime.
     let denied: &[(i64, &str)] = &[
-        (165, "mount"),         // mount(2)
-        (166, "umount2"),       // umount2(2)
-        (155, "pivot_root"),    // pivot_root(2)
-        (101, "ptrace"),        // ptrace(2)
-        (246, "kexec_load"),    // kexec_load(2)
+        (165, "mount"),      // mount(2)
+        (166, "umount2"),    // umount2(2)
+        (155, "pivot_root"), // pivot_root(2)
+        (101, "ptrace"),     // ptrace(2)
+        (246, "kexec_load"), // kexec_load(2)
         (320, "kexec_file_load"),
-        (321, "bpf"),           // bpf(2) — block writing new BPF
-        (217, "getdents"),      // legacy form (we use getdents64)
-        (139, "sysfs"),         // sysfs(2) — deprecated, no use
+        (321, "bpf"),      // bpf(2) — block writing new BPF
+        (217, "getdents"), // legacy form (we use getdents64)
+        (139, "sysfs"),    // sysfs(2) — deprecated, no use
         (167, "swapon"),
         (168, "swapoff"),
         (169, "reboot"),
@@ -137,13 +137,8 @@ pub fn install(mode: SeccompMode) -> std::io::Result<bool> {
 
     // Default action for everything NOT in the deny-list:
     // allow. This is the inverse of an allow-list filter.
-    let filter = SeccompFilter::new(
-        rules,
-        SeccompAction::Allow,
-        action,
-        TargetArch::x86_64,
-    )
-    .map_err(|e| std::io::Error::other(format!("seccomp build: {e}")))?;
+    let filter = SeccompFilter::new(rules, SeccompAction::Allow, action, TargetArch::x86_64)
+        .map_err(|e| std::io::Error::other(format!("seccomp build: {e}")))?;
 
     let prog: seccompiler::BpfProgram = filter
         .try_into()
@@ -167,9 +162,7 @@ pub fn install(mode: SeccompMode) -> std::io::Result<bool> {
 
 #[cfg(not(target_os = "linux"))]
 pub fn install(_mode: SeccompMode) -> std::io::Result<bool> {
-    tracing::warn!(
-        "seccomp is Linux-only; running without syscall confinement"
-    );
+    tracing::warn!("seccomp is Linux-only; running without syscall confinement");
     Ok(false)
 }
 
@@ -227,9 +220,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn log_mode_filter_compiles() {
-        use seccompiler::{
-            SeccompAction, SeccompFilter, SeccompRule, TargetArch,
-        };
+        use seccompiler::{SeccompAction, SeccompFilter, SeccompRule, TargetArch};
         use std::collections::BTreeMap;
 
         let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
@@ -242,16 +233,13 @@ mod tests {
             TargetArch::x86_64,
         )
         .expect("build filter");
-        let _prog: seccompiler::BpfProgram =
-            filter.try_into().expect("compile filter");
+        let _prog: seccompiler::BpfProgram = filter.try_into().expect("compile filter");
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn kill_mode_filter_compiles() {
-        use seccompiler::{
-            SeccompAction, SeccompFilter, SeccompRule, TargetArch,
-        };
+        use seccompiler::{SeccompAction, SeccompFilter, SeccompRule, TargetArch};
         use std::collections::BTreeMap;
 
         let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
@@ -264,7 +252,6 @@ mod tests {
             TargetArch::x86_64,
         )
         .expect("build filter");
-        let _prog: seccompiler::BpfProgram =
-            filter.try_into().expect("compile filter");
+        let _prog: seccompiler::BpfProgram = filter.try_into().expect("compile filter");
     }
 }

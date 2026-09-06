@@ -34,12 +34,16 @@ use evelin_core::Direction;
 use evelin_crypto::{Aead, AeadKey};
 use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::filecopy::{
-    client_upload, dispatch_filecopy, FileCopyPolicy, FILECOPY_CHANNEL_TYPE,
+    FILECOPY_CHANNEL_TYPE, FileCopyPolicy, client_upload, dispatch_filecopy,
 };
 use evelin_session::safe_open;
 use tokio::io::duplex;
 
-async fn paired_muxes() -> (Mux, Mux, tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>) {
+async fn paired_muxes() -> (
+    Mux,
+    Mux,
+    tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>,
+) {
     let (a, b) = duplex(64 * 1024);
     let key_c2s = AeadKey::from_bytes([0x42u8; 32]);
     let key_s2c = AeadKey::from_bytes([0x77u8; 32]);
@@ -87,7 +91,7 @@ async fn upload_with_symlink_in_intermediate_component_is_refused() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     });
     let server_task = tokio::spawn(async move {
         let p = Arc::clone(&policy);
@@ -97,9 +101,7 @@ async fn upload_with_symlink_in_intermediate_component_is_refused() {
                 if open.channel_type == FILECOPY_CHANNEL_TYPE {
                     let _ = dispatch_filecopy(&mux2, open, &p).await;
                 } else {
-                    let _ = mux2
-                        .reject_inbound(open.peer_id, 3, "unknown")
-                        .await;
+                    let _ = mux2.reject_inbound(open.peer_id, 3, "unknown").await;
                     drop(open.reply);
                 }
             });
@@ -135,7 +137,12 @@ async fn upload_with_symlink_in_intermediate_component_is_refused() {
     //      created (the channel was rejected before any bytes
     //      flowed).
     assert!(
-        !destination.exists() || destination.symlink_metadata().unwrap().file_type().is_symlink(),
+        !destination.exists()
+            || destination
+                .symlink_metadata()
+                .unwrap()
+                .file_type()
+                .is_symlink(),
         "destination must not be a regular file after rejection"
     );
 

@@ -4,10 +4,10 @@
 
 use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
 use evelin_crypto::{Aead, SigPublicKey, SigSecretKey, derive_session_keys, os_rng};
-use evelin_negotiation::{negotiate, Capabilities, Negotiated};
+use evelin_negotiation::{Capabilities, Negotiated, negotiate};
 
-use crate::messages::{Finish, HelloClient, HelloServer};
 use crate::HandshakeOutput;
+use crate::messages::{Finish, HelloClient, HelloServer};
 
 /// Authorize a client's verifying-key fingerprint. The closure
 /// is called with the SHA-256 of the encoded ML-DSA-87
@@ -64,7 +64,10 @@ impl<'a> ServerHandshake<'a> {
                 transcript_label::HELLO_SERVER_V2,
             )
         } else {
-            (transcript_label::HELLO_CLIENT, transcript_label::HELLO_SERVER)
+            (
+                transcript_label::HELLO_CLIENT,
+                transcript_label::HELLO_SERVER,
+            )
         };
 
         // 2. Build the transcript starting from HelloClient (its
@@ -250,8 +253,7 @@ mod tests {
         };
 
         // Client sends HelloClient
-        let (client_st, hc_bytes) =
-            ClientHandshake::start(client_id, &allow_server, None).unwrap();
+        let (client_st, hc_bytes) = ClientHandshake::start(client_id, &allow_server, None).unwrap();
 
         // Server processes HelloClient and sends HelloServer
         let (server_st, hs_bytes) =
@@ -268,14 +270,8 @@ mod tests {
 
         // The client's view of the peer is the server's pk; the
         // server's view of the peer is the client's pk.
-        assert_eq!(
-            client_out.peer_identity.fingerprint(),
-            server_pk_fp
-        );
-        assert_eq!(
-            server_out.peer_identity.fingerprint(),
-            client_pk_fp
-        );
+        assert_eq!(client_out.peer_identity.fingerprint(), server_pk_fp);
+        assert_eq!(server_out.peer_identity.fingerprint(), client_pk_fp);
 
         // AEAD codecs are correctly paired: client outbound
         // (c2s) decrypts on server inbound, and vice versa.
@@ -306,9 +302,9 @@ mod tests {
     // updated together, deliberately.
     #[test]
     fn handshake_construction_is_single_mlkem1024_single_mldsa87() {
+        use evelin_core::{EVELIN_MAGIC, NONCE_LEN};
         use evelin_crypto::kem::{ML_KEM_1024_CT_LEN, ML_KEM_1024_EK_LEN};
         use evelin_crypto::sig::{ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN};
-        use evelin_core::{EVELIN_MAGIC, NONCE_LEN};
 
         let mut rng = os_rng();
         let server_id = sig::generate_keypair(&mut rng);
@@ -316,16 +312,23 @@ mod tests {
         let server_pk_fp = server_id.public_key().fingerprint();
         let client_pk_fp = client_id.public_key().fingerprint();
         let allow_server = move |fp: &[u8; 32]| -> Result<()> {
-            if fp == &server_pk_fp { Ok(()) } else { Err(Error::Unauthorized) }
+            if fp == &server_pk_fp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
         };
         let allow_client = move |fp: &[u8; 32]| -> Result<()> {
-            if fp == &client_pk_fp { Ok(()) } else { Err(Error::Unauthorized) }
+            if fp == &client_pk_fp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
         };
 
         let header = EVELIN_MAGIC.len() + 2 + 1 + 1; // magic||ver||type||reserved
 
-        let (client_st, hc_bytes) =
-            ClientHandshake::start(client_id, &allow_server, None).unwrap();
+        let (client_st, hc_bytes) = ClientHandshake::start(client_id, &allow_server, None).unwrap();
         // HelloClient = header || kem_pk(1568) || id_pk(2592) || nonce(32)
         // Exactly ONE ML-KEM-1024 ek and ONE ML-DSA-87 pk. A hybrid
         // (e.g. + X25519's 32-byte pk, or a 2nd KEM ek) would be larger.
@@ -373,10 +376,8 @@ mod tests {
         let deny_all = |_fp: &[u8; 32]| -> Result<()> { Err(Error::Unauthorized) };
         let allow_all = |_fp: &[u8; 32]| -> Result<()> { Ok(()) };
 
-        let (client_st, hc) =
-            ClientHandshake::start(client_id, &deny_all, None).unwrap();
-        let (_server_st, hs) =
-            ServerHandshake::respond(server_id, &hc, &allow_all, None).unwrap();
+        let (client_st, hc) = ClientHandshake::start(client_id, &deny_all, None).unwrap();
+        let (_server_st, hs) = ServerHandshake::respond(server_id, &hc, &allow_all, None).unwrap();
         let res = client_st.finish(&hs);
         assert!(matches!(res, Err(Error::Unauthorized)));
     }
@@ -390,8 +391,7 @@ mod tests {
         let allow_all = |_fp: &[u8; 32]| -> Result<()> { Ok(()) };
         let deny_all = |_fp: &[u8; 32]| -> Result<()> { Err(Error::Unauthorized) };
 
-        let (_client_st, hc) =
-            ClientHandshake::start(client_id, &allow_all, None).unwrap();
+        let (_client_st, hc) = ClientHandshake::start(client_id, &allow_all, None).unwrap();
         let res = ServerHandshake::respond(server_id, &hc, &deny_all, None);
         assert!(matches!(res, Err(Error::Unauthorized)));
     }
@@ -404,8 +404,7 @@ mod tests {
 
         let allow_all = |_fp: &[u8; 32]| -> Result<()> { Ok(()) };
 
-        let (client_st, hc) =
-            ClientHandshake::start(client_id, &allow_all, None).unwrap();
+        let (client_st, hc) = ClientHandshake::start(client_id, &allow_all, None).unwrap();
         let (_server_st, mut hs) =
             ServerHandshake::respond(server_id, &hc, &allow_all, None).unwrap();
 
@@ -419,7 +418,7 @@ mod tests {
 
     // ---- v4.0 Sprint 2: protocol v2 capability negotiation ----
 
-    use crate::{cap, Capabilities};
+    use crate::{Capabilities, cap};
 
     fn allowers(
         server_id: &evelin_crypto::SigSecretKey,
@@ -460,8 +459,13 @@ mod tests {
         let server_id = sig::generate_keypair(&mut rng);
         let client_id = sig::generate_keypair(&mut rng);
         let cfp = client_id.public_key().fingerprint();
-        let allow_client =
-            move |fp: &[u8; 32]| if fp == &cfp { Ok(()) } else { Err(Error::Unauthorized) };
+        let allow_client = move |fp: &[u8; 32]| {
+            if fp == &cfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
         let mut low = Capabilities::new();
         low.set_u8(cap::MAX_FRAME_LOG2, 10).unwrap();
         let (_st, hc) =
@@ -500,8 +504,20 @@ mod tests {
         let server_id = sig::generate_keypair(&mut rng);
         let client_id = sig::generate_keypair(&mut rng);
         let (sfp, cfp) = allowers(&server_id, &client_id);
-        let allow_server = move |fp: &[u8; 32]| if fp == &sfp { Ok(()) } else { Err(Error::Unauthorized) };
-        let allow_client = move |fp: &[u8; 32]| if fp == &cfp { Ok(()) } else { Err(Error::Unauthorized) };
+        let allow_server = move |fp: &[u8; 32]| {
+            if fp == &sfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
+        let allow_client = move |fp: &[u8; 32]| {
+            if fp == &cfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
 
         let (client_st, hc) = ClientHandshake::start(client_id, &allow_server, None).unwrap();
         assert_eq!(hc.len(), crate::HELLO_CLIENT_LEN);
@@ -514,7 +530,10 @@ mod tests {
 
         let (out_c, fin) = client_st.finish(&hs).unwrap();
         assert_eq!(fin.len(), crate::FINISH_LEN);
-        assert_eq!(u16::from_be_bytes([fin[4], fin[5]]), evelin_core::PROTOCOL_V1);
+        assert_eq!(
+            u16::from_be_bytes([fin[4], fin[5]]),
+            evelin_core::PROTOCOL_V1
+        );
         let out_s = server_st.finalize(&fin).unwrap();
 
         assert_eq!(out_c.transcript_hash, out_s.transcript_hash);
@@ -532,8 +551,20 @@ mod tests {
         let server_id = sig::generate_keypair(&mut rng);
         let client_id = sig::generate_keypair(&mut rng);
         let (sfp, cfp) = allowers(&server_id, &client_id);
-        let allow_server = move |fp: &[u8; 32]| if fp == &sfp { Ok(()) } else { Err(Error::Unauthorized) };
-        let allow_client = move |fp: &[u8; 32]| if fp == &cfp { Ok(()) } else { Err(Error::Unauthorized) };
+        let allow_server = move |fp: &[u8; 32]| {
+            if fp == &sfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
+        let allow_client = move |fp: &[u8; 32]| {
+            if fp == &cfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
 
         let (client_st, hc) =
             ClientHandshake::start(client_id, &allow_server, Some(client_v2_offer())).unwrap();
@@ -541,7 +572,8 @@ mod tests {
         assert!(hc.len() > crate::HELLO_CLIENT_LEN); // carries caps block
 
         let (server_st, hs) =
-            ServerHandshake::respond(server_id, &hc, &allow_client, Some(server_v2_offer())).unwrap();
+            ServerHandshake::respond(server_id, &hc, &allow_client, Some(server_v2_offer()))
+                .unwrap();
         assert_eq!(u16::from_be_bytes([hs[4], hs[5]]), evelin_core::PROTOCOL_V2);
 
         let (mut out_c, fin) = client_st.finish(&hs).unwrap();
@@ -566,15 +598,28 @@ mod tests {
         let server_id = sig::generate_keypair(&mut rng);
         let client_id = sig::generate_keypair(&mut rng);
         let (sfp, cfp) = allowers(&server_id, &client_id);
-        let allow_server = move |fp: &[u8; 32]| if fp == &sfp { Ok(()) } else { Err(Error::Unauthorized) };
-        let allow_client = move |fp: &[u8; 32]| if fp == &cfp { Ok(()) } else { Err(Error::Unauthorized) };
+        let allow_server = move |fp: &[u8; 32]| {
+            if fp == &sfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
+        let allow_client = move |fp: &[u8; 32]| {
+            if fp == &cfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
 
         // client offers nothing (v1); server is v2-capable.
         let (client_st, hc) = ClientHandshake::start(client_id, &allow_server, None).unwrap();
         assert_eq!(u16::from_be_bytes([hc[4], hc[5]]), evelin_core::PROTOCOL_V1);
 
         let (server_st, hs) =
-            ServerHandshake::respond(server_id, &hc, &allow_client, Some(server_v2_offer())).unwrap();
+            ServerHandshake::respond(server_id, &hc, &allow_client, Some(server_v2_offer()))
+                .unwrap();
         // server answered in v1 (byte-identical) despite being v2-capable.
         assert_eq!(hs.len(), crate::HELLO_SERVER_LEN);
         assert_eq!(u16::from_be_bytes([hs[4], hs[5]]), evelin_core::PROTOCOL_V1);
@@ -594,8 +639,20 @@ mod tests {
         let server_id = sig::generate_keypair(&mut rng);
         let client_id = sig::generate_keypair(&mut rng);
         let (sfp, cfp) = allowers(&server_id, &client_id);
-        let allow_server = move |fp: &[u8; 32]| if fp == &sfp { Ok(()) } else { Err(Error::Unauthorized) };
-        let allow_client = move |fp: &[u8; 32]| if fp == &cfp { Ok(()) } else { Err(Error::Unauthorized) };
+        let allow_server = move |fp: &[u8; 32]| {
+            if fp == &sfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
+        let allow_client = move |fp: &[u8; 32]| {
+            if fp == &cfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
 
         let (_client_st, hc) =
             ClientHandshake::start(client_id, &allow_server, Some(client_v2_offer())).unwrap();
@@ -618,8 +675,20 @@ mod tests {
         let server_id = sig::generate_keypair(&mut rng);
         let client_id = sig::generate_keypair(&mut rng);
         let (sfp, cfp) = allowers(&server_id, &client_id);
-        let allow_server = move |fp: &[u8; 32]| if fp == &sfp { Ok(()) } else { Err(Error::Unauthorized) };
-        let allow_client = move |fp: &[u8; 32]| if fp == &cfp { Ok(()) } else { Err(Error::Unauthorized) };
+        let allow_server = move |fp: &[u8; 32]| {
+            if fp == &sfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
+        let allow_client = move |fp: &[u8; 32]| {
+            if fp == &cfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
 
         // Real v2 client.
         let (client_st, hc_v2) =
@@ -632,16 +701,26 @@ mod tests {
         hc_forged.truncate(crate::HELLO_CLIENT_LEN);
 
         // v2 server processes the forged v1 hello → answers v1.
-        let (_server_st, hs_v1) =
-            ServerHandshake::respond(server_id, &hc_forged, &allow_client, Some(server_v2_offer()))
-                .unwrap();
-        assert_eq!(u16::from_be_bytes([hs_v1[4], hs_v1[5]]), evelin_core::PROTOCOL_V1);
+        let (_server_st, hs_v1) = ServerHandshake::respond(
+            server_id,
+            &hc_forged,
+            &allow_client,
+            Some(server_v2_offer()),
+        )
+        .unwrap();
+        assert_eq!(
+            u16::from_be_bytes([hs_v1[4], hs_v1[5]]),
+            evelin_core::PROTOCOL_V1
+        );
 
         // The original v2 client receives a v1 HelloServer. Because
         // it offered v2, the version mismatch is detected and the
         // handshake aborts (no silent downgrade).
         let res = client_st.finish(&hs_v1);
-        assert!(matches!(res, Err(Error::Wire(_)) | Err(Error::CryptoVerify)));
+        assert!(matches!(
+            res,
+            Err(Error::Wire(_)) | Err(Error::CryptoVerify)
+        ));
     }
 
     // Tamper: flip a bit inside the client's capability block in
@@ -654,8 +733,20 @@ mod tests {
         let server_id = sig::generate_keypair(&mut rng);
         let client_id = sig::generate_keypair(&mut rng);
         let (sfp, cfp) = allowers(&server_id, &client_id);
-        let allow_server = move |fp: &[u8; 32]| if fp == &sfp { Ok(()) } else { Err(Error::Unauthorized) };
-        let allow_client = move |fp: &[u8; 32]| if fp == &cfp { Ok(()) } else { Err(Error::Unauthorized) };
+        let allow_server = move |fp: &[u8; 32]| {
+            if fp == &sfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
+        let allow_client = move |fp: &[u8; 32]| {
+            if fp == &cfp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        };
 
         let (client_st, hc) =
             ClientHandshake::start(client_id, &allow_server, Some(client_v2_offer())).unwrap();
@@ -674,7 +765,10 @@ mod tests {
             Err(_) => {} // server rejected the tampered hello
             Ok((_server_st, hs)) => {
                 let res = client_st.finish(&hs);
-                assert!(matches!(res, Err(Error::CryptoVerify) | Err(Error::Wire(_))));
+                assert!(matches!(
+                    res,
+                    Err(Error::CryptoVerify) | Err(Error::Wire(_))
+                ));
             }
         }
     }

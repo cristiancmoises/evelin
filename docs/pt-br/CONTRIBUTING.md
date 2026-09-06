@@ -12,8 +12,8 @@ Ao participar, você concorda com o [Código de Conduta](CODE_OF_CONDUCT.md).
 
 ## Ambiente de desenvolvimento
 
-Você precisa do Rust estável. O repositório fixa a toolchain em
-`rust-toolchain.toml` (canal `stable`, componentes `rustfmt` e `clippy`,
+Use Rust 1.93.0. O repositório fixa a toolchain em
+`rust-toolchain.toml` (canal `1.93.0`, componentes `rustfmt` e `clippy`,
 perfil mínimo), então um `rustup` de fábrica escolhe a coisa certa
 automaticamente quando você compila dentro do repositório. A versão mínima
 suportada do Rust é 1.85 (`rust-version` no `Cargo.toml` do workspace).
@@ -26,6 +26,10 @@ sudo apt-get install musl-tools          # or your distro's equivalent
 cargo install cargo-audit --locked
 cargo install cargo-deny  --locked       # optional but recommended
 ```
+
+O `Cargo.lock` versionado fixa a resolução de dependências dos lançamentos.
+Use `--locked` na validação e atualize o lockfile deliberadamente junto com
+mudanças nas dependências.
 
 ## Compilando e testando
 
@@ -86,10 +90,12 @@ Concretamente, para suas contribuições:
 
 ## Padrões de código
 
-- **Sem `unsafe`.** Todo crate, exceto a camada FFI, carrega
-  `#![forbid(unsafe_code)]`. O `unsafe` fica confinado à superfície FFI
-  documentada em `evelin-capi` (veja `SECURITY.md`); não o introduza em
-  nenhum outro lugar.
+- **Restrinja `unsafe` a fronteiras explícitas do sistema.** Módulos de
+  protocolo/codec usam `#![forbid(unsafe_code)]`. A ABI C e operações Linux
+  específicas de processos, descritores e auxiliares de backend precisam de
+  blocos unsafe revisados. Mantenha cada bloco pequeno, documente suas
+  invariantes de segurança e use wrappers seguros quando disponíveis; não
+  afirme que o workspace inteiro está livre de unsafe.
 - **Zeroize de segredos.** Chaves privadas, segredos compartilhados, chaves de
   sessão e segredos de ticket devem ser apagados quando descartados. Siga os
   padrões `zeroize` existentes em `crates/evelin-crypto`, `crates/evelin-keys`

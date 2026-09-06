@@ -10,12 +10,11 @@
 // All setup is inlined inside each test rather than factored
 // into a helper because `ClientHandshake<'a>` borrows the auth
 // callback and can't outlive a function frame.
-
 #![forbid(unsafe_code)]
 
 use evelin_core::{Error, Result};
 use evelin_crypto::{os_rng, sig};
-use evelin_handshake::{ClientHandshake, ServerHandshake, HELLO_SERVER_LEN};
+use evelin_handshake::{ClientHandshake, HELLO_SERVER_LEN, ServerHandshake};
 
 fn tamper_at_offset_must_reject(off: usize) {
     let mut rng = os_rng();
@@ -26,17 +25,22 @@ fn tamper_at_offset_must_reject(off: usize) {
 
     let allow_server_fp = server_fp;
     let allow_client_fp = client_fp;
-    let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &allow_server_fp { Ok(()) } else { Err(Error::Unauthorized) }
-        });
-    let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &allow_client_fp { Ok(()) } else { Err(Error::Unauthorized) }
-        });
+    let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &allow_server_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
+    let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &allow_client_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
 
-    let (client_st, hc_bytes) =
-        ClientHandshake::start(client_id, &client_auth, None).unwrap();
+    let (client_st, hc_bytes) = ClientHandshake::start(client_id, &client_auth, None).unwrap();
     let (_server_st, mut hs_bytes) =
         ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
     assert_eq!(hs_bytes.len(), HELLO_SERVER_LEN);
@@ -93,17 +97,22 @@ fn mitm_substitute_entirely_different_server_id_is_rejected() {
 
     let allow_server_fp = server_fp;
     let allow_client_fp = client_fp;
-    let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &allow_server_fp { Ok(()) } else { Err(Error::Unauthorized) }
-        });
-    let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &allow_client_fp { Ok(()) } else { Err(Error::Unauthorized) }
-        });
+    let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &allow_server_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
+    let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &allow_client_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
 
-    let (client_st, hc_bytes) =
-        ClientHandshake::start(client_id, &client_auth, None).unwrap();
+    let (client_st, hc_bytes) = ClientHandshake::start(client_id, &client_auth, None).unwrap();
     let (_server_st, mut hs_bytes) =
         ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
 
@@ -130,16 +139,21 @@ fn mitm_replay_old_hello_server_is_rejected() {
         let client_id = sig::generate_keypair(&mut rng);
         let server_fp = server_id.public_key().fingerprint();
         let client_fp = client_id.public_key().fingerprint();
-        let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| {
-                if fp == &server_fp { Ok(()) } else { Err(Error::Unauthorized) }
-            });
-        let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| {
-                if fp == &client_fp { Ok(()) } else { Err(Error::Unauthorized) }
-            });
-        let (_client_st, hc_bytes) =
-            ClientHandshake::start(client_id, &client_auth, None).unwrap();
+        let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &server_fp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
+        let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &client_fp {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
+        let (_client_st, hc_bytes) = ClientHandshake::start(client_id, &client_auth, None).unwrap();
         let (_server_st, hs_bytes) =
             ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
         hs_bytes
@@ -149,12 +163,14 @@ fn mitm_replay_old_hello_server_is_rejected() {
     let server_id_b = sig::generate_keypair(&mut rng);
     let client_id_b = sig::generate_keypair(&mut rng);
     let server_fp_b = server_id_b.public_key().fingerprint();
-    let allow_b: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &server_fp_b { Ok(()) } else { Err(Error::Unauthorized) }
-        });
-    let (client_st_b, _hc_b_bytes) =
-        ClientHandshake::start(client_id_b, &allow_b, None).unwrap();
+    let allow_b: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &server_fp_b {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
+    let (client_st_b, _hc_b_bytes) = ClientHandshake::start(client_id_b, &allow_b, None).unwrap();
 
     if client_st_b.finish(&hs_a).is_ok() {
         panic!(
@@ -171,16 +187,21 @@ fn mitm_truncated_hello_server_is_rejected() {
     let client_id = sig::generate_keypair(&mut rng);
     let server_fp = server_id.public_key().fingerprint();
     let client_fp = client_id.public_key().fingerprint();
-    let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &server_fp { Ok(()) } else { Err(Error::Unauthorized) }
-        });
-    let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &client_fp { Ok(()) } else { Err(Error::Unauthorized) }
-        });
-    let (client_st, hc_bytes) =
-        ClientHandshake::start(client_id, &client_auth, None).unwrap();
+    let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &server_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
+    let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &client_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
+    let (client_st, hc_bytes) = ClientHandshake::start(client_id, &client_auth, None).unwrap();
     let (_server_st, mut hs_bytes) =
         ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
     hs_bytes.pop();
@@ -196,16 +217,21 @@ fn mitm_oversize_hello_server_is_rejected() {
     let client_id = sig::generate_keypair(&mut rng);
     let server_fp = server_id.public_key().fingerprint();
     let client_fp = client_id.public_key().fingerprint();
-    let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &server_fp { Ok(()) } else { Err(Error::Unauthorized) }
-        });
-    let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-        Box::new(move |fp| {
-            if fp == &client_fp { Ok(()) } else { Err(Error::Unauthorized) }
-        });
-    let (client_st, hc_bytes) =
-        ClientHandshake::start(client_id, &client_auth, None).unwrap();
+    let client_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &server_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
+    let server_auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+        if fp == &client_fp {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    });
+    let (client_st, hc_bytes) = ClientHandshake::start(client_id, &client_auth, None).unwrap();
     let (_server_st, mut hs_bytes) =
         ServerHandshake::respond(server_id, &hc_bytes, &server_auth, None).unwrap();
     hs_bytes.push(0x42);

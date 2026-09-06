@@ -41,16 +41,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use evelin_agent::proto::{decode_reply, encode_list_reply, encode_list_request, Reply};
+use evelin_agent::proto::{Reply, decode_reply, encode_list_reply, encode_list_request};
 use evelin_channel::Mux;
 use evelin_core::Result as CoreResult;
-use evelin_crypto::{sig, SigSecretKey};
+use evelin_crypto::{SigSecretKey, sig};
 use evelin_handshake::{
-    ClientHandshake, ServerHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN,
+    ClientHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN, ServerHandshake,
 };
 use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::agent::{
-    handle_inbound_agent_channel_client, run_agent_listener, AGENT_CHANNEL_TYPE,
+    AGENT_CHANNEL_TYPE, handle_inbound_agent_channel_client, run_agent_listener,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UnixListener, UnixStream};
@@ -123,8 +123,7 @@ async fn agent_forwarding_round_trip_over_real_tunnel() {
                 Err(evelin_core::Error::Unauthorized)
             }
         };
-        let (server_st, hs_bytes) =
-            ServerHandshake::respond(identity, &hc, &allow, None).unwrap();
+        let (server_st, hs_bytes) = ServerHandshake::respond(identity, &hc, &allow, None).unwrap();
         sock.write_all(&hs_bytes).await.unwrap();
         sock.flush().await.unwrap();
         let mut fin = vec![0u8; FINISH_LEN];
@@ -201,8 +200,7 @@ async fn agent_forwarding_round_trip_over_real_tunnel() {
                 let handle = mux2.accept_inbound(open.peer_id, vec![]).await.unwrap();
                 drop(open.reply);
                 tokio::spawn(async move {
-                    let _ =
-                        handle_inbound_agent_channel_client(mux2, handle, path).await;
+                    let _ = handle_inbound_agent_channel_client(mux2, handle, path).await;
                 });
             } else {
                 let _ = mux_for_inbound
@@ -223,12 +221,9 @@ async fn agent_forwarding_round_trip_over_real_tunnel() {
     )
     .await
     .unwrap();
-    let reply = tokio::time::timeout(
-        Duration::from_secs(5),
-        handle.reply_rx.recv(),
-    )
-    .await
-    .expect("reply timeout");
+    let reply = tokio::time::timeout(Duration::from_secs(5), handle.reply_rx.recv())
+        .await
+        .expect("reply timeout");
     assert_eq!(reply, Some(true), "server should accept forward-agent");
 
     // ---- 4. Pretend we are the spawned child: connect to the

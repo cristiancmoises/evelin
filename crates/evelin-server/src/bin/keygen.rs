@@ -21,9 +21,7 @@ use std::path::PathBuf;
 use clap::Parser;
 use evelin_core::{Error, Result};
 use evelin_crypto::sig::generate_keypair_os;
-use evelin_keys::{
-    generate_identity_file, write_identity_file_passphrase, WrapParams,
-};
+use evelin_keys::{WrapParams, generate_identity_file, write_identity_file_passphrase};
 
 #[derive(Debug, Parser)]
 #[command(name = "evelin-keygen", version)]
@@ -59,26 +57,18 @@ struct Args {
 fn main() -> Result<()> {
     let args = Args::parse();
 
-    let passphrase = match (
-        args.passphrase_from_env.as_deref(),
-        args.passphrase_from_fd,
-    ) {
+    let passphrase = match (args.passphrase_from_env.as_deref(), args.passphrase_from_fd) {
         (Some(_), Some(_)) => {
             return Err(Error::Config(
-                "specify at most one of --passphrase-from-env, --passphrase-from-fd"
-                    .into(),
+                "specify at most one of --passphrase-from-env, --passphrase-from-fd".into(),
             ));
         }
         (Some(var), None) => {
             let v = std::env::var(var).map_err(|_| {
-                Error::Config(format!(
-                    "passphrase env var ${var} is unset or non-UTF-8"
-                ))
+                Error::Config(format!("passphrase env var ${var} is unset or non-UTF-8"))
             })?;
             if v.is_empty() {
-                return Err(Error::Config(format!(
-                    "passphrase env var ${var} is empty"
-                )));
+                return Err(Error::Config(format!("passphrase env var ${var} is empty")));
             }
             Some(v)
         }

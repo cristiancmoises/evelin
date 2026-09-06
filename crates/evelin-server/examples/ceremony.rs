@@ -63,11 +63,11 @@ struct Args {
 }
 
 const ROSTER: &[(u32, &str, &str, &str)] = &[
-    (1, "primary",     "SecurityOps Inc.",        "US"),
-    (2, "europe-west", "Evelin Foundation e.V.",  "DE"),
-    (3, "asia-pac",    "Evelin Asia GK",          "JP"),
-    (4, "neutral",     "Helvetia Trustees AG",    "CH"),
-    (5, "americas-s",  "EvelinBR Ltda.",          "BR"),
+    (1, "primary", "SecurityOps Inc.", "US"),
+    (2, "europe-west", "Evelin Foundation e.V.", "DE"),
+    (3, "asia-pac", "Evelin Asia GK", "JP"),
+    (4, "neutral", "Helvetia Trustees AG", "CH"),
+    (5, "americas-s", "EvelinBR Ltda.", "BR"),
 ];
 
 fn main() {
@@ -79,11 +79,7 @@ fn main() {
 
     let statuses: Vec<&str> = args.signers_statuses.split(',').collect();
     if statuses.len() != ROSTER.len() {
-        eprintln!(
-            "expected {} statuses, got {}",
-            ROSTER.len(),
-            statuses.len()
-        );
+        eprintln!("expected {} statuses, got {}", ROSTER.len(), statuses.len());
         std::process::exit(2);
     }
     for s in &statuses {
@@ -165,5 +161,8 @@ status       = "{status}"
         );
     }
     println!("signed_slots={}", args.sign_slots);
-    println!("policy=m{}_n{}_jmin{}", args.m, args.n, args.min_jurisdictions);
+    println!(
+        "policy=m{}_n{}_jmin{}",
+        args.m, args.n, args.min_jurisdictions
+    );
 }

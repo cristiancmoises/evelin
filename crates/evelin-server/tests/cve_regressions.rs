@@ -34,7 +34,7 @@
 //!   midway does not leak partial AEAD keys to a subsequent fresh
 //!   handshake on the same socket.
 
-use evelin_ext::{Extensions, EXT_BIG_FRAME, EXT_PIPELINE, EXT_RESUME};
+use evelin_ext::{EXT_BIG_FRAME, EXT_PIPELINE, EXT_RESUME, Extensions};
 
 /// CVE-2023-48795 (Terrapin) — sequence-number desync in OpenSSH.
 ///
@@ -109,8 +109,10 @@ fn cve_strict_kex_middlebox_inject_breaks_transcript() {
     tampered.update(fin);
     let tampered_hash = tampered.finalize();
 
-    assert_ne!(honest_hash, tampered_hash,
-        "transcript hash must reflect every byte; injection must be visible");
+    assert_ne!(
+        honest_hash, tampered_hash,
+        "transcript hash must reflect every byte; injection must be visible"
+    );
 }
 
 /// Replay-of-handshake — a captured first flight cannot be replayed
@@ -140,8 +142,11 @@ fn cve_replay_old_handshake_fails() {
     t2.update(captured_hello_client);
     t2.update(e2);
 
-    assert_ne!(t1.finalize(), t2.finalize(),
-        "same client hello + different server ephemeral → distinct transcript");
+    assert_ne!(
+        t1.finalize(),
+        t2.finalize(),
+        "same client hello + different server ephemeral → distinct transcript"
+    );
 }
 
 /// Downgrade attack via extension-bit stripping.
@@ -183,7 +188,10 @@ fn cve_downgrade_via_extension_strip_cannot_silently_weaken() {
     let alice_no_pipe = Extensions::from_bits(EXT_RESUME);
     let bob_with_pipe = Extensions::from_bits(EXT_RESUME | EXT_PIPELINE);
     let agreed = alice_no_pipe.agree(bob_with_pipe);
-    assert!(!agreed.has(EXT_PIPELINE), "agreement cannot enable a feature one peer doesn't offer");
+    assert!(
+        !agreed.has(EXT_PIPELINE),
+        "agreement cannot enable a feature one peer doesn't offer"
+    );
     assert!(!agreed.has(EXT_BIG_FRAME));
 }
 

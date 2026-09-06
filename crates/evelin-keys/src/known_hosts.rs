@@ -114,7 +114,10 @@ impl KnownHosts {
             if fp_bytes.len() != 32 {
                 return Err(KnownHostsError::BadLine {
                     line: i + 1,
-                    msg: format!("fingerprint must be 32 bytes (64 hex chars), got {}", fp_hex.len()),
+                    msg: format!(
+                        "fingerprint must be 32 bytes (64 hex chars), got {}",
+                        fp_hex.len()
+                    ),
                 });
             }
             let mut fp = [0u8; 32];
@@ -229,10 +232,7 @@ mod tests {
 
     #[test]
     fn parse_rejects_missing_header() {
-        let text = format!(
-            "vps.example.com:2200  evelin-pk  {}\n",
-            "ab".repeat(32)
-        );
+        let text = format!("vps.example.com:2200  evelin-pk  {}\n", "ab".repeat(32));
         assert!(matches!(
             KnownHosts::parse(&text),
             Err(KnownHostsError::BadHeader)
@@ -263,10 +263,7 @@ mod tests {
 
     #[test]
     fn matches_is_strict() {
-        let text = format!(
-            "{HEADER}\na.example:2200  evelin-pk  {}\n",
-            "11".repeat(32)
-        );
+        let text = format!("{HEADER}\na.example:2200  evelin-pk  {}\n", "11".repeat(32));
         let kh = KnownHosts::parse(&text).unwrap();
         assert!(kh.matches("a.example:2200", &[0x11; 32]));
         assert!(!kh.matches("a.example:2200", &[0x22; 32]));

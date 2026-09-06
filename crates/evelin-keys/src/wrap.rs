@@ -26,11 +26,11 @@ use std::path::Path;
 
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
-    aead::{Aead, KeyInit, Payload},
     ChaCha20Poly1305, Nonce,
+    aead::{Aead, KeyInit, Payload},
 };
-use getrandom::rand_core::TryRng;
 use getrandom::SysRng;
+use getrandom::rand_core::TryRng;
 use zeroize::Zeroize;
 
 use evelin_core::{Error, Result};
@@ -146,9 +146,9 @@ pub fn load_identity_file_passphrase(path: &Path, passphrase: &str) -> Result<Si
     }
 
     // kdf=argon2id m=N t=N p=N
-    let kdf_line = lines.next().ok_or_else(|| {
-        Error::Config("identity file: missing kdf line".into())
-    })?;
+    let kdf_line = lines
+        .next()
+        .ok_or_else(|| Error::Config("identity file: missing kdf line".into()))?;
     let params = parse_kdf_line(kdf_line)?;
 
     let salt_vec = parse_hex_field(lines.next(), "salt", 16)?;
@@ -186,8 +186,7 @@ pub fn load_identity_file_passphrase(path: &Path, passphrase: &str) -> Result<Si
         )
         .map_err(|_| {
             Error::Config(
-                "identity file: incorrect passphrase or corrupted file (AEAD verify failed)"
-                    .into(),
+                "identity file: incorrect passphrase or corrupted file (AEAD verify failed)".into(),
             )
         })?;
     wrap_key.zeroize();
@@ -231,17 +230,20 @@ fn parse_kdf_line(line: &str) -> Result<WrapParams> {
     let mut p = None;
     for tok in body.split_ascii_whitespace() {
         if let Some(v) = tok.strip_prefix("m=") {
-            m = Some(v.parse::<u32>().map_err(|_| {
-                Error::Config(format!("identity file: bad m_cost value {v:?}"))
-            })?);
+            m =
+                Some(v.parse::<u32>().map_err(|_| {
+                    Error::Config(format!("identity file: bad m_cost value {v:?}"))
+                })?);
         } else if let Some(v) = tok.strip_prefix("t=") {
-            t = Some(v.parse::<u32>().map_err(|_| {
-                Error::Config(format!("identity file: bad t_cost value {v:?}"))
-            })?);
+            t =
+                Some(v.parse::<u32>().map_err(|_| {
+                    Error::Config(format!("identity file: bad t_cost value {v:?}"))
+                })?);
         } else if let Some(v) = tok.strip_prefix("p=") {
-            p = Some(v.parse::<u32>().map_err(|_| {
-                Error::Config(format!("identity file: bad p_cost value {v:?}"))
-            })?);
+            p =
+                Some(v.parse::<u32>().map_err(|_| {
+                    Error::Config(format!("identity file: bad p_cost value {v:?}"))
+                })?);
         } else {
             return Err(Error::Config(format!(
                 "identity file: unknown kdf token {tok:?}"
@@ -263,11 +265,10 @@ fn parse_kv<'a>(line: &'a str, key: &str) -> Result<&'a str> {
 }
 
 fn parse_hex_field(line: Option<&str>, key: &str, expected_len: usize) -> Result<Vec<u8>> {
-    let line = line
-        .ok_or_else(|| Error::Config(format!("identity file: missing {key} line")))?;
+    let line = line.ok_or_else(|| Error::Config(format!("identity file: missing {key} line")))?;
     let v = parse_kv(line, key)?;
-    let bytes = hex::decode(v)
-        .map_err(|_| Error::Config(format!("identity file: {key} not valid hex")))?;
+    let bytes =
+        hex::decode(v).map_err(|_| Error::Config(format!("identity file: {key} not valid hex")))?;
     if bytes.len() != expected_len {
         return Err(Error::Config(format!(
             "identity file: {key} length {}, expected {expected_len}",
@@ -299,7 +300,6 @@ fn write_with_secure_perms(path: &Path, body: &[u8]) -> Result<()> {
     Ok(())
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,8 +324,7 @@ mod tests {
         write_identity_file_passphrase(&path, &sk, "correct horse battery staple", fast_params())
             .unwrap();
 
-        let loaded =
-            load_identity_file_passphrase(&path, "correct horse battery staple").unwrap();
+        let loaded = load_identity_file_passphrase(&path, "correct horse battery staple").unwrap();
         assert_eq!(loaded.public_key().fingerprint(), pk_fp);
     }
 

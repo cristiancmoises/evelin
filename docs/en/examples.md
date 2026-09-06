@@ -47,9 +47,10 @@ A few facts that will save you time, all drawn from the repo docs:
   (`crates/evelin-config/src/lib.rs`) is authoritative for what the parser
   accepts, and it matches the example file's names — the `evelin.conf(5)` names
   are stale. Run `--check` after any edit to confirm your file parses.
-- **There is no `--log-level` flag** on the client or server. Verbosity comes
-  from `log_level` in the config file, or from `RUST_LOG` in the environment
-  (a standard `tracing-subscriber` filter).
+- **There is no `--log-level` flag.** The client uses `-v`/`-vv`/`-vvv` for
+  detail and `-q` for errors only; `RUST_LOG` overrides the filter. Client
+  `log_level` is retained for compatibility but does not control console level.
+  The server still uses its configured `log_level` or `RUST_LOG`.
 
 ---
 
@@ -229,16 +230,13 @@ The client config keys are described here from the example file's own comments
   "evelin server listening" line), or from the server-side identity key. For
   discovering a server's fingerprint over the network, `evelin-keyscan` is the
   documented tool — see [Discover a server's fingerprint](#discover-a-servers-fingerprint).
-- **`log_format`** / **`log_level`** — same meaning as on the server;
-  `text`/`info` here.
+- **`log_format`** — `text` by default for the client; logs always go to stderr.
+- **`log_level`** — retained in client config for compatibility; use `-v`/`-q`
+  or `RUST_LOG` to select the console level.
 
-> **Hash description note.** The `client.toml` comment calls the fingerprint a
-> SHA-256, and the code agrees: `SigPublicKey::fingerprint`
-> (`crates/evelin-crypto/src/sig.rs`) computes `SHA-256` over the encoded
-> ML-DSA-87 public key, yielding 32 bytes / 64 hex characters. The `README.md`
-> "Cryptography" section instead calls it "SHA-512 truncated to 256 bits"; that
-> description is inaccurate. Either way it is a 64-hex-character value — always
-> transfer it out-of-band.
+Identity fingerprints are SHA-256 of the encoded ML-DSA-87 public key,
+yielding 32 bytes / 64 hex characters. Transfer them over a trusted independent
+channel before pinning them in the client.
 
 ---
 
@@ -405,7 +403,7 @@ evelin-client --config ~/.config/evelin/client.toml cp remote:/tmp/report.txt ./
 
 On a TTY, `cp` shows an scp-style progress bar on **stderr** — percentage,
 transferred/total, rate, and ETA — then a one-line summary
-(`… BLAKE3 verified · Quantum-secured!`). It is verbosity-aware: `-q`
+(`… SHA-256 verified · Quantum-secured!`). It is verbosity-aware: `-q`
 silences the bar and summary entirely (errors only, like `scp -q`), and
 `-v` adds per-file detail. Because progress and logs go to stderr, the
 transferred bytes on stdout stay clean.
@@ -597,3 +595,12 @@ Deliberately left out or explicitly attributed for lack of man-page grounding:
   and the `log_format` and audit `max_bytes` defaults. Confirm your file parses
   with `evelin-server --check`.
 ```
+
+## Receive a server-defined export (Linux, v4.4.0)
+
+Use `evelin-client fixed-export` with a dedicated exporter service to receive a
+PostgreSQL custom dump or restricted Forgejo pax archive. The client supplies an
+ID, definition hash, expected format and byte ceiling, and writes a new private
+local destination. Read [fixed exports](fixed-export.md) for the complete
+server policy and receiver recipe: this mode requires pre-runtime Landlock and
+refuses inherited terminal descriptors, generic remote commands and paths.

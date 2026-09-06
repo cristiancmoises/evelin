@@ -81,7 +81,11 @@ impl CidrEntry {
                 return Err(format!("IPv6 prefix {prefix} > 128"));
             }
             let raw = u128::from_be_bytes(v6.octets());
-            let mask = if prefix == 0 { 0u128 } else { u128::MAX << (128 - prefix) };
+            let mask = if prefix == 0 {
+                0u128
+            } else {
+                u128::MAX << (128 - prefix)
+            };
             // Reject entries with non-zero host bits — they're almost
             // always typos. (192.168.1.5/24 means "the /24 containing
             // .5", but operators usually mean 192.168.1.0/24 and the
@@ -110,7 +114,11 @@ impl CidrEntry {
                 return Err(format!("IPv4 prefix {prefix} > 32"));
             }
             let raw = u32::from_be_bytes(v4.octets());
-            let mask = if prefix == 0 { 0u32 } else { u32::MAX << (32 - prefix) };
+            let mask = if prefix == 0 {
+                0u32
+            } else {
+                u32::MAX << (32 - prefix)
+            };
             let net = raw & mask;
             if net != raw {
                 return Err(format!(
@@ -132,12 +140,20 @@ impl CidrEntry {
         match (self, addr) {
             (CidrEntry::V4 { net, prefix }, IpAddr::V4(a)) => {
                 let raw = u32::from_be_bytes(a.octets());
-                let mask = if *prefix == 0 { 0u32 } else { u32::MAX << (32 - *prefix) };
+                let mask = if *prefix == 0 {
+                    0u32
+                } else {
+                    u32::MAX << (32 - *prefix)
+                };
                 (raw & mask) == *net
             }
             (CidrEntry::V6 { net, prefix }, IpAddr::V6(a)) => {
                 let raw = u128::from_be_bytes(a.octets());
-                let mask = if *prefix == 0 { 0u128 } else { u128::MAX << (128 - *prefix) };
+                let mask = if *prefix == 0 {
+                    0u128
+                } else {
+                    u128::MAX << (128 - *prefix)
+                };
                 (raw & mask) == *net
             }
             // V4 entry vs V6 address (or vice versa): no match.
@@ -339,10 +355,7 @@ mod tests {
 
     #[test]
     fn build_reports_bad_index() {
-        let r = CidrPolicy::build(
-            &["10.0.0.0/8".into(), "garbage".into()],
-            &[],
-        );
+        let r = CidrPolicy::build(&["10.0.0.0/8".into(), "garbage".into()], &[]);
         let (idx, raw, _msg) = r.unwrap_err();
         assert_eq!(idx, 1);
         assert!(raw.contains("deny[1]"), "raw was {raw:?}");
@@ -359,8 +372,11 @@ mod tests {
         let p = CidrPolicy::build(&["127.0.0.0/8".into()], &[]).unwrap();
         let mapped: IpAddr = "::ffff:127.0.0.1".parse().unwrap();
         assert!(matches!(mapped, IpAddr::V6(_)));
-        assert_eq!(p.check(mapped), None,
-            "IPv4-mapped IPv6 must NOT match IPv4 deny entry");
+        assert_eq!(
+            p.check(mapped),
+            None,
+            "IPv4-mapped IPv6 must NOT match IPv4 deny entry"
+        );
     }
 
     #[test]
@@ -382,8 +398,11 @@ mod tests {
         let parsed: Result<Ipv6Addr, _> = "2001:db8::102:304".parse();
         if parsed.is_ok() {
             let p = CidrPolicy::build(&["2001:db8::102:304".into()], &[]).unwrap();
-            assert_eq!(p.check(v4("1.2.3.4")), None,
-                "IPv6 host route must not match similar-looking IPv4");
+            assert_eq!(
+                p.check(v4("1.2.3.4")),
+                None,
+                "IPv6 host route must not match similar-looking IPv4"
+            );
         }
     }
 }

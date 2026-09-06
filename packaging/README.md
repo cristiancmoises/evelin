@@ -1,109 +1,99 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial -->
+# Evelin 4.4.0 packaging
 
-# Evelin packaging
+[Português brasileiro](README.pt-BR.md) · [Platform builds](../docs/PLATFORM_BUILDS.md)
 
-How to build distribution packages for Debian/Ubuntu, RHEL/Fedora,
-Alpine, and FreeBSD from a clean source tree.
+Release artifacts are published with SHA-256 manifests at the
+[canonical Forgejo release](https://git.securityops.co/cristiancmoises/evelin/releases/tag/v4.4.0)
+and [GitHub mirror](https://github.com/cristiancmoises/evelin-mirror/releases/tag/v4.4.0).
+The asset list is authoritative for available package formats and architectures.
 
-## .deb (Debian, Ubuntu)
+## Linux archives
 
-```bash
-cargo install cargo-deb
-cargo build --release --workspace --features evelin-server/pty-shell
+`evelin-v4.4.0-linux-x86_64-musl.tar.gz` provides static Linux executables,
+C API build outputs, headers, man pages, bilingual guides and `BUILD-INFO.json`.
+The 11 operational binaries and target limitations are listed in
+[platform builds](../docs/PLATFORM_BUILDS.md). `bin/ev` links to `evelin-client`.
+
+After checking the published checksum, unpack and install into the prefix your
+service or user profile uses. A per-user installation can use `~/.local/bin`;
+a system installation can use `/usr/local/bin`. Update service paths to match.
+Archives do not create accounts, identities, authorized clients or services.
+
+## GNU Guix
+
+The Guix definition installs the prebuilt static archive into a profile with
+package name `evelin-bin`, including binaries, libraries, headers and docs:
+
+```sh
+guix package -f packaging/guix/evelin.scm
+```
+
+For an archive already downloaded and verified against the release manifest:
+
+```sh
+EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.4.0-linux-x86_64-musl.tar.gz \
+  guix package -f packaging/guix/evelin.scm
+```
+
+The local override uses your supplied archive; verify it yourself first. The
+package supports `x86_64-linux` and does not configure or start a server. Guix
+profile generations provide normal rollback; use `guix package --roll-back`
+to restore the previous profile generation if needed.
+
+## Debian and RPM
+
+The workspace defines `evelin-server`, `evelin-client` and `evelin-agent`
+packages. Package metadata lives in each crate's `Cargo.toml`; Debian service
+scripts live in `packaging/debian/`. Install the version/architecture actually
+published by your release, for example:
+
+```sh
+sudo apt install ./evelin-server_4.4.0-1_amd64.deb \
+  ./evelin-client_4.4.0-1_amd64.deb ./evelin-agent_4.4.0-1_amd64.deb
+```
+
+To build native packages with installed `cargo-deb` / `cargo-generate-rpm`:
+
+```sh
+cargo build --locked --release --workspace
 cargo deb -p evelin-server --no-build
-ls -la target/debian/
-# evelin-server_0.2.0-1_amd64.deb
-```
-
-The `cargo-deb` metadata in `crates/evelin-server/Cargo.toml`
-under `[package.metadata.deb]` controls the output: assets
-list, depends, maintainer scripts (`packaging/debian/{postinst,prerm,postrm}`),
-and conf-files.
-
-Smoke test:
-
-```bash
-sudo apt install ./target/debian/evelin-server_0.2.0-1_amd64.deb
-sudo evelin-keygen --out /etc/evelin/identity.key
-sudo chown evelin:evelin /etc/evelin/identity.key
-sudo cp /etc/evelin/server.example.toml /etc/evelin/server.toml
-# add at least one fingerprint to /etc/evelin/authorized_keys
-sudo systemctl enable --now evelin-server
-sudo systemctl status evelin-server
-```
-
-## .rpm (RHEL, Fedora, Alma, Rocky)
-
-```bash
-cargo install cargo-generate-rpm
-cargo build --release --workspace --features evelin-server/pty-shell
+cargo deb -p evelin-client --no-build
+cargo deb -p evelin-agent --no-build
 cargo generate-rpm -p crates/evelin-server
-ls -la target/generate-rpm/
-# evelin-server-0.2.0-1.x86_64.rpm
+cargo generate-rpm -p crates/evelin-client
+cargo generate-rpm -p crates/evelin-agent
 ```
 
-The `[package.metadata.generate-rpm]` block in the same
-Cargo.toml controls the output. The systemd unit ships at
-`/usr/lib/systemd/system/evelin-server.service`.
+Package ABI dependencies follow the binaries used to build them; native glibc
+outputs should not be treated as interchangeable with the musl release build.
+Inspect package metadata and contents before deployment.
 
-## FreeBSD pkg
+## Services
 
-The `pkg` ports tree integration is not in v0.2.0. Operators
-on FreeBSD should build from source for now:
+The systemd server template is
+[`systemd/evelin-server.service`](systemd/evelin-server.service); the agent has a
+[user-service template](systemd/evelin-agent.service). Alpine/OpenRC integration
+is in [`openrc/evelin-server.initd`](openrc/evelin-server.initd).
 
-```sh
-fetch https://releases.securityops.co/evelin/v0.2.0/evelin-v0.2.0-source.tar.gz
-sha256 evelin-v0.2.0-source.tar.gz   # compare to the published SHA
-tar xzf evelin-v0.2.0-source.tar.gz
-cd evelin
-cargo build --release --workspace
-sudo install -m 0755 target/release/evelin-server /usr/local/sbin/
-sudo install -m 0755 target/release/evelin-{client,keygen,keyscan,agent} /usr/local/bin/
-sudo mkdir -p /usr/local/etc/evelin
-sudo cp packaging/server.example.toml /usr/local/etc/evelin/
-```
+Provision the service account and restrict identity keys to its UID. The unit's
+executable path, configuration path and writable roots must match the install.
+Validate under the actual account with `evelin-server --config … --check`
+before restarting. Interactive shell support is compiled by default on the
+normal Linux server build but still requires `[shell] enable = true`.
 
-A native pkg is appropriate v0.3 work — needs the FreeBSD
-ports tree to ship a Makefile + manifest.
+Fixed export is disabled by default and requires its own dedicated daemon and
+backend services. The generic server unit does not provision exporters or
+backend sockets. Follow the [fixed-export guide](../docs/en/fixed-export.md).
 
-## Alpine (apk)
+## Other platforms and release assembly
 
-OpenRC service file is at `packaging/openrc/evelin-server.initd`.
-For now Alpine users should build from source:
+The [platform guide](../docs/PLATFORM_BUILDS.md) describes macOS, Windows,
+Android and FreeBSD build sets and their runtime limitations. The Homebrew
+formula under `packaging/homebrew/` is a historical template, not a verified
+4.4.0 installation path.
 
-```sh
-apk add --no-cache rust cargo
-cargo build --release --workspace --features evelin-server/pty-shell
-install -Dm755 target/release/evelin-server /usr/sbin/evelin-server
-install -Dm755 packaging/openrc/evelin-server.initd /etc/init.d/evelin-server
-rc-update add evelin-server default
-rc-service evelin-server start
-```
-
-A real APKBUILD is appropriate v0.3 work.
-
-## Homebrew (macOS)
-
-A formula at `homebrew-evelin/Formula/evelin.rb` is appropriate
-v0.3 work. For now:
-
-```sh
-brew install rust
-git clone https://github.com/cristiancmoises/evelin
-cd evelin
-cargo build --release
-sudo install -m 0755 target/release/evelin-{server,client,keygen,keyscan,agent} /usr/local/bin/
-```
-
-## What's NOT here
-
-- A signed APT repository (`apt-get install evelin-server` from
-  `apt.securityops.co`). This is a v0.3+ piece — needs a GPG
-  key, a hosted apt repo, and CI to push to it.
-- A signed RPM repository.
-- A Homebrew tap.
-- A pkg.freebsd.org port.
-
-For all of these, the right approach is to ship the v0.2.0
-source tarball + binary builds attached to a signed Forgejo
-release, and let downstream packagers wrap them.
+`scripts/package-release.py` assembles completed binaries into curated archives
+with bilingual user docs, checksums and provenance. It excludes workspace
+scratch files and prompts. Source releases use the tracked source tree,
+including the locked dependency graph; build/test logs and private credentials
+must remain outside that source tree.

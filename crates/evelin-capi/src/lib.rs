@@ -43,7 +43,7 @@
 // out-params). All blocks are documented and bounded.
 #![allow(unsafe_code)]
 
-use std::ffi::{c_char, CStr};
+use std::ffi::{CStr, c_char};
 use std::sync::Mutex;
 
 use evelin_channel::params::{ExecRequest, ExitStatus};
@@ -141,7 +141,9 @@ static RUNTIME: OnceCell<Mutex<Option<Runtime>>> = OnceCell::new();
 fn rt_handle() -> Result<Handle, i32> {
     let cell = RUNTIME.get().ok_or(EVLN_E_NOT_INIT)?;
     let g = cell.lock().map_err(|_| EVLN_E_INTERNAL)?;
-    g.as_ref().map(|r| r.handle().clone()).ok_or(EVLN_E_NOT_INIT)
+    g.as_ref()
+        .map(|r| r.handle().clone())
+        .ok_or(EVLN_E_NOT_INIT)
 }
 
 /// Initialise the global runtime. Idempotent. Thread-safe.
@@ -215,6 +217,11 @@ pub struct EvlnChannel {
     rx_buf: Vec<u8>,
     /// Cached exit code, set when the remote sends `exit-status`.
     exit_code: Option<i32>,
+    /// Each mux receiver closes independently. Retain both states so
+    /// one closed queue cannot truncate data or exit-status still
+    /// draining from the other queue.
+    data_closed: bool,
+    requests_closed: bool,
 }
 
 // =====================================================================
@@ -299,10 +306,7 @@ pub unsafe extern "C" fn evln_client_free(c: *mut EvlnClient) {
 /// # Safety
 /// `c` and `path` must be valid pointers.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn evln_client_load_identity(
-    c: *mut EvlnClient,
-    path: *const c_char,
-) -> i32 {
+pub unsafe extern "C" fn evln_client_load_identity(c: *mut EvlnClient, path: *const c_char) -> i32 {
     if c.is_null() {
         return EVLN_E_INVAL;
     }
@@ -370,10 +374,7 @@ fn load_identity_from_bytes(c: &mut EvlnClient, bytes: &[u8]) -> i32 {
 /// # Safety
 /// `c` and `path` must be valid.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn evln_client_known_hosts(
-    c: *mut EvlnClient,
-    path: *const c_char,
-) -> i32 {
+pub unsafe extern "C" fn evln_client_known_hosts(c: *mut EvlnClient, path: *const c_char) -> i32 {
     if c.is_null() {
         return EVLN_E_INVAL;
     }
@@ -440,9 +441,8 @@ pub unsafe extern "C" fn evln_connect(
         Some(std::time::Duration::from_millis(timeout_ms as u64))
     };
 
-    let result = h.block_on(async move {
-        connect_inner(&host, port, identity, &known, timeout).await
-    });
+    let result =
+        h.block_on(async move { connect_inner(&host, port, identity, &known, timeout).await });
 
     match result {
         Ok(session) => {
@@ -493,7 +493,10 @@ async fn connect_inner(
 
     let (client_st, hc_bytes) =
         ClientHandshake::start(identity, &allow, None).map_err(map_core_err)?;
-    write_half.write_all(&hc_bytes).await.map_err(|_| EVLN_E_IO)?;
+    write_half
+        .write_all(&hc_bytes)
+        .await
+        .map_err(|_| EVLN_E_IO)?;
     write_half.flush().await.map_err(|_| EVLN_E_IO)?;
 
     let mut hs_buf = vec![0u8; HELLO_SERVER_LEN];
@@ -537,7 +540,11 @@ async fn connect_inner(
     let dispatcher = tokio::spawn(async move {
         while let Some(open) = inbound.recv().await {
             let _ = mux_for_inbound
-                .reject_inbound(open.peer_id, 3, "libevelin v1: reverse channels not supported")
+                .reject_inbound(
+                    open.peer_id,
+                    3,
+                    "libevelin v1: reverse channels not supported",
+                )
                 .await;
             drop(open.reply);
         }
@@ -687,20 +694,25 @@ async fn run_inner(mux: &Mux, cmd: &str, _cap: usize) -> Result<(Vec<u8>, i32), 
 
     let mut buf = Vec::new();
     let mut exit_code: i32 = 0;
-    loop {
+    let mut data_open = true;
+    let mut requests_open = true;
+    while data_open || requests_open {
         tokio::select! {
-            data = handle.data_rx.recv() => {
+            data = handle.data_rx.recv(), if data_open => {
                 match data {
                     Some(chunk) => buf.extend_from_slice(&chunk),
-                    None => break,
+                    None => data_open = false,
                 }
             }
-            req = handle.request_rx.recv() => {
-                let Some(req) = req else { break };
-                if req.request_type == "exit-status" {
-                    if let Ok(status) = ExitStatus::decode(&req.params) {
-                        exit_code = status.code;
+            req = handle.request_rx.recv(), if requests_open => {
+                match req {
+                    Some(req) if req.request_type == "exit-status" => {
+                        if let Ok(status) = ExitStatus::decode(&req.params) {
+                            exit_code = status.code;
+                        }
                     }
+                    Some(_) => {}
+                    None => requests_open = false,
                 }
             }
         }
@@ -763,6 +775,8 @@ pub unsafe extern "C" fn evln_session_open_exec(
                 mux: session.mux.clone(),
                 rx_buf: Vec::new(),
                 exit_code: None,
+                data_closed: false,
+                requests_closed: false,
             });
             unsafe {
                 *out = Box::into_raw(ch);
@@ -809,16 +823,25 @@ pub unsafe extern "C" fn evln_channel_read(
     };
     let chunk_or_close = h.block_on(async {
         loop {
+            if chan.data_closed {
+                return None;
+            }
             tokio::select! {
-                data = chan.handle.data_rx.recv() => {
+                data = chan.handle.data_rx.recv(), if !chan.data_closed => {
+                    if data.is_none() {
+                        chan.data_closed = true;
+                    }
                     return data;
                 }
-                req = chan.handle.request_rx.recv() => {
-                    let req = req?;
-                    if req.request_type == "exit-status" {
-                        if let Ok(status) = ExitStatus::decode(&req.params) {
-                            chan.exit_code = Some(status.code);
+                req = chan.handle.request_rx.recv(), if !chan.requests_closed => {
+                    match req {
+                        Some(req) if req.request_type == "exit-status" => {
+                            if let Ok(status) = ExitStatus::decode(&req.params) {
+                                chan.exit_code = Some(status.code);
+                            }
                         }
+                        Some(_) => {}
+                        None => chan.requests_closed = true,
                     }
                     // keep looping for stdout
                 }
@@ -891,10 +914,7 @@ pub unsafe extern "C" fn evln_channel_write(
 /// # Safety
 /// `ch` and `exit_code_out` must be valid.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn evln_channel_close(
-    ch: *mut EvlnChannel,
-    exit_code_out: *mut i32,
-) -> i32 {
+pub unsafe extern "C" fn evln_channel_close(ch: *mut EvlnChannel, exit_code_out: *mut i32) -> i32 {
     if ch.is_null() || exit_code_out.is_null() {
         return EVLN_E_INVAL;
     }
@@ -914,20 +934,23 @@ pub unsafe extern "C" fn evln_channel_close(
         Err(e) => return e,
     };
     h.block_on(async {
-        loop {
+        while !chan.data_closed || !chan.requests_closed {
             tokio::select! {
-                data = chan.handle.data_rx.recv() => {
+                data = chan.handle.data_rx.recv(), if !chan.data_closed => {
                     match data {
                         Some(chunk) => chan.rx_buf.extend_from_slice(&chunk),
-                        None => break,
+                        None => chan.data_closed = true,
                     }
                 }
-                req = chan.handle.request_rx.recv() => {
-                    let Some(req) = req else { break };
-                    if req.request_type == "exit-status" {
-                        if let Ok(status) = ExitStatus::decode(&req.params) {
-                            chan.exit_code = Some(status.code);
+                req = chan.handle.request_rx.recv(), if !chan.requests_closed => {
+                    match req {
+                        Some(req) if req.request_type == "exit-status" => {
+                            if let Ok(status) = ExitStatus::decode(&req.params) {
+                                chan.exit_code = Some(status.code);
+                            }
                         }
+                        Some(_) => {}
+                        None => chan.requests_closed = true,
                     }
                 }
             }
@@ -951,7 +974,8 @@ pub unsafe extern "C" fn evln_channel_free(ch: *mut EvlnChannel) {
     }
     // SAFETY: caller contract.
     unsafe {
-        let _ = Box::from_raw(ch);
+        let channel = Box::from_raw(ch);
+        channel.mux.abort_channel(channel.handle.local_id);
     }
 }
 

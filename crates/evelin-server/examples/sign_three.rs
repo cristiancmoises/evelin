@@ -24,9 +24,6 @@ fn main() {
         let sig = sk.sign(&manifest).expect("sign");
         std::fs::write(format!("{key_dir}/{slot}.pk"), pk.to_bytes().as_ref()).unwrap();
         std::fs::write(format!("{sig_dir}/{slot}.sig"), sig.0.as_ref()).unwrap();
-        println!(
-            "slot={slot} fingerprint={}",
-            hex::encode(pk.fingerprint())
-        );
+        println!("slot={slot} fingerprint={}", hex::encode(pk.fingerprint()));
     }
 }

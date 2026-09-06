@@ -285,8 +285,7 @@ mod tests {
         }
         // After all threads finish, every count is 0 — no leaks.
         for f in 0..4u8 {
-            assert_eq!(r.count_for(&fp(f)), 0,
-                "leak detected for fp={f}");
+            assert_eq!(r.count_for(&fp(f)), 0, "leak detected for fp={f}");
         }
     }
 }

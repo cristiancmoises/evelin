@@ -123,10 +123,7 @@ impl SigSecretKey {
 
     /// Sign a message (typically a transcript hash).
     pub fn sign(&self, msg: &[u8]) -> Result<SigSignature> {
-        let sig: MlDsaSignature<MlDsa87> = self
-            .kp
-            .try_sign(msg)
-            .map_err(|_| Error::CryptoOp)?;
+        let sig: MlDsaSignature<MlDsa87> = self.kp.try_sign(msg).map_err(|_| Error::CryptoOp)?;
         let encoded = sig.encode();
         let mut out = Box::new([0u8; ML_DSA_87_SIG_LEN]);
         out.copy_from_slice(encoded.as_slice());
@@ -172,8 +169,7 @@ impl SigPublicKey {
     pub fn verify(&self, msg: &[u8], sig: &SigSignature) -> Result<()> {
         let encoded = ml_dsa::EncodedSignature::<MlDsa87>::try_from(sig.0.as_slice())
             .map_err(|_| Error::Wire("sig signature length"))?;
-        let parsed = MlDsaSignature::<MlDsa87>::decode(&encoded)
-            .ok_or(Error::CryptoVerify)?;
+        let parsed = MlDsaSignature::<MlDsa87>::decode(&encoded).ok_or(Error::CryptoVerify)?;
         self.inner
             .verify(msg, &parsed)
             .map_err(|_| Error::CryptoVerify)

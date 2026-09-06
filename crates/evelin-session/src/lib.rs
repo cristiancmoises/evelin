@@ -11,6 +11,8 @@
 //!   pluggable backend trait.
 //! - `filecopy` — minimal SCP-style upload/download with
 //!   SHA-256 end-to-end integrity check.
+//! - `fixed_export` — fixed, server-defined binary export streams;
+//!   no client-selected command, path, arguments, or environment.
 
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
@@ -21,6 +23,7 @@
 pub mod agent;
 pub mod exec;
 pub mod filecopy;
+pub mod fixed_export;
 pub mod forward;
 pub mod pty;
 pub mod reverse_forward;

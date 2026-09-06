@@ -96,6 +96,7 @@ tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4"
+rustix = { version = "0.38", features = ["fs", "process"] }
 seccompiler = "0.5"
 
 # cargo-deb metadata for `cargo deb -p evelin-server`.
@@ -124,6 +125,10 @@ assets = [
   ["target/release/evelin-multisig-verify", "usr/bin/", "755"],
   ["target/release/evelin-sandbox-probe", "usr/bin/", "755"],
   ["target/release/evelin-seccomp-probe", "usr/bin/", "755"],
+  ["target/release/evelin-fixed-export-pg-dump", "usr/bin/", "755"],
+  ["target/release/evelin-fixed-export-forgejo-tar", "usr/bin/", "755"],
+  ["../../docs/en/fixed-export.md", "usr/share/doc/evelin-server/fixed-export.md", "644"],
+  ["../../docs/pt-br/fixed-export.md", "usr/share/doc/evelin-server/fixed-export.pt-BR.md", "644"],
   ["../../packaging/systemd/evelin-server.service", "lib/systemd/system/", "644"],
   # OpenRC init script removed from .deb assets in v1.8.1: shipping
   # both a systemd unit AND an /etc/init.d/ script causes a SysV
@@ -152,6 +157,11 @@ assets = [
   { source = "target/release/evelin-keyscan",         dest = "/usr/bin/evelin-keyscan",          mode = "755" },
   { source = "target/release/evelin-multisig-verify", dest = "/usr/bin/evelin-multisig-verify",  mode = "755" },
   { source = "target/release/evelin-sandbox-probe",   dest = "/usr/bin/evelin-sandbox-probe",    mode = "755" },
+  { source = "target/release/evelin-seccomp-probe",   dest = "/usr/bin/evelin-seccomp-probe",    mode = "755" },
+  { source = "target/release/evelin-fixed-export-pg-dump", dest = "/usr/bin/evelin-fixed-export-pg-dump", mode = "755" },
+  { source = "target/release/evelin-fixed-export-forgejo-tar", dest = "/usr/bin/evelin-fixed-export-forgejo-tar", mode = "755" },
+  { source = "docs/en/fixed-export.md", dest = "/usr/share/doc/evelin-server/fixed-export.md", mode = "644", doc = true },
+  { source = "docs/pt-br/fixed-export.md", dest = "/usr/share/doc/evelin-server/fixed-export.pt-BR.md", mode = "644", doc = true },
   { source = "packaging/systemd/evelin-server.service", dest = "/usr/lib/systemd/system/evelin-server.service", mode = "644" },
   { source = "packaging/server.example.toml",         dest = "/etc/evelin/server.example.toml", mode = "640", config = true },
   { source = "docs/QUICKSTART.md",                    dest = "/usr/share/doc/evelin-server/QUICKSTART.md", mode = "644", doc = true },

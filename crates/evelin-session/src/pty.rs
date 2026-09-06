@@ -141,7 +141,10 @@ mod tests {
             pixel_w: 0,
             pixel_h: 0,
         };
-        assert!(matches!(NoPtyBackend.allocate(&req), Err(PtyError::BackendDisabled)));
+        assert!(matches!(
+            NoPtyBackend.allocate(&req),
+            Err(PtyError::BackendDisabled)
+        ));
     }
 
     #[test]
@@ -155,7 +158,13 @@ mod tests {
             pixel_h: 0,
         };
         let mut s = b.allocate(&req).unwrap();
-        s.resize(&WindowChange { cols: 132, rows: 50, pixel_w: 0, pixel_h: 0 }).unwrap();
+        s.resize(&WindowChange {
+            cols: 132,
+            rows: 50,
+            pixel_w: 0,
+            pixel_h: 0,
+        })
+        .unwrap();
         s.signal("INT").unwrap();
         assert_eq!(s.wait().unwrap(), 42);
     }

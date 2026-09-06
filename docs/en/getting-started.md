@@ -61,12 +61,13 @@ dependency, add `--target x86_64-unknown-linux-musl`.
 
 ### Option B — prebuilt release archives
 
-Each tagged release publishes prebuilt archives for five targets —
-Linux x86_64 and aarch64 (musl, statically linked), macOS x86_64 and
-aarch64, and Windows x86_64 — packaged as a tarball or zip with a
-sibling `.sha256` file, plus a combined `SHA256SUMS`. Download the
-archive for your platform, verify it against the checksum, unpack it,
-and put the binaries on your `PATH`.
+Download the matching archive from the
+[v4.4.0 release](https://github.com/cristiancmoises/evelin-mirror/releases/tag/v4.4.0).
+The asset list records which targets and formats were built for this release.
+Verify the download against its published SHA-256 manifest, unpack it and put
+the binaries on your `PATH`. Linux musl builds avoid a glibc dependency and can
+also be installed per-user under `~/.local/bin` on GNU Guix. A cross-compiled
+artifact is not by itself evidence of a runtime test or equal sandbox support.
 
 ### Option C — Docker / Forgejo
 
@@ -372,3 +373,12 @@ comes from the `log_level` in its config).
 For the exact set of flags and directives, the manual pages are
 authoritative: `evelin-keygen(1)`, `evelin-client(1)`,
 `evelin-server(8)`, and `evelin.conf(5)`.
+
+## Fixed exports (v4.4.0, Linux)
+
+For a server-defined PostgreSQL custom dump or restricted Forgejo data archive,
+follow [fixed exports](fixed-export.md). This requires a separate dedicated
+server, explicit exporter authorization, fully enforced pre-runtime Landlock
+and a private destination. Do not enable it in the general-purpose instance
+configured above. The new export channel does not change the key/trust setup
+for ordinary exec, shell and file copy.

@@ -33,10 +33,7 @@ pub struct SessionKeys {
 ///   PRK    = HKDF-Extract(salt = transcript, ikm = shared_secret)
 ///   key_c2s = HKDF-Expand(PRK, info = "evelin v1 c2s key", L = 32)
 ///   key_s2c = HKDF-Expand(PRK, info = "evelin v1 s2c key", L = 32)
-pub fn derive_session_keys(
-    shared_secret: &KemSharedSecret,
-    transcript: &[u8; 64],
-) -> SessionKeys {
+pub fn derive_session_keys(shared_secret: &KemSharedSecret, transcript: &[u8; 64]) -> SessionKeys {
     let hk = Hkdf::<Sha512>::new(Some(transcript), &shared_secret.0);
 
     let mut c2s = [0u8; SESSION_KEY_LEN];

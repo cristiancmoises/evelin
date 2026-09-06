@@ -2,6 +2,69 @@
 
 All notable changes to Evelin are documented here.
 
+## v4.4.0 — 2026-09-06
+
+Fixed exports for dedicated Linux instances, connection lifecycle fixes, and
+updated English/Brazilian Portuguese operator documentation.
+
+### Added
+
+- `evelin-client fixed-export`: request a named server-defined PostgreSQL custom
+  dump or Forgejo pax archive, with an expected definition SHA-256, format and
+  byte ceiling. No client-selected remote command, path, argument or credential.
+- `[fixed_export]` and per-exporter configuration: default-deny enablement,
+  client identity allowlists, global concurrency limit, pinned local Unix socket
+  identity/peer credentials, size limits and deadlines. Enabled exporters require
+  a dedicated daemon with generic session/forwarding/filecopy capabilities off.
+- Mandatory pre-runtime Landlock ABI v3 for fixed-export client/server, private
+  pinned client inputs, constrained inherited descriptors, purpose-specific
+  PostgreSQL/Forgejo helpers, and a standalone Forgejo archive validator.
+- Durable receiver staging with independent SHA-256 and format checks,
+  PostgreSQL `pg_restore --list` or internal extraction-free Forgejo validation,
+  a fresh challenge-bound commit acknowledgement and no-overwrite publication.
+  Failures after acknowledgement retain the durable partial for local recovery.
+- Paired [English](docs/en/fixed-export.md) and
+  [Brazilian Portuguese](docs/pt-br/fixed-export.md) fixed-export operator guides.
+
+### Fixed
+
+- Filecopy success summaries now correctly name SHA-256 integrity verification.
+- Transport shutdown closes live channel handles and pending opens. Saturated
+  receive channels cannot leave the transport reader blocked indefinitely;
+  close delivery preserves already-decoded data ordering.
+- Canceled channel opens are closed when late successful replies arrive, without
+  closing unrelated channels. Dropping the last mux owner cancels its pumps.
+- PTY teardown handles peer disconnects and canonical input waits. Linux
+  cleanup uses pidfds to terminate PTY-session members, including jobs in
+  separate process groups; it does not claim to reap processes that deliberately
+  escape into a new session. Session cancellation removes forwarded-agent
+  listeners and terminates their accepted forwarding connections.
+- Current READMEs now describe SHA-256 identity fingerprints, default-enabled
+  PTY builds, current Linux installation and client verbosity correctly.
+- Removed the reusable sprint prompt from published source documentation.
+  Release-process and claims guidance remains in `CONTRIBUTING.md`.
+- Fixed-export receive deadlines remain enforced even when buffered data can
+  complete without yielding to the timeout task.
+
+### Release inputs
+
+`Cargo.lock` is now tracked and `rust-toolchain.toml` selects Rust 1.93.0.
+Dependency changes must update the lockfile deliberately; release checks use
+locked resolution.
+
+### Compatibility and operational scope
+
+Existing identity keys and trust files remain usable. Upgrade both endpoints
+before using the new fixed-export channel. General-purpose deployments retain
+fixed exports disabled; enabling the new mode requires a separate configured
+service. The channel's `v2` suffix identifies its own application codec and does
+not replace the existing opt-in protocol-v2 handshake negotiation.
+
+The shipped PostgreSQL helper requires an actual ELF `pg_dump` at its compiled
+path; Debian's wrapper script is rejected. Forgejo exports intentionally omit
+sensitive configuration and database files and are not complete backups by
+themselves. No new throughput, external-audit or formal-proof claim is made.
+
 ## v4.3.0 — 2026-07-24
 
 **Client UX release: quiet-by-default connections and an

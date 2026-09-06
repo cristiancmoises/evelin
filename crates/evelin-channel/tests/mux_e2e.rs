@@ -99,11 +99,7 @@ async fn mux_open_send_close() {
         .await
         .unwrap();
 
-    let success = client_handle
-        .reply_rx
-        .recv()
-        .await
-        .expect("reply for exec");
+    let success = client_handle.reply_rx.recv().await.expect("reply for exec");
     assert!(success);
 
     // Read until close.
@@ -124,7 +120,7 @@ async fn mux_open_send_close() {
     assert_eq!(exit.code, 0);
 
     // Wait for close signal from peer.
-    let _ = client_handle.closed_rx.await;
+    let _ = (&mut client_handle.closed_rx).await;
 
     server_loop.await.unwrap();
 }
@@ -135,8 +131,7 @@ async fn mux_open_rejected() {
     let (c, d) = duplex(64 * 1024);
     let (cs, sr, ss, cr) = make_test_aead_pair();
 
-    let (client, _, _ct) =
-        Mux::spawn(RecordSender::new(a, cs), RecordReceiver::new(d, cr));
+    let (client, _, _ct) = Mux::spawn(RecordSender::new(a, cs), RecordReceiver::new(d, cr));
     let (server, mut server_inbound, _st) =
         Mux::spawn(RecordSender::new(c, ss), RecordReceiver::new(b, sr));
 
@@ -172,8 +167,7 @@ async fn mux_concurrent_channels_demux_correctly() {
     let (c, d) = duplex(256 * 1024);
     let (cs, sr, ss, cr) = make_test_aead_pair();
 
-    let (client, _, _ct) =
-        Mux::spawn(RecordSender::new(a, cs), RecordReceiver::new(d, cr));
+    let (client, _, _ct) = Mux::spawn(RecordSender::new(a, cs), RecordReceiver::new(d, cr));
     let (server, mut server_inbound, _st) =
         Mux::spawn(RecordSender::new(c, ss), RecordReceiver::new(b, sr));
 
@@ -205,22 +199,20 @@ async fn mux_concurrent_channels_demux_correctly() {
     let collect = |mut h: evelin_channel::ChannelHandle, want: &'static [u8]| {
         async move {
             let mut bytes = Vec::new();
-            // Bound the drain with the closed signal so the test
-            // cannot hang on a missed EOF.
-            tokio::select! {
-                _ = async {
-                    while let Some(chunk) = h.data_rx.recv().await {
-                        assert!(chunk == want, "wrong chunk on channel; got {chunk:?} want {want:?}");
-                        bytes.extend_from_slice(&chunk);
-                    }
-                } => {}
-                _ = &mut h.closed_rx => {
-                    while let Ok(chunk) = h.data_rx.try_recv() {
-                        assert!(chunk == want, "wrong chunk on channel; got {chunk:?} want {want:?}");
-                        bytes.extend_from_slice(&chunk);
-                    }
+            // Close reports protocol closure immediately; complete
+            // delivery is represented by data_rx reaching None after
+            // its bounded forwarding queue has drained.
+            tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                while let Some(chunk) = h.data_rx.recv().await {
+                    assert!(
+                        chunk == want,
+                        "wrong chunk on channel; got {chunk:?} want {want:?}"
+                    );
+                    bytes.extend_from_slice(&chunk);
                 }
-            }
+            })
+            .await
+            .expect("channel data drain timed out");
             bytes
         }
     };
@@ -268,7 +260,10 @@ async fn negotiated_small_frame_fragments_data_and_rejects_big_request() {
     let (client, _ci, _ct) = Mux::spawn(c_send, c_recv);
     let (server, mut server_inbound, _st) = Mux::spawn(s_send, s_recv);
 
-    // Server: accept, then read until 100 KiB arrived; echo length.
+    // Server: accept and retain the complete handle while the client
+    // verifies that a rejected oversized request did not damage this
+    // same logical channel.
+    let (payload_tx, payload_rx) = tokio::sync::oneshot::channel();
     let server_clone = server.clone();
     let server_loop = tokio::spawn(async move {
         let inbound = server_inbound.recv().await.expect("inbound open");
@@ -288,7 +283,8 @@ async fn negotiated_small_frame_fragments_data_and_rejects_big_request() {
             );
             got.extend_from_slice(&chunk);
         }
-        got
+        payload_tx.send(got).expect("report fragmented payload");
+        handle.data_rx.recv().await.expect("post-rejection data")
     });
 
     let handle = client
@@ -303,9 +299,12 @@ async fn negotiated_small_frame_fragments_data_and_rejects_big_request() {
         .await
         .expect("send_data must fragment to the live frame budget");
 
-    let got = server_loop.await.unwrap();
+    let got = payload_rx.await.expect("fragmented payload result");
     assert_eq!(got.len(), payload.len());
-    assert_eq!(got, payload, "fragmented stream must reassemble byte-identically");
+    assert_eq!(
+        got, payload,
+        "fragmented stream must reassemble byte-identically"
+    );
 
     // b) a legal-size (< MAX_PARAM_LEN) request that exceeds the
     // negotiated frame: fails ITS OWN call, gracefully.
@@ -324,4 +323,481 @@ async fn negotiated_small_frame_fragments_data_and_rejects_big_request() {
         .send_data(handle.local_id, b"still alive")
         .await
         .expect("connection must survive a rejected oversized request");
+    assert_eq!(server_loop.await.unwrap(), b"still alive");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn transport_read_eof_closes_every_live_channel_handle() {
+    let (client_to_server, server_from_client) = duplex(64 * 1024);
+    let (server_to_client, client_from_server) = duplex(64 * 1024);
+    let (cs, sr, ss, cr) = make_test_aead_pair();
+
+    let (client, _client_inbound, client_tasks) = Mux::spawn(
+        RecordSender::new(client_to_server, cs),
+        RecordReceiver::new(client_from_server, cr),
+    );
+    let (server, mut server_inbound, server_tasks) = Mux::spawn(
+        RecordSender::new(server_to_client, ss),
+        RecordReceiver::new(server_from_client, sr),
+    );
+
+    let server_clone = server.clone();
+    let accept = tokio::spawn(async move {
+        let inbound = server_inbound.recv().await.expect("inbound open");
+        server_clone
+            .accept_inbound(inbound.peer_id, vec![])
+            .await
+            .expect("accept")
+    });
+    let client_handle = client.open("session", vec![]).await.expect("open");
+    let mut server_handle = accept.await.expect("accept task");
+
+    // Simulate the client process/transport disappearing without a
+    // logical Eof or Close message. Aborting both client pumps drops
+    // both in-memory transport halves.
+    client_tasks.reader.abort();
+    client_tasks.writer.abort();
+    let _ = client_tasks.reader.await;
+    let _ = client_tasks.writer.await;
+    drop(client_handle);
+    drop(client);
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        &mut server_handle.closed_rx,
+    )
+    .await
+    .expect("transport EOF did not close live channel")
+    .expect("closed signal sender disappeared");
+    assert!(server_handle.data_rx.recv().await.is_none());
+    assert!(server_handle.request_rx.recv().await.is_none());
+    assert!(server_handle.reply_rx.recv().await.is_none());
+
+    server_tasks.reader.abort();
+    server_tasks.writer.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn write_side_or_coordinated_transport_shutdown_closes_every_live_channel_handle() {
+    let (client_to_server, server_from_client) = duplex(64 * 1024);
+    let (server_to_client, client_from_server) = duplex(64 * 1024);
+    let (cs, sr, ss, cr) = make_test_aead_pair();
+
+    let (client, _client_inbound, client_tasks) = Mux::spawn(
+        RecordSender::new(client_to_server, cs),
+        RecordReceiver::new(client_from_server, cr),
+    );
+    let (server, mut server_inbound, mut server_tasks) = Mux::spawn(
+        RecordSender::new(server_to_client, ss),
+        RecordReceiver::new(server_from_client, sr),
+    );
+
+    let server_clone = server.clone();
+    let accept = tokio::spawn(async move {
+        let inbound = server_inbound.recv().await.expect("inbound open");
+        server_clone
+            .accept_inbound(inbound.peer_id, vec![])
+            .await
+            .expect("accept")
+    });
+    let client_handle = client.open("session", vec![]).await.expect("open");
+    let mut server_handle = accept.await.expect("accept task");
+
+    // Drop only the peer's read half. Its write half remains alive,
+    // so the server cannot rely on read EOF to wake the channel.
+    client_tasks.reader.abort();
+    let _ = client_tasks.reader.await;
+    let send_result = server
+        .send_data(server_handle.local_id, b"force write failure")
+        .await;
+    if let Err(error) = send_result {
+        assert!(
+            matches!(error, MuxError::WriterDead),
+            "unexpected coordinated-shutdown send error: {error:?}"
+        );
+    }
+
+    let _writer_result =
+        tokio::time::timeout(std::time::Duration::from_secs(2), &mut server_tasks.writer)
+            .await
+            .expect("writer did not observe peer read-half loss")
+            .expect("writer task panicked");
+    // The peer reader's cancellation guard can close its sibling
+    // writer first, letting our reader observe EOF and cooperatively
+    // cancel this writer with Ok. A direct write failure returns Err.
+    // Both are valid terminal transport outcomes.
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        &mut server_handle.closed_rx,
+    )
+    .await
+    .expect("transport write error did not close live channel")
+    .expect("closed signal sender disappeared");
+
+    drop(client_handle);
+    drop(client);
+    client_tasks.writer.abort();
+    server_tasks.reader.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn delayed_accept_cannot_reopen_a_transport_already_closed() {
+    let (client_to_server, server_from_client) = duplex(64 * 1024);
+    let (server_to_client, client_from_server) = duplex(64 * 1024);
+    let (cs, sr, ss, cr) = make_test_aead_pair();
+
+    let (client, _client_inbound, client_tasks) = Mux::spawn(
+        RecordSender::new(client_to_server, cs),
+        RecordReceiver::new(client_from_server, cr),
+    );
+    let (server, mut server_inbound, mut server_tasks) = Mux::spawn(
+        RecordSender::new(server_to_client, ss),
+        RecordReceiver::new(server_from_client, sr),
+    );
+
+    let opener = client.clone();
+    let pending_open = tokio::spawn(async move { opener.open("session", vec![]).await });
+    let inbound = server_inbound.recv().await.expect("inbound open");
+
+    // Let the application retain the queued InboundOpen while the
+    // complete peer transport disappears. Once reader_loop marks the
+    // mux closed, a late accept must not create a fresh ChannelEntry.
+    client_tasks.reader.abort();
+    client_tasks.writer.abort();
+    let _ = client_tasks.reader.await;
+    let _ = client_tasks.writer.await;
+    drop(client);
+    tokio::time::timeout(std::time::Duration::from_secs(2), &mut server_tasks.reader)
+        .await
+        .expect("server reader did not observe transport loss")
+        .expect("server reader task panicked")
+        .expect("server reader returned an unexpected error");
+
+    let error = server
+        .accept_inbound(inbound.peer_id, vec![])
+        .await
+        .expect_err("closed transport accepted a delayed channel");
+    assert!(matches!(error, MuxError::WriterDead));
+
+    pending_open.abort();
+    let _ = pending_open.await;
+    server_tasks.writer.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn saturated_channel_cannot_block_the_transport_reader_forever() {
+    let (client_to_server, server_from_client) = duplex(64 * 1024);
+    let (server_to_client, client_from_server) = duplex(64 * 1024);
+    let (cs, sr, ss, cr) = make_test_aead_pair();
+
+    let (client, _client_inbound, client_tasks) = Mux::spawn(
+        RecordSender::new(client_to_server, cs),
+        RecordReceiver::new(client_from_server, cr),
+    );
+    let (server, mut server_inbound, mut server_tasks) = Mux::spawn(
+        RecordSender::new(server_to_client, ss),
+        RecordReceiver::new(server_from_client, sr),
+    );
+
+    let first_opener = client.clone();
+    let first_open = tokio::spawn(async move { first_opener.open("session", vec![]).await });
+    let inbound = server_inbound.recv().await.expect("first inbound open");
+    let mut server_handle = server
+        .accept_inbound(inbound.peer_id, vec![])
+        .await
+        .expect("accept first channel");
+    let client_handle = first_open
+        .await
+        .expect("first open task")
+        .expect("open first channel");
+
+    // Keep request_rx alive without draining it. The ninth request
+    // exceeds its per-channel capacity. Only this channel should be
+    // closed; the sole transport reader and unrelated channels must
+    // continue making progress.
+    for _ in 0..9 {
+        if client
+            .send_request(client_handle.local_id, "window-change", false, vec![])
+            .await
+            .is_err()
+        {
+            break;
+        }
+    }
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        &mut server_handle.closed_rx,
+    )
+    .await
+    .expect("channel saturation did not close the offending channel")
+    .expect("closed signal sender disappeared");
+    assert!(
+        !server_tasks.reader.is_finished(),
+        "one saturated channel terminated the transport reader"
+    );
+
+    let second_opener = client.clone();
+    let second_open = tokio::spawn(async move { second_opener.open("session", vec![]).await });
+    let inbound = server_inbound.recv().await.expect("second inbound open");
+    let mut second_server_handle = server
+        .accept_inbound(inbound.peer_id, vec![])
+        .await
+        .expect("accept second channel");
+    let second_client_handle = second_open
+        .await
+        .expect("second open task")
+        .expect("open second channel");
+    client
+        .send_data(second_client_handle.local_id, b"still alive")
+        .await
+        .expect("send on unrelated channel");
+    let data = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        second_server_handle.data_rx.recv(),
+    )
+    .await
+    .expect("unrelated channel stalled")
+    .expect("unrelated channel closed");
+    assert_eq!(data, b"still alive");
+
+    drop(client_handle);
+    drop(second_client_handle);
+    drop(client);
+    client_tasks.reader.abort();
+    client_tasks.writer.abort();
+    let _ = client_tasks.reader.await;
+    let _ = client_tasks.writer.await;
+    tokio::time::timeout(std::time::Duration::from_secs(2), &mut server_tasks.reader)
+        .await
+        .expect("transport EOF remained hidden after channel saturation")
+        .expect("server reader task panicked")
+        .expect("server reader returned an unexpected error");
+    tokio::time::timeout(std::time::Duration::from_secs(2), &mut server_tasks.writer)
+        .await
+        .expect("reader shutdown did not cancel the sibling writer")
+        .expect("server writer task panicked")
+        .expect("server writer returned an unexpected error");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dropping_the_last_mux_owner_cancels_both_transport_pumps() {
+    let (outbound, _peer_reader) = duplex(64 * 1024);
+    let (_peer_writer, inbound) = duplex(64 * 1024);
+    let (send_aead, _, _, recv_aead) = make_test_aead_pair();
+    let (mux, inbound_opens, mut tasks) = Mux::spawn(
+        RecordSender::new(outbound, send_aead),
+        RecordReceiver::new(inbound, recv_aead),
+    );
+
+    // Keep both peer transport halves alive. Pump completion must be
+    // caused by local ownership ending, not by a synthetic peer EOF.
+    drop(inbound_opens);
+    drop(mux);
+    tokio::time::timeout(std::time::Duration::from_secs(2), &mut tasks.writer)
+        .await
+        .expect("last Mux drop left the writer pump detached")
+        .expect("writer task panicked")
+        .expect("writer returned an unexpected error");
+    tokio::time::timeout(std::time::Duration::from_secs(2), &mut tasks.reader)
+        .await
+        .expect("writer shutdown did not cancel the reader pump")
+        .expect("reader task panicked")
+        .expect("reader returned an unexpected error");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn aborting_both_mux_pumps_closes_retained_channels_and_mux_state() {
+    let (client_to_server, server_from_client) = duplex(64 * 1024);
+    let (server_to_client, client_from_server) = duplex(64 * 1024);
+    let (cs, sr, ss, cr) = make_test_aead_pair();
+    let (client, _client_inbound, client_tasks) = Mux::spawn(
+        RecordSender::new(client_to_server, cs),
+        RecordReceiver::new(client_from_server, cr),
+    );
+    let (server, mut server_inbound, _server_tasks) = Mux::spawn(
+        RecordSender::new(server_to_client, ss),
+        RecordReceiver::new(server_from_client, sr),
+    );
+
+    let opener = client.clone();
+    let open = tokio::spawn(async move { opener.open("session", vec![]).await });
+    let inbound = server_inbound.recv().await.expect("inbound open");
+    let _server_handle = server
+        .accept_inbound(inbound.peer_id, vec![])
+        .await
+        .expect("accept channel");
+    let mut client_handle = open.await.expect("open task").expect("open channel");
+
+    client_tasks.reader.abort();
+    client_tasks.writer.abort();
+    let _ = client_tasks.reader.await;
+    let _ = client_tasks.writer.await;
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        &mut client_handle.closed_rx,
+    )
+    .await
+    .expect("aborted pumps stranded retained channel")
+    .expect("closed signal sender disappeared");
+    assert!(matches!(
+        client
+            .send_data(client_handle.local_id, b"after abort")
+            .await,
+        Err(MuxError::WriterDead)
+    ));
+    assert!(matches!(
+        client.open("after-abort", vec![]).await,
+        Err(MuxError::WriterDead)
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn orderly_close_cannot_overtake_already_decoded_data() {
+    const RECORDS: usize = 128;
+    let (client_to_server, server_from_client) = duplex(256 * 1024);
+    let (server_to_client, client_from_server) = duplex(256 * 1024);
+    let (cs, sr, ss, cr) = make_test_aead_pair();
+    let (client, _client_inbound, _client_tasks) = Mux::spawn(
+        RecordSender::new(client_to_server, cs),
+        RecordReceiver::new(client_from_server, cr),
+    );
+    let (server, mut server_inbound, _server_tasks) = Mux::spawn(
+        RecordSender::new(server_to_client, ss),
+        RecordReceiver::new(server_from_client, sr),
+    );
+
+    let opener = client.clone();
+    let open = tokio::spawn(async move { opener.open("session", vec![]).await });
+    let inbound = server_inbound.recv().await.expect("inbound open");
+    let mut server_handle = server
+        .accept_inbound(inbound.peer_id, vec![])
+        .await
+        .expect("accept");
+    let client_handle = open.await.expect("open task").expect("open");
+
+    for sequence in 0..RECORDS {
+        client
+            .send_data(client_handle.local_id, &(sequence as u32).to_be_bytes())
+            .await
+            .expect("queue ordered data");
+    }
+    client
+        .send_eof(client_handle.local_id)
+        .await
+        .expect("queue EOF");
+    client
+        .send_close(client_handle.local_id)
+        .await
+        .expect("queue Close");
+
+    // A later Open cannot reach the server application until the
+    // preceding Data, EOF, and Close records have all been decoded.
+    // Keep the first data receiver paused while that proves the
+    // orderly-close worker is blocked behind its full bounded queue.
+    let probe_opener = client.clone();
+    let probe_open = tokio::spawn(async move { probe_opener.open("probe", vec![]).await });
+    let probe = server_inbound.recv().await.expect("probe inbound open");
+    assert_eq!(server_handle.data_rx.len(), 32);
+    server
+        .reject_inbound(probe.peer_id, 4, "probe complete")
+        .await
+        .expect("reject probe");
+    assert!(matches!(
+        probe_open.await.expect("probe open task"),
+        Err(MuxError::OpenRejected(_))
+    ));
+
+    // closed_rx reports the peer's Close immediately; it must not be
+    // held hostage by an application that has not started draining
+    // its bounded data queue.
+    tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        &mut server_handle.closed_rx,
+    )
+    .await
+    .expect("Close signal waited for unread data")
+    .expect("closed signal sender disappeared");
+
+    // Advance past the former five-second worker-abort deadline. An
+    // orderly Close must retain all bounded, already-decoded Data even
+    // when the application has not started draining yet.
+    tokio::time::advance(std::time::Duration::from_secs(6)).await;
+    tokio::task::yield_now().await;
+
+    let mut received = Vec::new();
+    while let Some(data) = server_handle.data_rx.recv().await {
+        received.push(u32::from_be_bytes(data.try_into().expect("u32 record")));
+    }
+    assert_eq!(received, (0..RECORDS as u32).collect::<Vec<_>>());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn canceled_open_is_closed_after_late_open_ok_without_harming_transport() {
+    let (client_to_server, server_from_client) = duplex(64 * 1024);
+    let (server_to_client, client_from_server) = duplex(64 * 1024);
+    let (cs, sr, ss, cr) = make_test_aead_pair();
+    let (client, _client_inbound, _client_tasks) = Mux::spawn(
+        RecordSender::new(client_to_server, cs),
+        RecordReceiver::new(client_from_server, cr),
+    );
+    let (server, mut server_inbound, _server_tasks) = Mux::spawn(
+        RecordSender::new(server_to_client, ss),
+        RecordReceiver::new(server_from_client, sr),
+    );
+
+    let canceled_opener = client.clone();
+    let canceled_open = tokio::spawn(async move { canceled_opener.open("canceled", vec![]).await });
+    let canceled_inbound = server_inbound.recv().await.expect("canceled inbound open");
+
+    // Receiving InboundOpen proves the peer committed the Open record.
+    // Cancel before the corresponding OpenOk exists, exercising the
+    // pending-open tombstone and late Close path.
+    canceled_open.abort();
+    assert!(
+        canceled_open
+            .await
+            .expect_err("open task was not canceled")
+            .is_cancelled()
+    );
+    let mut late_handle = server
+        .accept_inbound(canceled_inbound.peer_id, vec![])
+        .await
+        .expect("late accept");
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        &mut late_handle.closed_rx,
+    )
+    .await
+    .expect("late OpenOk was not answered with Close")
+    .expect("closed signal sender disappeared");
+
+    // The cancellation is channel-local. A subsequent channel must
+    // still open and carry data on the same transport.
+    let live_opener = client.clone();
+    let live_open = tokio::spawn(async move { live_opener.open("live", vec![]).await });
+    let live_inbound = server_inbound.recv().await.expect("live inbound open");
+    let mut live_server_handle = server
+        .accept_inbound(live_inbound.peer_id, vec![])
+        .await
+        .expect("accept live channel");
+    let live_client_handle = live_open
+        .await
+        .expect("live open task")
+        .expect("open live channel");
+    client
+        .send_data(live_client_handle.local_id, b"still alive")
+        .await
+        .expect("send live data");
+    assert_eq!(
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            live_server_handle.data_rx.recv(),
+        )
+        .await
+        .expect("live channel stalled")
+        .expect("live channel closed"),
+        b"still alive"
+    );
 }

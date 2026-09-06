@@ -22,17 +22,17 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use evelin_channel::params::ForwardedTcpip;
 use evelin_channel::Mux;
+use evelin_channel::params::ForwardedTcpip;
 use evelin_core::Result as CoreResult;
-use evelin_crypto::{sig, SigSecretKey};
+use evelin_crypto::{SigSecretKey, sig};
 use evelin_handshake::{
-    ClientHandshake, ServerHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN,
+    ClientHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN, ServerHandshake,
 };
 use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::reverse_forward::{
-    encode_bind, handle_inbound_forwarded_tcpip_client, run_reverse_forward_server,
-    ReverseForwardPolicy, REVERSE_FORWARD_CHANNEL_TYPE,
+    REVERSE_FORWARD_CHANNEL_TYPE, ReverseForwardPolicy, encode_bind,
+    handle_inbound_forwarded_tcpip_client, run_reverse_forward_server,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -133,9 +133,7 @@ async fn reverse_forward_round_trip_over_real_tcp() {
                     let _ = run_reverse_forward_server(mux2, handle, h, port, &p).await;
                 });
             } else {
-                let _ = mux
-                    .reject_inbound(open.peer_id, 3, "not expected")
-                    .await;
+                let _ = mux.reject_inbound(open.peer_id, 3, "not expected").await;
                 drop(open.reply);
             }
         }
@@ -199,7 +197,10 @@ async fn reverse_forward_round_trip_over_real_tcp() {
 
     // ---- 6. Open the reverse-forward control channel
     let _ctrl = mux
-        .open(REVERSE_FORWARD_CHANNEL_TYPE, encode_bind("127.0.0.1", bind_port))
+        .open(
+            REVERSE_FORWARD_CHANNEL_TYPE,
+            encode_bind("127.0.0.1", bind_port),
+        )
         .await
         .expect("open control channel");
 

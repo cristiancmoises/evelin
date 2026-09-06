@@ -24,14 +24,12 @@
 
 //! Evelin key storage.
 
-mod wrap;
-pub mod known_hosts;
 pub mod ct_match;
-pub use known_hosts::{KnownHost, KnownHosts, KnownHostsError};
+pub mod known_hosts;
+mod wrap;
 pub use ct_match::FingerprintAllowList;
-pub use wrap::{
-    load_identity_file_passphrase, write_identity_file_passphrase, WrapParams,
-};
+pub use known_hosts::{KnownHost, KnownHosts, KnownHostsError};
+pub use wrap::{WrapParams, load_identity_file_passphrase, write_identity_file_passphrase};
 
 #[cfg(test)]
 pub(crate) mod test_support {
@@ -69,7 +67,7 @@ use std::io::Write;
 use std::path::Path;
 
 use evelin_core::{Error, Result};
-use evelin_crypto::{SigPublicKey, SigSecretKey, ML_DSA_87_PK_LEN};
+use evelin_crypto::{ML_DSA_87_PK_LEN, SigPublicKey, SigSecretKey};
 
 const IDENTITY_HEADER: &str = "evelin-identity v1";
 const AUTHORIZED_HEADER: &str = "# evelin-authorized-keys v1";
@@ -220,17 +218,17 @@ pub fn load_identity_file(path: &Path) -> Result<SigSecretKey> {
     enforce_secure_perms(path)?;
     let s = fs::read_to_string(path)?;
     let mut lines = s.lines();
-    let header = lines.next().ok_or(Error::Config(
-        "identity file: missing header".into(),
-    ))?;
+    let header = lines
+        .next()
+        .ok_or(Error::Config("identity file: missing header".into()))?;
     if header.trim() != IDENTITY_HEADER {
         return Err(Error::Config(format!(
             "identity file: bad header: {header:?}"
         )));
     }
-    let seed_hex = lines.next().ok_or(Error::Config(
-        "identity file: missing seed line".into(),
-    ))?;
+    let seed_hex = lines
+        .next()
+        .ok_or(Error::Config("identity file: missing seed line".into()))?;
     let seed_vec = hex::decode(seed_hex.trim())
         .map_err(|_| Error::Config("identity file: seed not valid hex".into()))?;
     if seed_vec.len() != 32 {
@@ -386,7 +384,6 @@ impl AuthorizedKeys {
         }
         hit.unwrap_u8() == 1
     }
-
 }
 
 impl std::fmt::Display for AuthorizedKeys {
@@ -577,11 +574,7 @@ mod tests {
     fn authorized_keys_rejects_bad_hex() {
         let dir = tempdir();
         let path = dir.path().join("bad");
-        std::fs::write(
-            &path,
-            "# evelin-authorized-keys v1\nzzznotdec  comment\n",
-        )
-        .unwrap();
+        std::fs::write(&path, "# evelin-authorized-keys v1\nzzznotdec  comment\n").unwrap();
         let res = AuthorizedKeys::load(&path);
         assert!(matches!(res, Err(Error::Config(_))));
     }
@@ -602,8 +595,7 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode =
-                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
         }
     }
@@ -676,14 +668,12 @@ mod tests {
         let sub = dir.path().join("ro");
         std::fs::create_dir(&sub).unwrap();
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o555))
-            .unwrap();
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o555)).unwrap();
         let path = sub.join("id");
         let sk = evelin_crypto::sig::generate_keypair_os();
         let res = write_identity_file(&path, &sk);
         // Restore writable for tempdir cleanup.
-        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755))
-            .unwrap();
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(res.is_err(), "must fail when tmp open fails");
         // Destination must NOT have been created.
         assert!(!path.exists());

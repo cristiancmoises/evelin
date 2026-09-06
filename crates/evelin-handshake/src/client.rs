@@ -6,10 +6,10 @@ use evelin_core::{Direction, Error, Result, Transcript, transcript_label};
 use evelin_crypto::{
     Aead, KemDecapKey, SigPublicKey, SigSecretKey, derive_session_keys, kem, os_rng,
 };
-use evelin_negotiation::{negotiate, Capabilities, Negotiated};
+use evelin_negotiation::{Capabilities, Negotiated, negotiate};
 
-use crate::messages::{Finish, HelloClient, HelloServer};
 use crate::HandshakeOutput;
+use crate::messages::{Finish, HelloClient, HelloServer};
 
 /// Authorize a server's verifying-key fingerprint. The closure
 /// is called with the SHA-256 of the encoded ML-DSA-87

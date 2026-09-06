@@ -33,9 +33,7 @@ fn main() -> std::process::ExitCode {
     // probe we duplicate the small surface area we need.
     #[cfg(target_os = "linux")]
     {
-        use seccompiler::{
-            SeccompAction, SeccompFilter, SeccompRule, TargetArch,
-        };
+        use seccompiler::{SeccompAction, SeccompFilter, SeccompRule, TargetArch};
         use std::collections::BTreeMap;
 
         let action = match mode_str.as_str() {
@@ -53,18 +51,14 @@ fn main() -> std::process::ExitCode {
         let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
         rules.insert(165, Vec::new());
 
-        let filter = match SeccompFilter::new(
-            rules,
-            SeccompAction::Allow,
-            action,
-            TargetArch::x86_64,
-        ) {
-            Ok(f) => f,
-            Err(e) => {
-                eprintln!("filter build: {e}");
-                return ExitCode::from(1);
-            }
-        };
+        let filter =
+            match SeccompFilter::new(rules, SeccompAction::Allow, action, TargetArch::x86_64) {
+                Ok(f) => f,
+                Err(e) => {
+                    eprintln!("filter build: {e}");
+                    return ExitCode::from(1);
+                }
+            };
         let prog: seccompiler::BpfProgram = match filter.try_into() {
             Ok(p) => p,
             Err(e) => {

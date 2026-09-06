@@ -24,7 +24,7 @@
 #![forbid(unsafe_code)]
 
 #[cfg(target_os = "linux")]
-use rustix::fs::{openat2, Mode, OFlags, ResolveFlags};
+use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
 #[cfg(target_os = "linux")]
 use std::os::fd::OwnedFd;
 use std::path::Path;
@@ -52,10 +52,7 @@ pub fn open_beneath_create_excl(
     let mode = Mode::from_bits_truncate(mode_octal);
 
     openat2(&root_fd, relative, oflags, mode, resolve).map_err(|e| {
-        std::io::Error::other(format!(
-            "openat2(create) {}: {e:?}",
-            relative.display()
-        ))
+        std::io::Error::other(format!("openat2(create) {}: {e:?}", relative.display()))
     })
 }
 
@@ -70,12 +67,8 @@ pub fn open_beneath_read(root: &Path, relative: &Path) -> std::io::Result<OwnedF
 
     let resolve = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_MAGICLINKS;
     let oflags = OFlags::RDONLY | OFlags::CLOEXEC;
-    openat2(&root_fd, relative, oflags, Mode::empty(), resolve).map_err(|e| {
-        std::io::Error::other(format!(
-            "openat2(read) {}: {e:?}",
-            relative.display()
-        ))
-    })
+    openat2(&root_fd, relative, oflags, Mode::empty(), resolve)
+        .map_err(|e| std::io::Error::other(format!("openat2(read) {}: {e:?}", relative.display())))
 }
 
 /// Returns true if `openat2(RESOLVE_BENEATH)` is available on
@@ -146,7 +139,10 @@ mod tests {
         let root = dir.path().to_path_buf();
         let traversal = Path::new("../escape.bin");
         let res = open_beneath_create_excl(&root, traversal, 0o600);
-        assert!(res.is_err(), "../-traversal must fail under RESOLVE_BENEATH");
+        assert!(
+            res.is_err(),
+            "../-traversal must fail under RESOLVE_BENEATH"
+        );
     }
 
     #[test]
@@ -160,11 +156,10 @@ mod tests {
         // Create a symlink inside root that points outside.
         std::os::unix::fs::symlink("/etc", root.join("etc-link")).unwrap();
         // Try to open root/etc-link/passwd via the strict path.
-        let res = open_beneath_create_excl(
-            &root,
-            Path::new("etc-link/passwd"),
-            0o600,
+        let res = open_beneath_create_excl(&root, Path::new("etc-link/passwd"), 0o600);
+        assert!(
+            res.is_err(),
+            "symlink in path must fail under RESOLVE_NO_SYMLINKS"
         );
-        assert!(res.is_err(), "symlink in path must fail under RESOLVE_NO_SYMLINKS");
     }
 }

@@ -11,7 +11,7 @@ v1, escrita contra a versão de fio `0x01`).
 
 ## Layout do workspace
 
-O workspace Cargo tem 19 crates membros sob `crates/`:
+O workspace Cargo tem 20 crates membros sob `crates/`:
 
 | Crate | Papel |
 |---|---|
@@ -23,7 +23,7 @@ O workspace Cargo tem 19 crates membros sob `crates/`:
 | `evelin-negotiation` | Negociação de capacidades v4 vinculada ao transcript para o protocolo v2 (resistente a downgrade por construção). |
 | `evelin-record` | Camada de record: enquadramento com prefixo de comprimento sobre um AEAD autenticado, com ratcheting de chaves com forward secrecy. |
 | `evelin-channel` | Camada de multiplexação de canais: sessões, encaminhamento de portas, encaminhamento de agente sobre um único fluxo de record. |
-| `evelin-session` | Handlers de canal de sessão/exec/PTY/forward/filecopy construídos sobre `evelin-channel`. |
+| `evelin-session` | Handlers de canal de sessão/exec/PTY/forward/filecopy/fixed-export construídos sobre `evelin-channel`. |
 | `evelin-ext` | Primitivas de fio puramente de dados para o bitfield de extensão v1.5+ e o texto puro do ticket de retomada de sessão. Sem I/O, sem cripto — separadas para que harnesses de fuzz e ferramentas de modelo formal possam depender delas sem puxar o `evelin-server`. |
 | `evelin-ticket` | Selagem/abertura de ticket de retomada de sessão: XChaCha20-Poly1305 sobre `evelin_ext::TicketPlaintext`, com descriptografia tolerante a rotação. |
 | `evelin-agent` | Daemon de agente: mantém chaves de identidade desbloqueadas em memória e assina sobre um socket Unix; expõe seu protocolo de fio como uma biblioteca. |
@@ -34,6 +34,7 @@ O workspace Cargo tem 19 crates membros sob `crates/`:
 | `evelin-hsm` | Backend HSM PKCS#11 para chaves de assinatura de release. |
 | `evelin-capi` | Wrapper de C ABI (`libevelin`); base para os SDKs de linguagem. |
 | `evelin-loom-tests` | Testes de intercalação baseados em Loom para primitivas de concorrência (compilados com `RUSTFLAGS='--cfg loom'`). |
+| `evelin-cell` | Primitivas de vínculo de contexto de célula pós-handshake e identidade delegada, com versão independente. |
 
 ## Camadas
 
@@ -306,3 +307,19 @@ Onde eles divergem:
         |                                           |
         +----> record layer + mux start on both sides <----+
 ```
+
+## Ciclo de exportação fixa (v4.4.0)
+
+O cliente Linux prepara arquivos de identidade/confiança fixados e um destino
+privado antes de aplicar Landlock e criar o runtime assíncrono. Um servidor
+dedicado admite o exportador identificado pela lista de identidades autorizadas,
+hash da definição, formato esperado e limite de concorrência, depois conecta a
+um produtor AF_UNIX local fixado. O receptor valida bytes e formato, sincroniza
+o inode parcial e troca confirmação de commit vinculada a um novo desafio
+antes de publicar sem substituição. Veja [exportações fixas](fixed-export.md).
+
+O encerramento do mux fecha receptores de canais e aberturas pendentes;
+aberturas canceladas são fechadas após respostas tardias. A limpeza da sessão
+gerencia seu grupo de processos PTY e listener/conexões de agente encaminhado,
+propagando o cancelamento do transporte a esses recursos. Essas mudanças de
+ciclo de vida também se aplicam às sessões comuns.

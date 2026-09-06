@@ -20,14 +20,14 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use evelin_channel::params::{DirectTcpip, ExecRequest, ExitStatus};
 use evelin_channel::Mux;
+use evelin_channel::params::{DirectTcpip, ExecRequest, ExitStatus};
 use evelin_core::Direction;
 use evelin_crypto::{Aead, AeadKey};
 use evelin_record::{RecordReceiver, RecordSender};
-use evelin_session::agent::{handle_inbound_agent_channel_client, AGENT_CHANNEL_TYPE};
-use evelin_session::exec::{handle_session_server, AllowList, SessionConfig};
-use evelin_session::forward::{handle_direct_tcpip_server, ForwardPolicy};
+use evelin_session::agent::{AGENT_CHANNEL_TYPE, handle_inbound_agent_channel_client};
+use evelin_session::exec::{AllowList, SessionConfig, handle_session_server};
+use evelin_session::forward::{ForwardPolicy, handle_direct_tcpip_server};
 use tokio::io::duplex;
 use tokio::net::{TcpListener, UnixListener};
 
@@ -42,18 +42,17 @@ fn make_aead_pair() -> (Aead, Aead, Aead, Aead) {
     )
 }
 
-fn wire_muxes() -> (Mux, tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>, Mux, tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>) {
+fn wire_muxes() -> (
+    Mux,
+    tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>,
+    Mux,
+    tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>,
+) {
     let (a, b) = duplex(256 * 1024);
     let (c, d) = duplex(256 * 1024);
     let (cs, sr, ss, cr) = make_aead_pair();
-    let (cmux, c_in, _ct) = Mux::spawn(
-        RecordSender::new(a, cs),
-        RecordReceiver::new(d, cr),
-    );
-    let (smux, s_in, _st) = Mux::spawn(
-        RecordSender::new(c, ss),
-        RecordReceiver::new(b, sr),
-    );
+    let (cmux, c_in, _ct) = Mux::spawn(RecordSender::new(a, cs), RecordReceiver::new(d, cr));
+    let (smux, s_in, _st) = Mux::spawn(RecordSender::new(c, ss), RecordReceiver::new(b, sr));
     (cmux, c_in, smux, s_in)
 }
 
@@ -92,16 +91,18 @@ async fn exec_real_echo_command() {
         .unwrap();
     assert!(handle.reply_rx.recv().await.unwrap());
 
-    // Drain output until close. Continue until BOTH the data
-    // stream is EOF *and* we've received the exit-status
-    // request (or closed_rx fires).
+    // Close reports protocol closure immediately. Continue until
+    // both data and request queues are fully drained; queued output
+    // and exit-status may still arrive after closed_rx becomes ready.
     let mut got = Vec::new();
     let mut exit_code: Option<i32> = None;
     let mut data_closed = false;
+    let mut requests_closed = false;
+    let mut close_seen = false;
     let deadline = tokio::time::sleep(Duration::from_secs(10));
     tokio::pin!(deadline);
 
-    while exit_code.is_none() || !data_closed {
+    while !data_closed || !requests_closed {
         tokio::select! {
             _ = &mut deadline => panic!("test timed out, got={:?} exit={:?}", got, exit_code),
             chunk = handle.data_rx.recv(), if !data_closed => {
@@ -110,26 +111,17 @@ async fn exec_real_echo_command() {
                     None => { data_closed = true; }
                 }
             }
-            req = handle.request_rx.recv() => {
-                if let Some(r) = req {
-                    if r.request_type == "exit-status" {
+            req = handle.request_rx.recv(), if !requests_closed => {
+                match req {
+                    Some(r) if r.request_type == "exit-status" => {
                         exit_code = Some(ExitStatus::decode(&r.params).unwrap().code);
                     }
+                    Some(_) => {}
+                    None => { requests_closed = true; }
                 }
             }
-            _ = &mut handle.closed_rx => {
-                // `exit-status`, EOF, and close travel on three
-                // separate channels with no cross-channel ordering,
-                // so `close` can be delivered before the already-sent
-                // `exit-status` request is drained. Drain any queued
-                // requests before breaking so the exit status is not
-                // lost to that race (previously an under-load flake).
-                while let Ok(r) = handle.request_rx.try_recv() {
-                    if r.request_type == "exit-status" {
-                        exit_code = Some(ExitStatus::decode(&r.params).unwrap().code);
-                    }
-                }
-                break;
+            _ = &mut handle.closed_rx, if !close_seen => {
+                close_seen = true;
             }
         }
     }
@@ -147,7 +139,13 @@ async fn exec_denied_by_allow_list() {
     let server_task = tokio::spawn(async move {
         let inbound = si.recv().await.unwrap();
         let handle = s.accept_inbound(inbound.peer_id, vec![]).await.unwrap();
-        let _ = handle_session_server(s, handle, AllowList::strict_default(), SessionConfig::default()).await;
+        let _ = handle_session_server(
+            s,
+            handle,
+            AllowList::strict_default(),
+            SessionConfig::default(),
+        )
+        .await;
     });
 
     let mut handle = client.open("session", vec![]).await.unwrap();
@@ -199,17 +197,11 @@ async fn local_forward_against_tcp_echo_server() {
         orig_host: "127.0.0.1".into(),
         orig_port: 49000,
     };
-    let mut handle = client
-        .open("direct-tcpip", target.encode())
-        .await
-        .unwrap();
+    let mut handle = client.open("direct-tcpip", target.encode()).await.unwrap();
 
     // Send some bytes over the channel; expect them echoed back.
     let payload: Vec<u8> = (0u8..200).cycle().take(7000).collect();
-    client
-        .send_data(handle.local_id, &payload)
-        .await
-        .unwrap();
+    client.send_data(handle.local_id, &payload).await.unwrap();
 
     // Read echo response from the channel data_rx.
     let mut got = Vec::new();
@@ -290,18 +282,12 @@ async fn agent_forward_unix_socket_round_trip() {
     let client_task = tokio::spawn(async move {
         let inbound = client_inbound.recv().await.unwrap();
         assert_eq!(inbound.channel_type, AGENT_CHANNEL_TYPE);
-        let handle = cmux
-            .accept_inbound(inbound.peer_id, vec![])
-            .await
-            .unwrap();
+        let handle = cmux.accept_inbound(inbound.peer_id, vec![]).await.unwrap();
         let _ = handle_inbound_agent_channel_client(cmux, handle, path_for_client).await;
     });
 
     // Server: open an agent-forwarding channel toward the client.
-    let mut server_handle = server
-        .open(AGENT_CHANNEL_TYPE, vec![])
-        .await
-        .unwrap();
+    let mut server_handle = server.open(AGENT_CHANNEL_TYPE, vec![]).await.unwrap();
 
     // Send "agent request" bytes; expect them echoed back.
     let payload = b"SSH2_AGENTC_REQUEST_IDENTITIES test payload".to_vec();

@@ -2,7 +2,7 @@
 
 This roadmap is directional, maintained by the maintainer, and items ship only when they pass the project's audit discipline — nothing lands ahead of its tests, its clippy/audit/deny gates, and an honest STATED-vs-PROVEN label.
 
-It carries **no dates and no version-number promises**. Every item below is grounded in an explicit statement already in this repository, and the grounding is cited next to it. If you want to check an item, read the cited file — it is the source of truth, not this page. Items with no such statement do not appear here, per the project's claims policy (see `docs/SPRINT_PROMPT.md`: never state what has not been verified).
+It carries **no dates and no version-number promises**. Every item below is grounded in an explicit statement already in this repository, and the grounding is cited next to it. If you want to check an item, read the cited file — it is the source of truth, not this page. Items with no such statement do not appear here, per the project's claims policy (see `CONTRIBUTING.md`: never state what has not been verified).
 
 ## Near term
 

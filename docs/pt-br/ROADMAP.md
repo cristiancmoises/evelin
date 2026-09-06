@@ -4,7 +4,7 @@
 
 Este roadmap é direcional, mantido pelo mantenedor, e os itens só são lançados quando passam pela disciplina de auditoria do projeto — nada é entregue antes de seus testes, de seus portões clippy/audit/deny e de um rótulo honesto DECLARADO-vs-PROVADO.
 
-Ele **não traz datas nem promessas de número de versão**. Cada item abaixo está fundamentado em uma declaração explícita já presente neste repositório, e a fundamentação é citada ao lado dele. Se você quiser conferir um item, leia o arquivo citado — ele é a fonte da verdade, não esta página. Itens sem tal declaração não aparecem aqui, conforme a política de afirmações do projeto (veja `docs/SPRINT_PROMPT.md`: nunca declare o que não foi verificado).
+Ele **não traz datas nem promessas de número de versão**. Cada item abaixo está fundamentado em uma declaração explícita já presente neste repositório, e a fundamentação é citada ao lado dele. Se você quiser conferir um item, leia o arquivo citado — ele é a fonte da verdade, não esta página. Itens sem tal declaração não aparecem aqui, conforme a política de afirmações do projeto (veja `CONTRIBUTING.md`: nunca declare o que não foi verificado).
 
 ## Curto prazo
 

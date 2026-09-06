@@ -37,10 +37,10 @@
 //! the fp to `redacted` to avoid leaking metadata about
 //! legitimate-but-failed clients.
 
+use parking_lot::Mutex;
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
-use parking_lot::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tracing::warn;
@@ -148,10 +148,7 @@ impl AuditLog {
                 let _ = std::fs::create_dir_all(parent);
             }
         }
-        let mut f = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)?;
+        let mut f = OpenOptions::new().create(true).append(true).open(&path)?;
         let bytes_written = f.seek(std::io::SeekFrom::End(0))?;
         Ok(Self {
             inner: Some(Inner {
@@ -258,7 +255,9 @@ impl AuditLog {
     ///
     /// Must be called from inside a tokio runtime context.
     pub fn start_async_writer(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
-        let Some(inner) = &self.inner else { return self };
+        let Some(inner) = &self.inner else {
+            return self;
+        };
         if inner.async_tx.get().is_some() {
             return self; // already started
         }
@@ -314,7 +313,10 @@ fn format_line(event: &AuditEvent<'_>, honeypot: bool, ts: u64) -> String {
             s.push_str("kind=rejected_rate ");
             push_kv(&mut s, "peer", peer);
         }
-        AuditEvent::RejectedBanned { peer, seconds_remaining } => {
+        AuditEvent::RejectedBanned {
+            peer,
+            seconds_remaining,
+        } => {
             s.push_str("kind=rejected_banned ");
             push_kv(&mut s, "peer", peer);
             s.push(' ');
@@ -330,7 +332,11 @@ fn format_line(event: &AuditEvent<'_>, honeypot: bool, ts: u64) -> String {
             s.push(' ');
             push_kv(&mut s, "fp", fp);
         }
-        AuditEvent::HandshakeFail { peer, error_class, fp } => {
+        AuditEvent::HandshakeFail {
+            peer,
+            error_class,
+            fp,
+        } => {
             s.push_str("kind=handshake_fail ");
             push_kv(&mut s, "peer", peer);
             s.push(' ');
@@ -348,7 +354,10 @@ fn format_line(event: &AuditEvent<'_>, honeypot: bool, ts: u64) -> String {
             s.push(' ');
             s.push_str(&format!("seconds={seconds}"));
         }
-        AuditEvent::BanImposed { peer, duration_seconds } => {
+        AuditEvent::BanImposed {
+            peer,
+            duration_seconds,
+        } => {
             s.push_str("kind=ban_imposed ");
             push_kv(&mut s, "peer", peer);
             s.push(' ');
@@ -461,11 +470,7 @@ mod tests {
 
     #[test]
     fn formats_simple_event() {
-        let s = format_line(
-            &AuditEvent::Accepted { peer: "1.2.3.4:5" },
-            false,
-            42,
-        );
+        let s = format_line(&AuditEvent::Accepted { peer: "1.2.3.4:5" }, false, 42);
         assert!(s.starts_with("ts=42 kind=accepted peer="), "got: {s:?}");
         assert!(s.ends_with('\n'));
         // peer needs quoting because it contains '='? No: '=' inside
@@ -476,7 +481,9 @@ mod tests {
     #[test]
     fn quotes_value_with_space() {
         let s = format_line(
-            &AuditEvent::Info { message: "hello world" },
+            &AuditEvent::Info {
+                message: "hello world",
+            },
             false,
             0,
         );
@@ -532,7 +539,9 @@ mod tests {
         let dir = tempdir().unwrap();
         let p = dir.path().join("a.log");
         let log = AuditLog::open(p.clone(), 1024 * 1024, 3, false).unwrap();
-        log.record(AuditEvent::Accepted { peer: "127.0.0.1:9" });
+        log.record(AuditEvent::Accepted {
+            peer: "127.0.0.1:9",
+        });
         log.record(AuditEvent::HandshakeOk {
             peer: "127.0.0.1:9",
             fp: "deadbeef",
@@ -587,8 +596,7 @@ mod tests {
         }
         drop(log);
         // .1 and .2 may exist; .3 must not.
-        assert!(!numbered(&p, 3).exists(),
-            "rotation kept too many archives");
+        assert!(!numbered(&p, 3).exists(), "rotation kept too many archives");
     }
 
     #[test]
@@ -626,11 +634,7 @@ mod tests {
 
     #[test]
     fn adversarial_empty_value_is_quoted() {
-        let s = format_line(
-            &AuditEvent::Info { message: "" },
-            false,
-            0,
-        );
+        let s = format_line(&AuditEvent::Info { message: "" }, false, 0);
         assert!(s.contains("msg=\"\""), "got {s:?}");
     }
 

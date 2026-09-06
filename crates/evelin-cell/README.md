@@ -1,5 +1,7 @@
 # Evelin Cell Extension
 
+[Português brasileiro](README.pt-BR.md)
+
 `evelin-cell` is a separately versioned, post-handshake extension for binding
 Security Ops OS cell policy to an authenticated Evelin session. Its current
 extension version is 1; the crate package version is 0.1.0.

@@ -45,6 +45,7 @@ confidence-threshold = 0.8
 exceptions = [
     { name = "evelin-agent",   allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-capi",    allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-cell",    allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-channel", allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-client",  allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-config",  allow = ["AGPL-3.0-or-later"] },

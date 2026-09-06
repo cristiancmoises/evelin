@@ -30,7 +30,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use evelin_crypto::sig::SigSignature;
-use evelin_crypto::{SigPublicKey, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN};
+use evelin_crypto::{ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN, SigPublicKey};
 
 #[derive(Debug, Parser)]
 #[command(name = "evelin-multisig-verify", version)]
@@ -86,9 +86,7 @@ fn run() -> Result<(), ExitCode> {
         let actual = pk.fingerprint();
         let actual_hex = hex::encode(actual);
         if !actual_hex.eq_ignore_ascii_case(expected_hex.trim()) {
-            eprintln!(
-                "pubkey fingerprint mismatch: expected {expected_hex}, got {actual_hex}"
-            );
+            eprintln!("pubkey fingerprint mismatch: expected {expected_hex}, got {actual_hex}");
             return Err(ExitCode::from(4));
         }
     }

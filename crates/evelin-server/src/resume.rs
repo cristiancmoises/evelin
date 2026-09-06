@@ -54,7 +54,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 // directly here — the rest is reachable via evelin_ext::… as needed.
 #[allow(unused_imports)]
 pub use evelin_ext::{
-    TicketPlaintext, RESUME_SECRET_LEN, TAG_LEN, TICKET_NONCE_LEN, TICKET_VERSION,
+    RESUME_SECRET_LEN, TAG_LEN, TICKET_NONCE_LEN, TICKET_VERSION, TicketPlaintext,
     XCHACHA_NONCE_LEN,
 };
 
@@ -311,10 +311,7 @@ impl NGenTicketKeyring {
     /// Apply `f` to all retained keys, in order from current to
     /// oldest. The closure typically iterates and tries each key
     /// for AEAD open until one succeeds.
-    pub fn with_all_keys<R>(
-        &self,
-        f: impl FnOnce(&[[u8; 32]]) -> R,
-    ) -> R {
+    pub fn with_all_keys<R>(&self, f: impl FnOnce(&[[u8; 32]]) -> R) -> R {
         let r = self.inner.read();
         // Need a contiguous slice; copy via iterator into a
         // small stack-bounded Vec. n ≤ 16 makes this cheap.
@@ -387,9 +384,7 @@ pub fn issue_ticket(
         client_fp,
         resume_secret,
     };
-    let sealed = keyring.with_keys(|current, _| {
-        evelin_ticket::seal(&plaintext, current).ok()
-    })?;
+    let sealed = keyring.with_keys(|current, _| evelin_ticket::seal(&plaintext, current).ok())?;
     Some(evelin_ticket::envelope::encode(&sealed))
 }
 
@@ -420,9 +415,9 @@ pub fn redeem_ticket(
     let sealed = evelin_ticket::envelope::try_parse(envelope_bytes)
         .map_err(|_| RedeemError::BadEnvelope)?
         .ok_or(RedeemError::BadEnvelope)?;
-    let plaintext = keyring.with_keys(|current, previous| {
-        evelin_ticket::open(sealed, current, previous)
-    }).map_err(|_| RedeemError::BadSeal)?;
+    let plaintext = keyring
+        .with_keys(|current, previous| evelin_ticket::open(sealed, current, previous))
+        .map_err(|_| RedeemError::BadSeal)?;
 
     if plaintext.not_after < now {
         return Err(RedeemError::Expired);
@@ -522,7 +517,9 @@ mod tests {
                 }
             }));
         }
-        for h in handles { h.join().unwrap(); }
+        for h in handles {
+            h.join().unwrap();
+        }
         assert_eq!(g.tracked(), 800);
     }
 
@@ -553,8 +550,11 @@ mod tests {
         assert!(k.rotate_if_due(1000 + 86_400 + 1, 86_400));
         k.with_keys(|c, p| {
             assert_ne!(*c, original_current, "current should be fresh");
-            assert_eq!(p.copied(), Some(original_current),
-                "old current became previous");
+            assert_eq!(
+                p.copied(),
+                Some(original_current),
+                "old current became previous"
+            );
         });
     }
 
@@ -587,9 +587,7 @@ mod tests {
         let mut handles = vec![];
         for _ in 0..16 {
             let k2 = Arc::clone(&k);
-            handles.push(thread::spawn(move || {
-                k2.rotate_if_due(2000, 500)
-            }));
+            handles.push(thread::spawn(move || k2.rotate_if_due(2000, 500)));
         }
         let rotated_count: usize = handles
             .into_iter()
@@ -619,7 +617,9 @@ mod tests {
 
     // === Issue / redeem end-to-end ===
 
-    fn fp(b: u8) -> [u8; 32] { [b; 32] }
+    fn fp(b: u8) -> [u8; 32] {
+        [b; 32]
+    }
 
     #[test]
     fn issue_then_redeem_works() {

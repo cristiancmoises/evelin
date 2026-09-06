@@ -17,7 +17,7 @@ pub mod transcript;
 
 pub use error::{Error, Result};
 pub use protocol::{
-    kdf_info, transcript_label, Direction, ProtocolVersion, EVELIN_MAGIC, NONCE_LEN, PROTOCOL_V1, PROTOCOL_V2,
-    SESSION_KEY_LEN, TRANSCRIPT_HASH_LEN,
+    Direction, EVELIN_MAGIC, NONCE_LEN, PROTOCOL_V1, PROTOCOL_V2, ProtocolVersion, SESSION_KEY_LEN,
+    TRANSCRIPT_HASH_LEN, kdf_info, transcript_label,
 };
 pub use transcript::Transcript;

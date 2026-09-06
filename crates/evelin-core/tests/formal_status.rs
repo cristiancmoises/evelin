@@ -29,8 +29,8 @@ fn repo_root() -> PathBuf {
 }
 
 fn count_lines_starting_with(path: &PathBuf, prefix: &str) -> usize {
-    let text = fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    let text =
+        fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     text.lines().filter(|l| l.starts_with(prefix)).count()
 }
 
@@ -71,8 +71,7 @@ fn formal_status_manifest_matches_model_files() {
     let manifest = fs::read_to_string(root.join("verification/VERIFICATION_STATUS.md"))
         .expect("VERIFICATION_STATUS.md must exist");
     assert!(
-        manifest.contains("8 lemmas total")
-            || manifest.contains("Primary Tamarin: 8 lemmas"),
+        manifest.contains("8 lemmas total") || manifest.contains("Primary Tamarin: 8 lemmas"),
         "manifest must state the primary Tamarin total of {tamarin_primary} lemmas"
     );
     assert!(
@@ -124,8 +123,14 @@ fn v2_negotiation_models_exist_and_are_stated() {
         count_lines_starting_with(&root.join("verification/tamarin/evelin.spthy"), "lemma ");
     let pv_primary =
         count_lines_starting_with(&root.join("verification/proverif/evelin.pv"), "query ");
-    assert_eq!(tam_primary, 8, "v2 work must not change the primary Tamarin count");
-    assert_eq!(pv_primary, 10, "v2 work must not change the primary ProVerif count");
+    assert_eq!(
+        tam_primary, 8,
+        "v2 work must not change the primary Tamarin count"
+    );
+    assert_eq!(
+        pv_primary, 10,
+        "v2 work must not change the primary ProVerif count"
+    );
 
     // Both v2 model files must self-label as STATED / not
     // machine-checked, so a reader can't mistake them for proofs.

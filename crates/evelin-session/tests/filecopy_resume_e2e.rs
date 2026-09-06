@@ -28,12 +28,15 @@ use evelin_core::Direction;
 use evelin_crypto::{Aead, AeadKey};
 use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::filecopy::{
-    client_upload, client_upload_resume, dispatch_filecopy, FileCopyPolicy,
-    FILECOPY_CHANNEL_TYPE,
+    FILECOPY_CHANNEL_TYPE, FileCopyPolicy, client_upload, client_upload_resume, dispatch_filecopy,
 };
 use tokio::io::duplex;
 
-async fn paired_muxes() -> (Mux, Mux, tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>) {
+async fn paired_muxes() -> (
+    Mux,
+    Mux,
+    tokio::sync::mpsc::Receiver<evelin_channel::InboundOpen>,
+) {
     let (a, b) = duplex(1024 * 1024);
     let key_c2s = AeadKey::from_bytes([0x42u8; 32]);
     let key_s2c = AeadKey::from_bytes([0x77u8; 32]);
@@ -82,7 +85,7 @@ async fn resume_upload_completes_correctly() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     });
     let (client_mux, server_mux, mut server_inbound) = paired_muxes().await;
 
@@ -119,7 +122,11 @@ async fn resume_upload_completes_correctly() {
     // Verify the destination matches the original.
     let got = std::fs::read(&dst_path).unwrap();
     assert_eq!(got.len(), total_size);
-    assert_eq!(&got[..], &payload[..], "resumed upload must be byte-identical");
+    assert_eq!(
+        &got[..],
+        &payload[..],
+        "resumed upload must be byte-identical"
+    );
 
     // The .partial must be gone.
     assert!(
@@ -156,7 +163,7 @@ async fn resume_upload_rejects_wrong_prefix_sha() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     });
     let (client_mux, server_mux, mut server_inbound) = paired_muxes().await;
     let server_task = tokio::spawn(async move {
@@ -211,7 +218,7 @@ async fn fresh_upload_then_resume_workflow_completes() {
         allow_roots: vec![root.clone()],
         allow_download: true,
         allow_upload: true,
-    max_file_size: 0,
+        max_file_size: 0,
     });
     let (client_mux, server_mux, mut server_inbound) = paired_muxes().await;
     let server_task = tokio::spawn(async move {

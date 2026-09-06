@@ -1,5 +1,4 @@
 /target
-/Cargo.lock
 *.swp
 *.swo
 .DS_Store
@@ -8,3 +7,11 @@
 # Local dev artifacts (keys are sensitive)
 *.key
 !examples/*.key
+
+# Private release planning and generated packages
+/dist/
+/release/
+
+# Python bytecode
+__pycache__/
+*.pyc

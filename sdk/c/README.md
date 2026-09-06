@@ -1,5 +1,7 @@
 # evelin C SDK
 
+[Português brasileiro](README.pt-BR.md)
+
 The C ABI is the foundation that every evelin language SDK binds to.
 The SDK *is* the header `include/evelin.h`; link against `libevelin.so`
 (or `.dylib`/`.dll`) and call the documented `evln_*` functions.

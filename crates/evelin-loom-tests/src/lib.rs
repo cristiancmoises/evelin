@@ -39,7 +39,7 @@
 #![forbid(unsafe_code)]
 
 use loom::sync::Arc;
-use loom::sync::atomic::{AtomicU32, AtomicBool, Ordering};
+use loom::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use loom::thread;
 
 #[test]
@@ -174,7 +174,7 @@ fn loom_extension_negotiation_atomicity() {
 
     loom::model(|| {
         let local_advert = 0b0000_1011u32; // RESUME | BIG_FRAME | bit0
-        let peer_advert  = 0b0000_0011u32; // RESUME | bit0
+        let peer_advert = 0b0000_0011u32; // RESUME | bit0
         let expected = local_advert & peer_advert;
 
         let agreed = Arc::new(AtomicU32::new(0));
@@ -194,8 +194,10 @@ fn loom_extension_negotiation_atomicity() {
         t2.join().unwrap();
 
         let final_val = agreed.load(Ordering::SeqCst);
-        assert_eq!(final_val, expected,
-            "negotiated extension set must equal local AND peer");
+        assert_eq!(
+            final_val, expected,
+            "negotiated extension set must equal local AND peer"
+        );
         // No bit can be set that wasn't in both advertisements.
         assert_eq!(final_val & !local_advert, 0);
         assert_eq!(final_val & !peer_advert, 0);

@@ -51,10 +51,10 @@
 
 #![forbid(unsafe_code)]
 
-use std::sync::Arc;
 use evelin_core::Error;
 use evelin_crypto::Aead;
 use parking_lot::Mutex;
+use std::sync::Arc;
 
 /// One unit of work for the worker pool: a sequenced ciphertext
 /// to decrypt.
@@ -168,10 +168,7 @@ impl OrderingRing {
 /// The nonce is derived from `pending.seq` deterministically by
 /// the AEAD implementation; this function is **stateless** modulo
 /// the AEAD's pure key.
-pub fn decrypt_one(
-    aead: &Aead,
-    pending: PendingDecrypt,
-) -> CompletedDecrypt {
+pub fn decrypt_one(aead: &Aead, pending: PendingDecrypt) -> CompletedDecrypt {
     let plaintext = aead.open_at_seq(pending.seq, &pending.ciphertext);
     CompletedDecrypt {
         seq: pending.seq,

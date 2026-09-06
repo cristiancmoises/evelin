@@ -8,12 +8,12 @@
 // documents the exact framing recipe the client/server binaries
 // use. If this passes, v2 is genuinely live over the wire.
 
-use evelin_core::{Error, Result, PROTOCOL_V2};
+use evelin_core::{Error, PROTOCOL_V2, Result};
 use evelin_crypto::{os_rng, sig};
 use evelin_handshake::framing::{read_hello_client, read_hello_server};
 use evelin_handshake::{
-    cap, Capabilities, ClientHandshake, ServerHandshake, FINISH_LEN, HELLO_CLIENT_LEN,
-    HELLO_SERVER_LEN,
+    Capabilities, ClientHandshake, FINISH_LEN, HELLO_CLIENT_LEN, HELLO_SERVER_LEN, ServerHandshake,
+    cap,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -69,8 +69,13 @@ async fn tcp_v2_handshake_over_socket_negotiates() {
 
         let id = evelin_crypto::SigSecretKey::from_seed(&server_seed);
         let allow = client_fp;
-        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| if fp == &allow { Ok(()) } else { Err(Error::Unauthorized) });
+        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &allow {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
 
         let (st, hs_bytes) =
             ServerHandshake::respond(id, &hc_buf, &auth, Some(server_offer())).unwrap();
@@ -96,11 +101,15 @@ async fn tcp_v2_handshake_over_socket_negotiates() {
 
         let id = evelin_crypto::SigSecretKey::from_seed(&client_seed);
         let allow = server_fp;
-        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| if fp == &allow { Ok(()) } else { Err(Error::Unauthorized) });
+        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &allow {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
 
-        let (st, hc_bytes) =
-            ClientHandshake::start(id, &auth, Some(client_offer())).unwrap();
+        let (st, hc_bytes) = ClientHandshake::start(id, &auth, Some(client_offer())).unwrap();
         assert_eq!(u16::from_be_bytes([hc_bytes[4], hc_bytes[5]]), PROTOCOL_V2);
         sock.write_all(&hc_bytes).await.unwrap();
         sock.flush().await.unwrap();
@@ -142,8 +151,13 @@ async fn tcp_v1_client_against_v2_server_falls_back_over_socket() {
         assert_eq!(u16::from_be_bytes([hc_buf[4], hc_buf[5]]), 1);
         let id = evelin_crypto::SigSecretKey::from_seed(&server_seed);
         let allow = client_fp;
-        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| if fp == &allow { Ok(()) } else { Err(Error::Unauthorized) });
+        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &allow {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
         // v2-capable server, but client is v1 → answers v1 byte-identical
         let (st, hs_bytes) =
             ServerHandshake::respond(id, &hc_buf, &auth, Some(server_offer())).unwrap();
@@ -161,8 +175,13 @@ async fn tcp_v1_client_against_v2_server_falls_back_over_socket() {
         let mut sock = TcpStream::connect(addr).await.unwrap();
         let id = evelin_crypto::SigSecretKey::from_seed(&client_seed);
         let allow = server_fp;
-        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| if fp == &allow { Ok(()) } else { Err(Error::Unauthorized) });
+        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &allow {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
         // client offers nothing → v1
         let (st, hc_bytes) = ClientHandshake::start(id, &auth, None).unwrap();
         assert_eq!(hc_bytes.len(), HELLO_CLIENT_LEN);
@@ -204,8 +223,13 @@ async fn tcp_v2_negotiated_frame_size_gates_record_layer() {
         let hc_buf = read_hello_client(&mut sock, true).await.unwrap();
         let id = evelin_crypto::SigSecretKey::from_seed(&server_seed);
         let allow = client_fp;
-        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| if fp == &allow { Ok(()) } else { Err(Error::Unauthorized) });
+        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &allow {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
         let (st, hs_bytes) =
             ServerHandshake::respond(id, &hc_buf, &auth, Some(server_offer_small())).unwrap();
         sock.write_all(&hs_bytes).await.unwrap();
@@ -239,10 +263,14 @@ async fn tcp_v2_negotiated_frame_size_gates_record_layer() {
         let mut sock = TcpStream::connect(addr).await.unwrap();
         let id = evelin_crypto::SigSecretKey::from_seed(&client_seed);
         let allow = server_fp;
-        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> =
-            Box::new(move |fp| if fp == &allow { Ok(()) } else { Err(Error::Unauthorized) });
-        let (st, hc_bytes) =
-            ClientHandshake::start(id, &auth, Some(client_offer_small())).unwrap();
+        let auth: Box<dyn Fn(&[u8; 32]) -> Result<()> + Send + Sync> = Box::new(move |fp| {
+            if fp == &allow {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        });
+        let (st, hc_bytes) = ClientHandshake::start(id, &auth, Some(client_offer_small())).unwrap();
         sock.write_all(&hc_bytes).await.unwrap();
         let hs_buf = read_hello_server(&mut sock, true).await.unwrap();
         let (out, fin_bytes) = st.finish(&hs_buf).unwrap();
@@ -291,7 +319,10 @@ async fn framing_rejects_oversized_caps_block_before_reading() {
     let mut r: &[u8] = &oversized;
     let err = read_hello_server(&mut r, true).await.unwrap_err();
     assert!(
-        matches!(err, evelin_core::Error::Wire("caps block exceeds canonical maximum")),
+        matches!(
+            err,
+            evelin_core::Error::Wire("caps block exceeds canonical maximum")
+        ),
         "expected the canonical-maximum bound, got {err:?}"
     );
 

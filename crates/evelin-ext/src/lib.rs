@@ -76,7 +76,8 @@
 pub mod extensions;
 pub mod ticket;
 
-pub use extensions::{
-    Extensions, EXT_BIG_FRAME, EXT_KNOWN_BITS, EXT_PIPELINE, EXT_RESUME,
+pub use extensions::{EXT_BIG_FRAME, EXT_KNOWN_BITS, EXT_PIPELINE, EXT_RESUME, Extensions};
+pub use ticket::{
+    RESUME_SECRET_LEN, TAG_LEN, TICKET_NONCE_LEN, TICKET_VERSION, TicketPlaintext,
+    XCHACHA_NONCE_LEN,
 };
-pub use ticket::{TicketPlaintext, RESUME_SECRET_LEN, TAG_LEN, TICKET_NONCE_LEN, TICKET_VERSION, XCHACHA_NONCE_LEN};

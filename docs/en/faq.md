@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-Answers reflect Evelin v4.3.0 (2026-07-24). Every answer below is grounded in a
+Answers reflect Evelin v4.4.0 (2026-09-06). Every answer below is grounded in a
 file in this repository — the source is named at the end of each answer. Where
 the honest answer is "no" or "not yet", that is what you will read.
 
@@ -120,7 +120,7 @@ unless the server's identity fingerprint matches what is pinned in
 `client.toml` or `known_hosts`, and you are expected to obtain the server's
 fingerprint out-of-band (phone, paper, signed email) and add it with the
 client's `trust` subcommand. On the server side, clients are checked against
-`authorized_keys`. Fingerprints are SHA-512 truncated to 256 bits, rendered as
+`authorized_keys`. Fingerprints are SHA-256 of the encoded ML-DSA-87 public key, rendered as
 64 hex characters. (Sources: `docs/THREAT-MODEL.md` §1.3, `README.md`.)
 
 ## Security posture
@@ -287,3 +287,12 @@ as the rest of the project. The copyright holder reserves the right to
 relicense the combined work under different open-source terms in the future,
 provided those terms remain at least as copyleft as the current AGPL.
 (Source: `NOTICE`.)
+
+## Can I receive a fixed backup export without allowing remote exec?
+
+Yes. Version 4.4.0 adds Linux-only `fixed-export`, disabled by default and served
+by a dedicated instance. It supports PostgreSQL custom dumps and a restricted
+Forgejo pax archive. Both ends require fully enforced pre-runtime Landlock;
+the receiver validates and commits a private staged file before publishing it.
+See [fixed exports](fixed-export.md) for setup, non-terminal descriptor rules,
+limits and recovery. A Forgejo data archive alone is not a complete backup.

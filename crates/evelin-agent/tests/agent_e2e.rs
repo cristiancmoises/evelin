@@ -17,11 +17,11 @@
 #![forbid(unsafe_code)]
 
 use evelin_agent::proto::{
-    decode_reply, decode_sign_request, encode_list_reply, encode_sign_error, encode_sign_reply,
-    encode_sign_request, OP_LIST, OP_SIGN,
+    OP_LIST, OP_SIGN, decode_reply, decode_sign_request, encode_list_reply, encode_sign_error,
+    encode_sign_reply, encode_sign_request,
 };
-use evelin_crypto::sig::generate_keypair;
 use evelin_crypto::os_rng;
+use evelin_crypto::sig::generate_keypair;
 
 #[test]
 fn agent_list_then_sign_then_verify_e2e() {

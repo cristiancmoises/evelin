@@ -10,8 +10,8 @@ By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Development environment
 
-You need stable Rust. The repository pins the toolchain in
-`rust-toolchain.toml` (channel `stable`, components `rustfmt` and `clippy`,
+Use Rust 1.93.0. The repository pins the toolchain in
+`rust-toolchain.toml` (channel `1.93.0`, components `rustfmt` and `clippy`,
 minimal profile), so a stock `rustup` picks the right thing automatically
 when you build inside the repo. The minimum supported Rust version is 1.85
 (`rust-version` in the workspace `Cargo.toml`).
@@ -24,6 +24,10 @@ sudo apt-get install musl-tools          # or your distro's equivalent
 cargo install cargo-audit --locked
 cargo install cargo-deny  --locked       # optional but recommended
 ```
+
+The tracked `Cargo.lock` fixes dependency resolution for releases. Use
+`--locked` for validation and update the lockfile deliberately with dependency
+changes.
 
 ## Building and testing
 
@@ -83,10 +87,11 @@ contributions:
 
 ## Code standards
 
-- **No `unsafe`.** Every crate except the FFI layer carries
-  `#![forbid(unsafe_code)]`. `unsafe` is confined to the documented FFI
-  surface in `evelin-capi` (see `SECURITY.md`); do not introduce it
-  anywhere else.
+- **Keep `unsafe` at explicit system boundaries.** Protocol/codec modules
+  use `#![forbid(unsafe_code)]`. The C ABI and specific Linux process,
+  descriptor and backend-helper operations require audited unsafe blocks.
+  Keep each block narrow, document its safety invariants, and use safe
+  wrappers where available; do not claim the whole workspace is unsafe-free.
 - **Zeroize secrets.** Private keys, shared secrets, session keys, and
   ticket secrets must be wiped when dropped. Follow the existing `zeroize`
   patterns in `crates/evelin-crypto`, `crates/evelin-keys`, and

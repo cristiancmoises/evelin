@@ -34,7 +34,9 @@ impl Sandbox for DefaultSandbox {
         // is a thin wrapper that future v1.10 sessions will
         // call into the existing implementation; for v1.9 we
         // just succeed (the existing code paths are unchanged).
-        tracing::debug!("evelin-platform: linux sandbox apply (no-op delegate; existing server::sandbox handles it)");
+        tracing::debug!(
+            "evelin-platform: linux sandbox apply (no-op delegate; existing server::sandbox handles it)"
+        );
         Ok(())
     }
 

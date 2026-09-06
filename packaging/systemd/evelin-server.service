@@ -40,7 +40,7 @@
 
 [Unit]
 Description=Evelin post-quantum tunnel server
-Documentation=https://forgejo.securityops.co/evelin/evelin
+Documentation=https://evelin.securityops.co
 After=network-online.target
 Wants=network-online.target
 

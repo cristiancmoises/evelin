@@ -248,9 +248,7 @@ impl Capabilities {
         let mut prev_id: Option<u16> = None;
         for _ in 0..count {
             // id(2) + value_len(2)
-            let header_end = off
-                .checked_add(4)
-                .ok_or(NegotiationError::Truncated)?;
+            let header_end = off.checked_add(4).ok_or(NegotiationError::Truncated)?;
             if header_end > buf.len() {
                 return Err(NegotiationError::Truncated);
             }
@@ -266,9 +264,7 @@ impl Capabilities {
                 _ => {}
             }
             prev_id = Some(id);
-            let value_end = off
-                .checked_add(vlen)
-                .ok_or(NegotiationError::Truncated)?;
+            let value_end = off.checked_add(vlen).ok_or(NegotiationError::Truncated)?;
             if value_end > buf.len() {
                 return Err(NegotiationError::Truncated);
             }
@@ -531,7 +527,8 @@ mod tests {
         );
         // exactly the base is conformant: 2^14 = 16 KiB
         let mut base = Capabilities::new();
-        base.set_u8(cap::MAX_FRAME_LOG2, MIN_MAX_FRAME_LOG2).unwrap();
+        base.set_u8(cap::MAX_FRAME_LOG2, MIN_MAX_FRAME_LOG2)
+            .unwrap();
         let n = negotiate(&base, &ok).unwrap();
         assert_eq!(n.max_frame_bytes(), Some(16 * 1024));
     }
@@ -585,7 +582,10 @@ mod tests {
     // the two constants cannot drift apart silently.
     #[test]
     fn min_frame_log2_locks_to_record_layer_base() {
-        assert_eq!(1usize << MIN_MAX_FRAME_LOG2, evelin_core::protocol::MAX_FRAME_LEN);
+        assert_eq!(
+            1usize << MIN_MAX_FRAME_LOG2,
+            evelin_core::protocol::MAX_FRAME_LEN
+        );
     }
 
     // v4.1 feature: operator KiB → wire exponent mapping. Exact
@@ -604,7 +604,10 @@ mod tests {
         // consistency with the negotiated-bytes path
         for kib in [16u32, 32, 64, 128, 256, 512, 1024] {
             let log2 = log2_for_kib(kib).unwrap();
-            let n = Negotiated { max_frame_log2: Some(log2), rekey: false };
+            let n = Negotiated {
+                max_frame_log2: Some(log2),
+                rekey: false,
+            };
             assert_eq!(n.max_frame_bytes(), Some(kib as usize * 1024));
         }
     }
@@ -661,7 +664,7 @@ mod tests {
                     continue;
                 }
                 match Capabilities::decode(&m) {
-                    Err(_) => {}                  // tamper detected by codec
+                    Err(_) => {}                       // tamper detected by codec
                     Ok(other) => assert_ne!(other, c), // or yields a different set
                 }
             }
@@ -681,14 +684,21 @@ mod tests {
     impl Lcg {
         fn next_u32(&mut self) -> u32 {
             // Numerical Recipes LCG constants.
-            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (self.0 >> 32) as u32
         }
         fn byte(&mut self) -> u8 {
             (self.next_u32() & 0xff) as u8
         }
         fn range(&mut self, n: usize) -> usize {
-            if n == 0 { 0 } else { (self.next_u32() as usize) % n }
+            if n == 0 {
+                0
+            } else {
+                (self.next_u32() as usize) % n
+            }
         }
     }
 

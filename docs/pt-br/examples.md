@@ -58,9 +58,10 @@ repositório:
   aceita, e ele corresponde aos nomes do arquivo de exemplo — os nomes do
   `evelin.conf(5)` estão desatualizados. Execute `--check` após qualquer edição
   para confirmar que seu arquivo passa no parse.
-- **Não existe flag `--log-level`** no cliente nem no servidor. A verbosidade
-  vem de `log_level` no arquivo de configuração, ou de `RUST_LOG` no ambiente
-  (um filtro padrão do `tracing-subscriber`).
+- **Não existe flag `--log-level`.** O cliente usa `-v`/`-vv`/`-vvv` para
+  detalhes e `-q` para somente erros; `RUST_LOG` substitui o filtro. O
+  `log_level` do cliente é mantido por compatibilidade, mas não controla o
+  console. O servidor ainda usa `log_level` configurado ou `RUST_LOG`.
 
 ---
 
@@ -250,16 +251,13 @@ especificamente a configuração do servidor).
   identidade do lado do servidor. Para descobrir o fingerprint de um servidor
   pela rede, `evelin-keyscan` é a ferramenta documentada — veja
   [Descobrir o fingerprint de um servidor](#descobrir-o-fingerprint-de-um-servidor).
-- **`log_format`** / **`log_level`** — mesmo significado que no servidor;
-  `text`/`info` aqui.
+- **`log_format`** — `text` por padrão no cliente; logs sempre vão para stderr.
+- **`log_level`** — mantido no cliente por compatibilidade; use `-v`/`-q` ou
+  `RUST_LOG` para selecionar o nível do console.
 
-> **Nota sobre a descrição do hash.** O comentário do `client.toml` chama o
-> fingerprint de SHA-256, e o código concorda: `SigPublicKey::fingerprint`
-> (`crates/evelin-crypto/src/sig.rs`) computa `SHA-256` sobre a chave pública
-> ML-DSA-87 codificada, resultando em 32 bytes / 64 caracteres hexadecimais. A
-> seção "Cryptography" do `README.md`, em vez disso, o chama de "SHA-512
-> truncado para 256 bits"; essa descrição é imprecisa. De qualquer forma, é um
-> valor de 64 caracteres hexadecimais — sempre transfira-o fora de banda.
+Fingerprints de identidade são SHA-256 da chave pública ML-DSA-87 codificada,
+resultando em 32 bytes / 64 caracteres hexadecimais. Transfira-os por um canal
+independente confiável antes de fixá-los no cliente.
 
 ---
 
@@ -431,7 +429,7 @@ evelin-client --config ~/.config/evelin/client.toml cp remote:/tmp/report.txt ./
 
 Em um TTY, o `cp` mostra uma barra de progresso estilo scp no **stderr** —
 porcentagem, transferido/total, taxa e ETA — seguida de um resumo de uma
-linha (`… BLAKE3 verified · Quantum-secured!`). Ele respeita a verbosidade:
+linha (`… SHA-256 verified · Quantum-secured!`). Ele respeita a verbosidade:
 `-q` silencia a barra e o resumo por completo (apenas erros, como
 `scp -q`), e `-v` adiciona detalhe por arquivo. Como o progresso e os logs
 vão para o stderr, os bytes transferidos no stdout ficam limpos.
@@ -632,3 +630,13 @@ fundamentação na página de manual:
   não `enabled` + `chroot`), a correspondência de `[exec] allow` (exata por
   `argv0`, não glob), e os padrões de `log_format` e de `max_bytes` da
   auditoria. Confirme que seu arquivo passa no parse com `evelin-server --check`.
+
+## Receber uma exportação definida pelo servidor (Linux, v4.4.0)
+
+Use `evelin-client fixed-export` com um serviço de exportação dedicado para
+receber um dump PostgreSQL custom ou arquivo pax restrito do Forgejo. O cliente
+fornece ID, hash da definição, formato esperado e limite de bytes, e grava um
+novo destino local privado. Leia [exportações fixas](fixed-export.md) para a
+política completa do servidor e a receita do receptor: este modo exige Landlock
+antes do runtime e recusa descritores herdados de terminal, comandos remotos
+genéricos e caminhos remotos.

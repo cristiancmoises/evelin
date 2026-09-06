@@ -32,7 +32,10 @@ sha2.workspace = true
 indicatif = "0.17"
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "0.38", features = ["termios", "stdio", "process"] }
+rustix = { version = "0.38", features = ["termios", "stdio", "process", "fs"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4"
 
 [package.metadata.deb]
 name = "evelin-client"
@@ -46,6 +49,9 @@ section = "net"
 priority = "optional"
 assets = [
   ["target/release/evelin-client", "usr/bin/", "755"],
+  ["target/release/evelin-fixed-export-forgejo-tar-validator", "usr/bin/", "755"],
+  ["../../docs/en/fixed-export.md", "usr/share/doc/evelin-client/fixed-export.md", "644"],
+  ["../../docs/pt-br/fixed-export.md", "usr/share/doc/evelin-client/fixed-export.pt-BR.md", "644"],
   ["../../docs/QUICKSTART.md", "usr/share/doc/evelin-client/QUICKSTART.md", "644"],
   ["../../CHANGELOG.md", "usr/share/doc/evelin-client/CHANGELOG.md", "644"],
 ]
@@ -56,6 +62,9 @@ license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
 summary = "Post-quantum SSH replacement client (NIST level 5)"
 assets = [
   { source = "target/release/evelin-client", dest = "/usr/bin/evelin-client", mode = "755" },
+  { source = "target/release/evelin-fixed-export-forgejo-tar-validator", dest = "/usr/bin/evelin-fixed-export-forgejo-tar-validator", mode = "755" },
+  { source = "docs/en/fixed-export.md", dest = "/usr/share/doc/evelin-client/fixed-export.md", mode = "644", doc = true },
+  { source = "docs/pt-br/fixed-export.md", dest = "/usr/share/doc/evelin-client/fixed-export.pt-BR.md", mode = "644", doc = true },
   { source = "docs/QUICKSTART.md",           dest = "/usr/share/doc/evelin-client/QUICKSTART.md", mode = "644", doc = true },
 ]
 

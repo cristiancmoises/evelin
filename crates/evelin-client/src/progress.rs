@@ -145,7 +145,11 @@ impl ProgressBarHandle {
                 self.src,
                 self.dst,
                 fmt_bytes(partial_bytes),
-                if self.total > 0 { fmt_bytes(self.total) } else { "?".into() },
+                if self.total > 0 {
+                    fmt_bytes(self.total)
+                } else {
+                    "?".into()
+                },
                 reason
             );
         }
@@ -173,10 +177,8 @@ fn build_spinner(cfg: ProgressConfig) -> Option<Arc<ProgressBar>> {
         return None;
     }
     let pb = ProgressBar::new_spinner();
-    let style = ProgressStyle::with_template(
-        "{spinner:.cyan} {msg} · {bytes} · {bytes_per_sec}",
-    )
-    .unwrap();
+    let style =
+        ProgressStyle::with_template("{spinner:.cyan} {msg} · {bytes} · {bytes_per_sec}").unwrap();
     pb.set_style(style);
     pb.enable_steady_tick(Duration::from_millis(80));
     Some(Arc::new(pb))
@@ -186,8 +188,9 @@ fn print_success(src: &str, dst: &str, bytes: u64, elapsed: Duration) {
     let secs = elapsed.as_secs_f64().max(0.001);
     let rate = (bytes as f64) / secs;
     eprintln!(
-        "✓ {} → {}\n  {} transferred in {} · avg {} · BLAKE3 verified · Quantum-secured!",
-        src, dst,
+        "✓ {} → {}\n  {} transferred in {} · avg {} · SHA-256 verified · Quantum-secured!",
+        src,
+        dst,
         fmt_bytes(bytes),
         fmt_duration(elapsed),
         fmt_rate(rate),
@@ -197,11 +200,17 @@ fn print_success(src: &str, dst: &str, bytes: u64, elapsed: Duration) {
 fn fmt_bytes(n: u64) -> String {
     const KIB: f64 = 1024.0;
     let n = n as f64;
-    if n < KIB { format!("{n:.0} B") }
-    else if n < KIB * KIB { format!("{:.2} KiB", n / KIB) }
-    else if n < KIB * KIB * KIB { format!("{:.2} MiB", n / (KIB * KIB)) }
-    else if n < KIB * KIB * KIB * KIB { format!("{:.2} GiB", n / (KIB * KIB * KIB)) }
-    else { format!("{:.2} TiB", n / (KIB * KIB * KIB * KIB)) }
+    if n < KIB {
+        format!("{n:.0} B")
+    } else if n < KIB * KIB {
+        format!("{:.2} KiB", n / KIB)
+    } else if n < KIB * KIB * KIB {
+        format!("{:.2} MiB", n / (KIB * KIB))
+    } else if n < KIB * KIB * KIB * KIB {
+        format!("{:.2} GiB", n / (KIB * KIB * KIB))
+    } else {
+        format!("{:.2} TiB", n / (KIB * KIB * KIB * KIB))
+    }
 }
 
 fn fmt_rate(bytes_per_sec: f64) -> String {
@@ -261,14 +270,18 @@ mod tests {
 
     #[test]
     fn quiet_mode_no_bar() {
-        let cfg = ProgressConfig { verbosity: Verbosity::Quiet };
+        let cfg = ProgressConfig {
+            verbosity: Verbosity::Quiet,
+        };
         let h = ProgressBarHandle::new_upload("a", "b", 1024, cfg);
         assert!(h.bar.is_none());
     }
 
     #[test]
     fn handle_lifecycle_no_panic() {
-        let cfg = ProgressConfig { verbosity: Verbosity::Quiet };
+        let cfg = ProgressConfig {
+            verbosity: Verbosity::Quiet,
+        };
         let h = ProgressBarHandle::new_upload("/tmp/x", "host:/y", 100_000, cfg);
         h.set_position(50_000);
         let _ = h.finish_success(100_000);
@@ -276,7 +289,9 @@ mod tests {
 
     #[test]
     fn aborted_path_no_panic() {
-        let cfg = ProgressConfig { verbosity: Verbosity::Quiet };
+        let cfg = ProgressConfig {
+            verbosity: Verbosity::Quiet,
+        };
         let h = ProgressBarHandle::new_upload("/tmp/x", "host:/y", 1_000_000, cfg);
         h.finish_aborted(123_456, "user cancelled (SIGINT)");
     }
