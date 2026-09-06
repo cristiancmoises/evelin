@@ -31,8 +31,7 @@ use std::time::Duration;
 
 use evelin_channel::params::{ExecRequest, ExitStatus};
 use evelin_channel::{ChannelHandle, Mux, MuxTasks};
-use evelin_core::Direction;
-use evelin_crypto::{Aead, AeadKey, SigSecretKey};
+use evelin_crypto::SigSecretKey;
 use evelin_handshake::{ClientHandshake, HELLO_SERVER_LEN};
 use evelin_record::{RecordReceiver, RecordSender};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -162,6 +161,9 @@ impl Client {
     /// Connect and complete a post-quantum handshake. Returns
     /// a live [`Session`].
     pub async fn connect(&self, host: &str, port: u16) -> Result<Session> {
+        if self.pinned.is_empty() {
+            return Err(Error::Auth);
+        }
         let identity = match &self.identity {
             Some(i) => SigSecretKey::from_seed(&i.to_seed()),
             None => return Err(Error::Identity("no identity loaded".into())),
@@ -171,47 +173,35 @@ impl Client {
         let connect_fut = TcpStream::connect(&addr);
         let sock = tokio::time::timeout(self.connect_timeout, connect_fut)
             .await
-            .map_err(|_| Error::Timeout { timeout: self.connect_timeout })??;
+            .map_err(|_| Error::Timeout {
+                timeout: self.connect_timeout,
+            })??;
         let _ = sock.set_nodelay(true);
         let (read_half, write_half) = sock.into_split();
         let mut read_half = read_half;
         let mut write_half = write_half;
 
         let allow = move |fp: &[u8; 32]| -> evelin_core::Result<()> {
-            if pinned.is_empty() || pinned.iter().any(|p| p == fp) {
+            if pinned.contains(fp) {
                 Ok(())
             } else {
                 Err(evelin_core::Error::Unauthorized)
             }
         };
-        let (client_st, hc_bytes) = ClientHandshake::start(identity, &allow)
-            .map_err(|e| Error::Protocol(format!("{e:?}")))?;
+        let (client_st, hc_bytes) = ClientHandshake::start(identity, &allow, None)?;
         write_half.write_all(&hc_bytes).await?;
         write_half.flush().await?;
 
         let mut hs_buf = vec![0u8; HELLO_SERVER_LEN];
         read_half.read_exact(&mut hs_buf).await?;
-        let (mut out, fin_bytes) = client_st.finish(&hs_buf)
-            .map_err(|e| Error::Protocol(format!("{e:?}")))?;
+        let (out, fin_bytes) = client_st.finish(&hs_buf)?;
         write_half.write_all(&fin_bytes).await?;
         write_half.flush().await?;
 
         let peer_fp = out.peer_identity.fingerprint();
 
-        let sender = RecordSender::new(
-            write_half,
-            std::mem::replace(
-                &mut out.outbound,
-                Aead::new(&AeadKey::from_bytes([0u8; 32]), Direction::ClientToServer),
-            ),
-        );
-        let receiver = RecordReceiver::new(
-            read_half,
-            std::mem::replace(
-                &mut out.inbound,
-                Aead::new(&AeadKey::from_bytes([0u8; 32]), Direction::ServerToClient),
-            ),
-        );
+        let sender = RecordSender::new(write_half, out.outbound);
+        let receiver = RecordReceiver::new(read_half, out.inbound);
         let (mux, mut inbound, tasks) = Mux::spawn(sender, receiver);
 
         let mux_for_inbound = mux.clone();
@@ -267,7 +257,9 @@ impl Session {
             .open("session", vec![])
             .await
             .map_err(|e| Error::Protocol(format!("{e:?}")))?;
-        let req = ExecRequest { command: cmd.to_string() };
+        let req = ExecRequest {
+            command: cmd.to_string(),
+        };
         self.mux
             .send_request(handle.local_id, "exec", true, req.encode())
             .await
@@ -299,7 +291,11 @@ impl Session {
             }
         }
         let stdout = String::from_utf8_lossy(&bytes).into_owned();
-        Ok(ExecOutput { stdout, stdout_bytes: bytes, exit_code })
+        Ok(ExecOutput {
+            stdout,
+            stdout_bytes: bytes,
+            exit_code,
+        })
     }
 
     /// Open an exec channel for streaming I/O.
@@ -309,13 +305,19 @@ impl Session {
             .open("session", vec![])
             .await
             .map_err(|e| Error::Protocol(format!("{e:?}")))?;
-        let req = ExecRequest { command: cmd.to_string() };
+        let req = ExecRequest {
+            command: cmd.to_string(),
+        };
         self.mux
             .send_request(handle.local_id, "exec", true, req.encode())
             .await
             .map_err(|e| Error::Protocol(format!("{e:?}")))?;
         match handle.reply_rx.recv().await {
-            Some(true) => Ok(Channel { mux: self.mux.clone(), handle, exit_code: None }),
+            Some(true) => Ok(Channel {
+                mux: self.mux.clone(),
+                handle,
+                exit_code: None,
+            }),
             Some(false) => Err(Error::Refused),
             None => Err(Error::Closed),
         }
@@ -350,7 +352,8 @@ impl Channel {
 
     /// Write to the channel's stdin.
     pub async fn write(&mut self, buf: &[u8]) -> Result<()> {
-        self.mux.send_data(self.handle.local_id, buf)
+        self.mux
+            .send_data(self.handle.local_id, buf)
             .await
             .map_err(|e| Error::Protocol(format!("{e:?}")))
     }
@@ -376,6 +379,92 @@ impl Channel {
             }
         }
         Ok(self.exit_code.unwrap_or(0))
+    }
+}
+
+#[cfg(test)]
+mod handshake_tests {
+    use super::*;
+    use evelin_handshake::{FINISH_LEN, HELLO_CLIENT_LEN, ServerHandshake};
+    use tokio::net::TcpListener;
+
+    async fn handshake_server() -> (u16, [u8; 32], tokio::task::JoinHandle<Option<[u8; 32]>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let identity = SigSecretKey::from_seed(&[2; 32]);
+        let fingerprint = identity.public_key().fingerprint();
+        let task = tokio::spawn(async move {
+            tokio::time::timeout(Duration::from_secs(5), async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut hello = vec![0; HELLO_CLIENT_LEN];
+                socket.read_exact(&mut hello).await.unwrap();
+                let authorize = |_: &[u8; 32]| Ok(());
+                let (state, response) =
+                    ServerHandshake::respond(identity, &hello, &authorize, None).unwrap();
+                socket.write_all(&response).await.unwrap();
+                let mut finish = vec![0; FINISH_LEN];
+                match socket.read_exact(&mut finish).await {
+                    Ok(_) => Some(state.finalize(&finish).unwrap().peer_identity.fingerprint()),
+                    Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => None,
+                    Err(error) => panic!("reading client Finish: {error}"),
+                }
+            })
+            .await
+            .expect("handshake timed out")
+        });
+        (port, fingerprint, task)
+    }
+
+    fn test_client(fingerprint: [u8; 32]) -> Client {
+        Client {
+            identity: Some(SigSecretKey::from_seed(&[1; 32])),
+            pinned: vec![fingerprint],
+            connect_timeout: Duration::from_secs(5),
+        }
+    }
+
+    #[tokio::test]
+    async fn no_pins_refuses_connection_before_opening_socket() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut client = test_client([0; 32]);
+        client.pinned.clear();
+        assert!(matches!(
+            client.connect("127.0.0.1", port).await,
+            Err(Error::Auth)
+        ));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(25), listener.accept())
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn matching_pin_completes_current_handshake() {
+        let (port, fingerprint, server) = handshake_server().await;
+        let client = test_client(fingerprint);
+        let session = client.connect("127.0.0.1", port).await.unwrap();
+        assert_eq!(session.peer_fingerprint(), fingerprint);
+        assert_eq!(
+            server.await.unwrap(),
+            Some(client.identity.as_ref().unwrap().public_key().fingerprint())
+        );
+        session._tasks.reader.abort();
+        session._tasks.writer.abort();
+        session._rejector.abort();
+    }
+
+    #[tokio::test]
+    async fn mismatched_pin_returns_auth_and_sends_no_finish() {
+        let (port, fingerprint, server) = handshake_server().await;
+        let mut wrong = fingerprint;
+        wrong[0] ^= 1;
+        assert!(matches!(
+            test_client(wrong).connect("127.0.0.1", port).await,
+            Err(Error::Auth)
+        ));
+        assert_eq!(server.await.unwrap(), None);
     }
 }
 
