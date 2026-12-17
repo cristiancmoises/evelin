@@ -42,9 +42,9 @@
   },
   "environment": {
     "architecture": "x86_64",
-    "cpu_model": "Intel(R) Core(TM) i5-8500T CPU @ 2.10GHz",
+    "cpu_model": "withheld",
     "compiler": "rustc 1.93.0 (254b59607 2026-01-19)",
-    "kernel": "7.0.14-25-pve",
+    "kernel": "withheld (Linux 7.0 series, container host)",
     "runtime_workers": 1
   },
   "selected_running_kernel_config": {

@@ -68,7 +68,7 @@ On 2026-11-24 UTC, we rebuilt the tagged 4.4.0 record library and the
 development version with Rust 1.93.0 and their respective locked dependencies.
 The tag did not include `evelin-linux`: its measurement used the development
 harness with the original buffered writer. Both builds ran on the same logical
-CPU (Core i5-8500T, Linux 7.0.14-25-pve), with one runtime worker and fresh synthetic keys for each connection.
+x86_64 CPU in a Linux container, with one runtime worker and fresh synthetic keys for each connection.
 
 Median whole-process throughput in MiB/s (minimum–maximum across six runs):
 

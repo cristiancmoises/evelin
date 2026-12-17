@@ -69,7 +69,7 @@ Em 24 de novembro de 2026 (UTC), recompilamos a biblioteca de registros da
 tag 4.4.0 e a versão em desenvolvimento com Rust 1.93.0 e as dependências
 fixadas de cada versão. A tag não incluía o `evelin-linux`: usamos o medidor
 atual com a escrita com buffer original. As duas compilações rodaram no mesmo
-processador lógico (Core i5-8500T, Linux 7.0.14-25-pve), com um worker e chaves sintéticas novas para cada conexão.
+processador lógico x86_64, em um contêiner Linux, com um worker e chaves sintéticas novas para cada conexão.
 
 Vazão mediana do processo em MiB/s (mínimo–máximo em seis execuções):
 
