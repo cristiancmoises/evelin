@@ -1,226 +1,211 @@
 # Evelin
 
-Túnel seguro pós-quântico com comandos, shells interativos, cópia de arquivos e
-encaminhamento de portas. Escrito em Rust; seu protocolo é independente do SSH.
+> Tradução para pt-BR de `README.md`. Em caso de divergência, a versão em inglês prevalece.
 
-**Versão em preparação:** 4.5.0 · **Licença:** AGPL-3.0-or-later ou comercial (veja [NOTICE](NOTICE))
+**Acesso remoto pós-quântico para comandos, shells, transferência de arquivos e túneis.**
 
-**Autor:** Cristian Cezar Moisés / SecurityOps · `sac@securityops.co`
+Evelin é uma ferramenta de acesso remoto seguro escrita em Rust, com protocolo
+próprio. Autentica as duas pontas com ML-DSA-87, estabelece chaves com
+ML-KEM-1024 e cifra os registros com ChaCha20-Poly1305. Não é uma
+implementação de SSH e não interopera com servidores ou clientes SSH.
 
-**Site:** <https://evelin.securityops.co> · **English:** [README.md](README.md)
+| | |
+|---|---|
+| **Versão atual** | 4.5.0 — [notas de versão](CHANGELOG.md) |
+| **Licença** | AGPL-3.0-or-later ou contrato comercial ([NOTICE](NOTICE)) |
+| **Site** | <https://evelin.securityops.co> |
+| **Código-fonte** | [git.securityops.com.br](https://git.securityops.com.br/cristiancmoises/evelin) (principal) · [Codeberg](https://codeberg.org/berkeley/evelin) · [GitHub](https://github.com/cristiancmoises/evelin-mirror) |
+| **Idioma** | [English](README.md) · Português |
 
-[Primeiros passos](docs/pt-br/getting-started.md) · [Exemplos](docs/pt-br/examples.md) ·
-[Exportações fixas](docs/pt-br/fixed-export.md) · [Arquitetura](docs/pt-br/architecture.md) ·
-[FAQ](docs/pt-br/faq.md) · [Índice da documentação](docs/pt-br/README.md)
+[Primeiros passos](docs/pt-br/getting-started.md) ·
+[Exemplos](docs/pt-br/examples.md) ·
+[Arquitetura](docs/pt-br/architecture.md) ·
+[Exportações fixas](docs/pt-br/fixed-export.md) ·
+[Integração com Linux](docs/pt-br/linux-integration.md) ·
+[FAQ](docs/pt-br/faq.md) ·
+[Toda a documentação](docs/pt-br/README.md)
 
-Esta é a tradução brasileira do README. Em caso de divergência, a versão em
-inglês prevalece.
+## Recursos
 
-## Novidades da versão 4.5.0 em preparação
+- **Execução remota e shells** — execute um comando com o código de saída
+  propagado ou abra um shell interativo com PTY.
+- **Cópia de arquivos** — transferências no estilo `scp`, com progresso.
+- **Túneis** — encaminhamento TCP local e reverso, proxy SOCKS5, jump hosts e
+  encadeamento no estilo `ProxyCommand`.
+- **Exportações fixas** — no Linux, o servidor pode oferecer exportações
+  predefinidas (dumps PostgreSQL, arquivos do Forgejo) que o cliente recebe em
+  um novo arquivo local, sem obter um shell.
+- **Confiança explícita** — não há confiança no primeiro uso. A impressão
+  digital do servidor é fixada por um canal independente; clientes são
+  autorizados pela impressão digital.
+- **Privilégio mínimo por padrão** — comandos, shells e raízes de cópia
+  precisam ser permitidos explicitamente na configuração do servidor; operações
+  de gerenciamento ficam negadas até serem configuradas.
+- **Recursos limitados** — limite de taxa por IP, prazo de handshake, limite de
+  admissão de canais e filas limitadas.
+- **Bindings** — ABI C com SDKs para Rust, Go, Python, Node, Java, .NET, Ruby,
+  Swift, OCaml, Elixir e Guile (veja [`sdk/`](sdk)).
 
-- Logs de auditoria Linux confinados usam diretório dedicado validado e
-  permissões restritas de rotação; locais compartilhados inseguros são rejeitados.
-  A fila do escritor assíncrono é limitada e registra um resumo de overflow após
-  o armazenamento voltar a progredir, evitando crescimento ilimitado da memória.
-- O prazo de handshake limita a autenticação; sessões autenticadas ociosas
-  mantêm os limites de conexão e identidade. Conexões dos SDKs exigem
-  fingerprints verificados e configurados explicitamente; Python carrega a
-  biblioteca nativa com segurança no primeiro uso.
-- Enxurradas de endereços de origem no mesmo intervalo mantêm a tabela de
-  limites por IP dentro do alvo configurado mais um lote de 1.024 remoções.
-- O carregamento da identidade associa validação e leitura limitada ao mesmo
-  arquivo aberto; links simbólicos e identidades com múltiplos hardlinks são
-  rejeitados no Unix.
-- Fechar um canal exec encerra e recolhe o processo do comando diretamente
-  associado e cancela suas tarefas de E/S. Jobs desvinculados ficam fora dessa
-  supervisão.
-- A ABI C trata buffers de identidade e escrita de tamanho zero sem criar uma
-  fatia Rust inválida; identidades vazias continuam falhando na verificação.
-- O cancelamento na ABI C encerra a sessão e interrompe operações nos canais
-  derivados; novas operações exigem uma sessão autenticada nova. Fechar o canal
-  descarta saída não lida e aguarda o encerramento; leia até EOF para preservá-la.
-- O SDK Go mantém a sessão nativa viva até `Cancel` retornar e permite que o
-  cancelamento interrompa `Run` enquanto `Close` aguarda.
-- Descartar a `Session` Rust nativa libera sua tarefa de recusa de canais; canais
-  com propriedade independente continuam utilizáveis. Transportes ociosos
-  encerram após liberar a última referência da aplicação, sem prazo limitado
-  para envio ou flush já bloqueado.
-- A dependência PKCS#11 inclui a correção da RUSTSEC-2026-0286, e as chaves de
-  assinatura ML-DSA expandidas usam o destrutor com limpeza da dependência.
-  Avisos de manutenção das dependências e limites de limpeza de segredos ainda
-  precisam de revisão.
-- O helper opcional de assinatura de releases via PKCS#11 cria explicitamente
-  chaves Ed25519 privadas, sensíveis e não extraíveis. Ele é separado da
-  autenticação do transporte e não assina handshakes ML-DSA.
-- Recepção de registros preserva progresso quando uma operação assíncrona é
-  cancelada. Falha ou cancelamento de escrita inutiliza aquele remetente,
-  evitando reutilização ambígua do estado criptográfico.
-- O protocolo v2 preserva o limite anunciado de aceitação de frames quando o
-  par omite essa capacidade; records maiores falham de forma fechada. O v1
-  permanece inalterado.
-- Ordem consistente dos locks no `OrderingRing` e escalonamento limitado do
-  multiplexador corrigem travamentos reproduzidos por testes. Um consumidor
-  parado continua limitado, sem bloquear os demais canais indefinidamente.
-- `evelin-linux` fornece diagnóstico de capacidades e benchmarks locais com
-  backends `buffered` e `vectored` selecionados explicitamente. É código de
-  espaço de usuário para kernels Linux comuns; nenhum módulo foi implementado.
-- Verificação de assinaturas falha se o verificador criptográfico estiver
-  ausente. SBOMs usam a versão e as dependências reais; um dry-run não cria
-  arquivos que poderiam ser confundidos com assinaturas.
-- Definição Guix compilada do código-fonte, integração Shepherd opcional,
-  empacotamento nativo em preparação e exemplo de configuração válido com
-  operações de gerenciamento inicialmente negadas.
+## Novidades da 4.5.0
 
-A 4.5.0 ainda não foi publicada. A instalação abaixo aponta para a última
-versão publicada, 4.4.0. Consulte [CHANGELOG.md](CHANGELOG.md),
-[evelin-linux](crates/evelin-linux/README.pt-BR.md) e
-[empacotamento](packaging/README.pt-BR.md). As medições incluem falhas da base
-anterior e variação de desempenho; não demonstram aceleração geral.
+- O protocolo v2 mantém o limite de quadro anunciado quando o par omite essa
+  capacidade; registros grandes demais falham de forma fechada.
+- A recepção de registros sobrevive ao cancelamento assíncrono; uma escrita
+  com falha ou cancelada invalida o emissor, em vez de reutilizar o estado
+  criptográfico.
+- A admissão de canais no mux é limitada (64 por padrão,
+  `[limits].max_concurrent_channels`), e pedidos de encaminhamento reverso
+  contam no limite de taxa de encaminhamento.
+- Arquivos de identidade são abertos uma única vez, com leitura limitada, e
+  rejeitados se forem links simbólicos ou tiverem múltiplos links.
+- Novo executável opcional `evelin-linux`, para diagnóstico de capacidades de
+  sockets e benchmarks locais limitados. Roda em espaço de usuário, em kernels
+  padrão.
+- Correções de dependências para RUSTSEC-2026-0385, -0386, -0486, -0286,
+  -0620, -0649, -0650 e -0659. O Rust mínimo suportado agora é **1.87**.
+- Os arquivos de release passam ao formato `.zupt`; os pacotes nativos não
+  mudam.
+
+A lista completa, com as limitações, está no [changelog](CHANGELOG.md).
 
 ## Instalação
 
-Baixe o arquivo correspondente à sua máquina no
-[lançamento v4.4.0](https://github.com/cristiancmoises/evelin/releases/tag/v4.4.0).
-Use o build Linux musl quando precisar de binários sem dependência da glibc,
-inclusive no GNU Guix. A lista de artefatos do lançamento identifica as
-plataformas e os formatos de pacote disponíveis.
+### Arquivos de release
 
-Checksums detectam corrupção; isoladamente, não autenticam o publicador.
-A versão 4.4.0 não tem assinatura de lançamento publicada. Obtenha os checksums
-pelo destino HTTPS verificado e confira-os antes de extrair:
+Baixe o arquivo da sua plataforma na
+[página de releases](https://git.securityops.com.br/cristiancmoises/evelin/releases).
+As builds Linux musl não dependem da glibc e também funcionam no GNU Guix.
+A partir da 4.5.0, os arquivos são contêineres `.zupt` com um único `.tar`.
+Confira o checksum e extraia em duas etapas:
 
 ```sh
-sha256sum evelin-v4.4.0-linux-x86_64-musl.tar.gz
-# Compare o resultado com a entrada correspondente em SHA256SUMS-v4.4.0.
-tar xzf evelin-v4.4.0-linux-x86_64-musl.tar.gz
+sha256sum -c evelin-v4.5.0-linux-x86_64-musl.zupt.sha256
+zupt test evelin-v4.5.0-linux-x86_64-musl.zupt
+dir=$(mktemp -d)
+zupt extract --output "$dir" evelin-v4.5.0-linux-x86_64-musl.zupt
+tar --no-same-owner -xf "$dir/evelin-v4.5.0-linux-x86_64-musl.tar" -C "$dir"
 ```
 
-O candidato 4.5.0 ainda não publicado muda os arquivos de release para
-contêineres `.zupt` reais, contendo um tar sem compressão. A extração exige
-Zupt e depois tar para preservar modos executáveis e aliases Unix. Os formatos
-de pacotes nativos não mudam. Consulte as [instruções de extração](packaging/README.pt-BR.md#arquivos-de-release)
-antes de extrair essa versão; os comandos da 4.4.0 acima continuam válidos.
+O checksum detecta corrupção; sozinho, não autentica quem publicou. Obtenha os
+checksums por uma conexão HTTPS verificada. Detalhes de arquivos e pacotes em
+[packaging/README.md](packaging/README.md).
 
-No GNU Guix, use a definição de pacote de um checkout do código-fonte para
-instalar o arquivo verificado em um perfil com gerações e rollback do Guix:
+### GNU Guix
 
 ```sh
-EVELIN_RELEASE_ARCHIVE=/caminho/absoluto/evelin-v4.4.0-linux-x86_64-musl.tar.gz \
-  guix package -f packaging/guix/evelin.scm
-evelin-client --version
-evelin-server --version
+guix package -f packaging/guix/evelin.scm
 ```
 
-O pacote se chama `evelin-bin` e inclui binários, resultados da API C e docs;
-não configura nem inicia servidor. Omita `EVELIN_RELEASE_ARCHIVE` para baixar
-o arquivo fixado do lançamento. Para instalação manual por usuário, copie os
-executáveis `bin/evelin-*` extraídos para `~/.local/bin` e adicione o diretório
-ao `PATH`. Veja [empacotamento](packaging/README.pt-BR.md).
+Instala o `evelin-bin` (binários, API C e documentação) no seu perfil, com
+gerações e rollback normais do Guix. Não configura nem inicia um servidor.
 
-Serviços de sistema devem usar o caminho real do binário instalado. Siga
-[primeiros passos](docs/pt-br/getting-started.md) para criar identidades,
-configurar o daemon, autorizar um cliente e fixar o fingerprint do servidor.
-Os detalhes de empacotamento e integração de serviços ficam em
-[packaging/](packaging/README.pt-BR.md).
+### A partir do código-fonte
 
-## Primeira conexão
-
-Crie a identidade e a configuração antes de executar os comandos do cliente:
+Requer Rust 1.87 ou mais recente; o `rust-toolchain.toml` fixa a versão
+testada, 1.93.0.
 
 ```sh
-mkdir -p "$HOME/.evelin"
-chmod 700 "$HOME/.evelin"
+git clone https://git.securityops.com.br/cristiancmoises/evelin.git
+cd evelin
+git checkout v4.5.0
+cargo build --locked --release --workspace
+cargo test  --locked --release --workspace
+```
+
+O suporte a shell interativo (`pty-shell`) vem habilitado por padrão no
+`evelin-server`; compile com `--no-default-features` para omiti-lo.
+Exportações fixas existem apenas no Linux.
+
+## Início rápido
+
+Crie a identidade e a configuração do cliente:
+
+```sh
+mkdir -p "$HOME/.evelin" && chmod 700 "$HOME/.evelin"
 evelin-keygen --out "$HOME/.evelin/identity.key"
 cat > "$HOME/.evelin/client.toml" <<TOML
-server_addr = "server.example.com:7222"
+server_addr  = "server.example.com:7222"
 identity_key = "$HOME/.evelin/identity.key"
 TOML
 chmod 600 "$HOME/.evelin/client.toml"
 evelin-client --config "$HOME/.evelin/client.toml" print-auth-line
 ```
 
-Adicione o fingerprint impresso ao `authorized_keys` do servidor abaixo da
-primeira linha obrigatória, `# evelin-authorized-keys v1`. Obtenha o fingerprint
-do servidor por um canal independente confiável e fixe-o:
+No servidor, adicione a linha impressa ao `authorized_keys`, abaixo do
+cabeçalho obrigatório `# evelin-authorized-keys v1`. Obtenha a impressão
+digital do servidor por um canal confiável, fixe-a e conecte:
 
 ```sh
 evelin-client --config "$HOME/.evelin/client.toml" trust \
-  --addr server.example.com:7222 --fingerprint SUBSTITUA_PELOS_64_DIGITOS_HEX
+  --addr server.example.com:7222 --fingerprint <impressao-digital-de-64-hex>
 
 evelin-client --config "$HOME/.evelin/client.toml" exec uname -a
 evelin-client --config "$HOME/.evelin/client.toml" shell
-evelin-client --config "$HOME/.evelin/client.toml" cp ./local.txt remote:/srv/uploads/local.txt
+evelin-client --config "$HOME/.evelin/client.toml" cp ./relatorio.pdf remote:/srv/uploads/relatorio.pdf
 ```
 
-O servidor precisa permitir explicitamente o comando, shell ou raiz de cópia
-solicitados. Não há confiança automática no primeiro uso. Caminhos no TOML
-devem ser absolutos; `~` e `$HOME` em um valor TOML literal não são expandidos.
-No exemplo acima, o shell expande `$HOME` ao criar o arquivo.
+Caminhos em arquivos TOML devem ser absolutos; `~` e `$HOME` não são
+expandidos dentro de valores TOML. O cliente é silencioso por padrão: use
+`-v`/`-vv`/`-vvv` para mais detalhes, `-q` para só erros, ou `RUST_LOG` para
+ajustar o filtro. A configuração do servidor está em
+[primeiros passos](docs/pt-br/getting-started.md).
 
-O cliente é silencioso por padrão. Use `-v`, `-vv` ou `-vvv` para mais detalhes,
-`-q` para somente erros e `RUST_LOG` para substituir o filtro de logs. Logs e
-progresso de cópia vão para stderr. O servidor usa logs JSON por padrão.
+## Componentes
 
-## Ferramentas
-
-| Binário | Finalidade |
+| Binário | Função |
 |---|---|
-| `evelin-server` | Daemon servidor |
+| `evelin-server` | Daemon do servidor |
 | `evelin-client` | Exec, shell, cópia, exportação fixa, encaminhamento, SOCKS, jump e proxy-command |
-| `evelin-keygen` | Geração de chaves de identidade |
-| `evelin-agent` | Mantém chaves desbloqueadas na memória |
-| `evelin-keyscan` | Descobre fingerprints para verificação independente |
-| `evelin-multisig-verify` | Verifica assinaturas de lançamentos |
-| `evelin-sandbox-probe` / `evelin-seccomp-probe` | Inspecionam o suporte ao sandbox do host |
-| `evelin-fixed-export-pg-dump` | Backend Linux de exportação PostgreSQL |
-| `evelin-fixed-export-forgejo-tar` | Backend Linux de arquivo Forgejo |
-| `evelin-fixed-export-forgejo-tar-validator` | Valida arquivo Forgejo pela entrada padrão sem extração |
-| `evelin-linux` | Diagnóstico de sockets Linux e benchmarks limitados de registros |
-
-## Compilar a partir do código-fonte
-
-```sh
-git clone https://github.com/cristiancmoises/evelin
-cd evelin
-git checkout v4.4.0
-cargo build --locked --release --workspace
-cargo test --locked --release --workspace
-```
-
-`rust-toolchain.toml` seleciona Rust 1.93.0 com rustfmt e clippy; o
-`Cargo.lock` versionado fixa as dependências. O suporte a
-shell interativo (`pty-shell`) está habilitado por padrão em `evelin-server`;
-um build com `--no-default-features` pode omiti-lo. A exportação fixa é
-exclusiva do Linux.
+| `evelin-keygen` | Gera chaves de identidade |
+| `evelin-agent` | Mantém chaves desbloqueadas em memória |
+| `evelin-keyscan` | Obtém impressões digitais de servidores para verificação independente |
+| `evelin-multisig-verify` | Verifica assinaturas de release |
+| `evelin-sandbox-probe`, `evelin-seccomp-probe` | Inspecionam o suporte a sandbox do host |
+| `evelin-fixed-export-pg-dump` | Backend de exportação PostgreSQL (Linux) |
+| `evelin-fixed-export-forgejo-tar` | Backend de exportação de arquivos do Forgejo (Linux) |
+| `evelin-fixed-export-forgejo-tar-validator` | Valida um arquivo do Forgejo pela entrada padrão, sem extraí-lo |
+| `evelin-linux` | Diagnóstico de sockets e benchmarks limitados de registros (Linux, opcional) |
 
 ## Criptografia
 
 | Camada | Algoritmo |
 |---|---|
-| Encapsulamento de chave | ML-KEM-1024 |
+| Encapsulamento de chaves | ML-KEM-1024 |
 | Autenticação mútua | ML-DSA-87 |
-| Criptografia de registros | ChaCha20-Poly1305 |
+| Cifra de registros | ChaCha20-Poly1305 |
 | Derivação de chaves | HKDF-SHA-512 |
-| Proteção por frase secreta | Argon2id, 64 MiB de memória, 3 iterações, 1 via |
-| Fingerprint de identidade | SHA-256 da chave pública ML-DSA-87 codificada, 64 dígitos hexadecimais |
+| Proteção por senha | Argon2id (64 MiB, 3 iterações, 1 faixa) |
+| Impressão digital da identidade | SHA-256 da chave pública ML-DSA-87 codificada |
 
-A negociação de capacidades do protocolo v2 continua opcional, com
-`max_protocol_version = 2` nas duas pontas. `max_frame_kib` controla o anúncio
-de tamanho de frame do v2; veja [extensões](docs/pt-br/extensions.md).
+A negociação de capacidades do protocolo v2 é opcional, com
+`max_protocol_version = 2` nas duas pontas; veja
+[extensões](docs/pt-br/extensions.md).
 
-O Evelin é publicado pelo próprio projeto e não possui auditoria criptográfica
-paga de terceiros concluída. Os resultados dos modelos formais se aplicam aos
-lemas e versões em [status de verificação](verification/VERIFICATION_STATUS.pt-BR.md),
-não à implementação inteira. Veja [SECURITY.md](SECURITY.md) para o modelo de
-ameaças e o processo privado de relato de vulnerabilidades, e
-[benchmarks](docs/BENCHMARKS.md) para desempenho medido e limitações.
+## Situação de segurança
 
-## Projeto e licença
+O Evelin é publicado pelo próprio autor e **não** passou por uma auditoria
+criptográfica independente concluída. Os resultados de modelos formais cobrem
+os lemas e versões listados em
+[situação da verificação](verification/VERIFICATION_STATUS.pt-BR.md), não a
+implementação inteira. Medições de desempenho e seus limites estão em
+[benchmarks](docs/BENCHMARKS.md).
 
-[Contribuições](docs/pt-br/CONTRIBUTING.md) · [Governança](docs/pt-br/GOVERNANCE.md) ·
-[Roadmap](docs/pt-br/ROADMAP.md) · [Código de conduta](docs/pt-br/CODE_OF_CONDUCT.md)
+Relate vulnerabilidades de forma privada, como descrito em
+[SECURITY.md](docs/pt-br/SECURITY.md), que também documenta o modelo de ameaças.
 
-O Evelin está disponível sob [AGPL-3.0-or-later](LICENSE-AGPL-3.0) ou acordo
-comercial separado para código próprio elegível. [LICENSE-COMMERCIAL](LICENSE-COMMERCIAL)
-é um aviso de consulta e escopo, não uma licença comercial pública; ele não
-relicencia dependências. Contato: `sac@securityops.co`. Veja [NOTICE](NOTICE).
+## Contribuindo
+
+Contribuições são bem-vindas. Leia [CONTRIBUTING.md](docs/pt-br/CONTRIBUTING.md),
+[GOVERNANCE.md](docs/pt-br/GOVERNANCE.md) e o
+[código de conduta](docs/pt-br/CODE_OF_CONDUCT.md); o trabalho planejado está no
+[roadmap](docs/pt-br/ROADMAP.md).
+
+## Licença
+
+O Evelin está disponível sob a [GNU AGPL-3.0-or-later](LICENSE-AGPL-3.0) ou,
+para código próprio elegível, sob contrato comercial separado.
+[LICENSE-COMMERCIAL](LICENSE-COMMERCIAL) descreve o escopo dessas consultas;
+não é, por si, uma concessão de licença comercial e não relicencia
+dependências. Veja [NOTICE](NOTICE) ou escreva para `sac@securityops.co`.
+
+© Cristian Cezar Moisés / SecurityOps
