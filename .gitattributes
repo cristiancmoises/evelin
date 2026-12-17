@@ -1,0 +1,12 @@
+# Operational instructions and execution records are not release source.
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
+/.serena export-ignore
+/.serena/** export-ignore
+/.codex export-ignore
+/.codex/** export-ignore
+/docs/superpowers export-ignore
+/docs/superpowers/** export-ignore
+/verification/runs export-ignore
+/verification/runs/** export-ignore
+**/[Pp][Rr][Oo][Mm][Pp][Tt]*.md export-ignore

@@ -11,6 +11,7 @@
 ;;;
 ;;;   (use-modules (evelin sdk))
 ;;;   (define c (evelin-client-new "/home/me/.evelin/id"))
+;;;   (evelin-client-known-hosts! c "/home/me/.evelin/server-pins")
 ;;;   (define s (evelin-connect c "localhost" 22000))
 ;;;   (define-values (stdout exit-code) (evelin-run s "echo Quantum-secured!"))
 ;;;   (display stdout)
@@ -27,6 +28,7 @@
             evelin-abi-version
             evelin-client-new
             evelin-client-close
+            evelin-client-known-hosts!
             evelin-connect
             evelin-session-close
             evelin-cancel
@@ -120,11 +122,24 @@
       handle)))
 
 (define (evelin-client-close client)
-  "Free a client handle. Idempotent."
+  "Free a client handle. Do not use or free it again afterward."
   (when client (%client-free client)))
 
+(define (evelin-client-known-hosts! client path)
+  "Load the required server fingerprint list from PATH.
+Each non-comment UTF-8 line is one independently verified 64-hex fingerprint;
+blank lines and # comments are allowed. This is not the CLI address/pin file.
+An empty or malformed list raises an error and preserves previous valid pins."
+  (when (string-index path (integer->char 0))
+    (error "known_hosts: path contains a NUL character"))
+  (check (%client-known-hosts client (string->pointer path "UTF-8"))
+         (format #f "known_hosts(~s)" path)))
+
 (define (evelin-connect client host port . rest)
-  "Connect to HOST:PORT. Optional :timeout-ms keyword arg (default 10000)."
+  "Connect to HOST:PORT with configured server pins.
+The optional fourth positional argument is a deadline in milliseconds
+(default 10000), covering name resolution, dialing and the entire handshake.
+Zero disables this deadline; it does not impose a command execution timeout."
   (let ((timeout-ms (if (pair? rest) (car rest) 10000))
         (out (make-bytevector (sizeof '*) 0)))
     (check (%connect client (string->pointer host) port timeout-ms
@@ -134,7 +149,7 @@
      (bytevector-uint-ref out 0 (native-endianness) (sizeof '*)))))
 
 (define (evelin-session-close session)
-  "Free a session handle. Idempotent."
+  "Free a session handle. Do not use or free it again afterward."
   (when session (%session-free session)))
 
 (define (evelin-cancel session)
@@ -151,7 +166,9 @@
     buf))
 
 (define* (evelin-run session cmd #:optional (capacity (* 1024 1024)))
-  "Execute CMD on the remote, return (values STDOUT-BYTES EXIT-CODE)."
+  "Execute CMD; return (values STDOUT-BYTES EXIT-CODE).
+Drain all output but retain only CAPACITY bytes (default 1 MiB).
+Excess output is discarded; the ABI does not report truncation."
   (let* ((buf (make-bytevector capacity 0))
          (written (make-bytevector (sizeof size_t) 0))
          (exit-bv (make-bytevector 4 0)))

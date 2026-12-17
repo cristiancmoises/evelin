@@ -22,33 +22,14 @@
 
 use std::process::Command;
 
-fn probe_path() -> Option<std::path::PathBuf> {
-    let candidates = [
-        "target/release/evelin-seccomp-probe",
-        "target/debug/evelin-seccomp-probe",
-        "../../target/release/evelin-seccomp-probe",
-        "../../target/debug/evelin-seccomp-probe",
-    ];
-    for c in &candidates {
-        let p = std::path::PathBuf::from(c);
-        if p.exists() {
-            return Some(p);
-        }
-    }
-    None
-}
-
 fn run_probe(mode: &str) -> (i32, String) {
-    let probe = match probe_path() {
-        Some(p) => p,
-        None => {
-            return (-1, String::from("probe binary not built"));
-        }
-    };
-    let out = Command::new(&probe)
+    // Cargo supplies the binary built for this integration test's profile
+    // and target directory. A missing binary is a test failure, not a skip
+    // or an opportunity to run a stale executable from a different build.
+    let out = Command::new(env!("CARGO_BIN_EXE_evelin-seccomp-probe"))
         .arg(mode)
         .output()
-        .expect("spawn probe");
+        .expect("spawn Cargo-built seccomp probe");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     (out.status.code().unwrap_or(-1), stderr)
 }
@@ -56,10 +37,6 @@ fn run_probe(mode: &str) -> (i32, String) {
 #[test]
 fn seccomp_log_mode_installs_and_benign_syscall_works() {
     let (code, stderr) = run_probe("log");
-    if code == -1 {
-        eprintln!("probe binary not built; skipping. stderr: {stderr}");
-        return;
-    }
     if code == 3 {
         eprintln!("seccomp not supported on this kernel; skipping");
         return;
@@ -83,10 +60,6 @@ fn seccomp_kill_mode_installs_and_benign_syscall_works() {
     // syscall in this test, so the only way to exit non-42 is
     // if the filter incorrectly blocks a benign call.
     let (code, stderr) = run_probe("kill");
-    if code == -1 {
-        eprintln!("probe binary not built; skipping. stderr: {stderr}");
-        return;
-    }
     if code == 3 {
         eprintln!("seccomp not supported on this kernel; skipping");
         return;
@@ -107,10 +80,6 @@ fn seccomp_off_mode_skips_install() {
     // "off" mode in the probe always returns exit 3 — the
     // filter is never installed at all.
     let (code, stderr) = run_probe("off");
-    if code == -1 {
-        eprintln!("probe binary not built; skipping. stderr: {stderr}");
-        return;
-    }
     assert_eq!(
         code, 3,
         "off mode must skip install (exit 3); got {code}. stderr: {stderr}"

@@ -38,6 +38,11 @@ const INBOUND_DATA_INGRESS_RECORDS: usize = 1024;
 const OUTBOUND_NORMAL_RECORDS: usize = 64;
 const OUTBOUND_CONTROL_RECORDS: usize = 64;
 const MAX_CANCELED_OPENS: usize = 1024;
+/// Default combined limit for pending, established and draining channels.
+pub const DEFAULT_MAX_CONCURRENT_CHANNELS: usize = 64;
+// A ready transport can otherwise monopolize a runtime worker while the
+// bounded per-channel forwarder and application are waiting to be scheduled.
+const PUMP_BATCH_RECORDS: usize = 64;
 
 /// User-visible channel handle (one half of an opened channel).
 ///
@@ -70,6 +75,7 @@ pub struct InboundRequest {
 
 /// Per-channel state held by the mux.
 struct ChannelEntry {
+    _channel_slot: Arc<OwnedSemaphorePermit>,
     remote_id: Option<u32>,
     data_tx: InboundDataSender,
     data_forwarder: Option<JoinHandle<()>>,
@@ -109,29 +115,36 @@ struct InboundDataSender {
 }
 
 impl InboundDataSender {
-    fn try_send(&self, data: Vec<u8>) -> Result<(), ()> {
+    fn try_send(&self, data: Vec<u8>) -> Result<(), Vec<u8>> {
         let len = data.len();
-        self.queued_bytes
+        if self
+            .queued_bytes
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
                 current
                     .checked_add(len)
                     .filter(|next| *next <= INBOUND_DATA_INGRESS_BYTES)
             })
-            .map_err(|_| ())?;
-        if self.tx.try_send(data).is_err() {
+            .is_err()
+        {
+            return Err(data);
+        }
+        if let Err(error) = self.tx.try_send(data) {
             self.queued_bytes.fetch_sub(len, Ordering::AcqRel);
-            return Err(());
+            return Err(error.into_inner());
         }
         Ok(())
     }
 }
 
-fn inbound_data_queue() -> (InboundDataSender, mpsc::Receiver<Vec<u8>>, JoinHandle<()>) {
+fn inbound_data_queue(
+    channel_slot: Arc<OwnedSemaphorePermit>,
+) -> (InboundDataSender, mpsc::Receiver<Vec<u8>>, JoinHandle<()>) {
     let (ingress_tx, mut ingress_rx) = mpsc::channel::<Vec<u8>>(INBOUND_DATA_INGRESS_RECORDS);
     let (data_tx, data_rx) = mpsc::channel::<Vec<u8>>(32);
     let queued_bytes = Arc::new(AtomicUsize::new(0));
     let queued_bytes_for_worker = queued_bytes.clone();
     let worker = tokio::spawn(async move {
+        let _channel_slot = channel_slot;
         while let Some(data) = ingress_rx.recv().await {
             queued_bytes_for_worker.fetch_sub(data.len(), Ordering::AcqRel);
             if data_tx.send(data).await.is_err() {
@@ -179,6 +192,7 @@ impl std::fmt::Debug for Mux {
 
 struct MuxInner {
     state: Mutex<MuxState>,
+    channel_slots: Arc<Semaphore>,
     /// Outbound message queue. The writer task pulls messages
     /// from here and serializes via the RecordSender.
     out_tx: mpsc::Sender<OutboundMessage>,
@@ -262,6 +276,16 @@ impl PendingChannelGuard {
         self.kind = PendingChannelKind::OutboundOpen { sent: true };
     }
 
+    fn finish_accept(mut self, handle: ChannelHandle) -> Result<ChannelHandle, MuxError> {
+        // OpenOk is already queued. An orderly peer Close can remove the
+        // entry while the handle still owns its final data and close signal.
+        if lock_state(&self.inner).closed {
+            return Err(MuxError::WriterDead);
+        }
+        self.disarm();
+        Ok(handle)
+    }
+
     fn disarm(&mut self) {
         self.armed = false;
     }
@@ -307,6 +331,62 @@ impl Mux {
         R: AsyncRead + Unpin + Send + 'static,
         W: AsyncWrite + Unpin + Send + 'static,
     {
+        Self::spawn_with_first_record(sender, receiver, || {})
+    }
+
+    /// Spawn with the default channel limit. Run `on_first_record` once when
+    /// this receiver authenticates its first record, before channel dispatch.
+    /// The callback runs on the reader task and should return promptly.
+    pub fn spawn_with_first_record<R, W>(
+        sender: RecordSender<W>,
+        receiver: RecordReceiver<R>,
+        on_first_record: impl FnOnce() + Send + 'static,
+    ) -> (Mux, mpsc::Receiver<InboundOpen>, MuxTasks)
+    where
+        R: AsyncRead + Unpin + Send + 'static,
+        W: AsyncWrite + Unpin + Send + 'static,
+    {
+        Self::spawn_inner(
+            sender,
+            receiver,
+            DEFAULT_MAX_CONCURRENT_CHANNELS,
+            on_first_record,
+        )
+        .expect("the fixed default channel limit is valid")
+    }
+
+    /// Spawn with a finite combined limit for local and peer channels.
+    ///
+    /// Pending opens and workers draining an orderly Close retain their slots.
+    /// This bounds mux-owned work, not buffers retained by arbitrary callers.
+    pub fn spawn_with_channel_limit<R, W>(
+        sender: RecordSender<W>,
+        receiver: RecordReceiver<R>,
+        max_channels: usize,
+    ) -> Result<(Mux, mpsc::Receiver<InboundOpen>, MuxTasks), MuxError>
+    where
+        R: AsyncRead + Unpin + Send + 'static,
+        W: AsyncWrite + Unpin + Send + 'static,
+    {
+        Self::spawn_inner(sender, receiver, max_channels, || {})
+    }
+
+    fn spawn_inner<R, W>(
+        sender: RecordSender<W>,
+        receiver: RecordReceiver<R>,
+        max_channels: usize,
+        on_first_record: impl FnOnce() + Send + 'static,
+    ) -> Result<(Mux, mpsc::Receiver<InboundOpen>, MuxTasks), MuxError>
+    where
+        R: AsyncRead + Unpin + Send + 'static,
+        W: AsyncWrite + Unpin + Send + 'static,
+    {
+        if max_channels == 0 || max_channels > Semaphore::MAX_PERMITS {
+            return Err(MuxError::Io(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "channel limit must be nonzero and within the semaphore range",
+            )));
+        }
         let (out_tx, out_rx) =
             mpsc::channel::<OutboundMessage>(OUTBOUND_NORMAL_RECORDS + OUTBOUND_CONTROL_RECORDS);
         let normal_slots = Arc::new(Semaphore::new(OUTBOUND_NORMAL_RECORDS));
@@ -331,6 +411,7 @@ impl Mux {
                 canceled_opens: HashSet::new(),
                 closed: false,
             }),
+            channel_slots: Arc::new(Semaphore::new(max_channels)),
             out_tx,
             normal_slots,
             shutdown_tx: shutdown_tx.clone(),
@@ -363,17 +444,76 @@ impl Mux {
                 inner: reader_inner.clone(),
                 shutdown: reader_shutdown,
             };
-            reader_loop(receiver, reader_inner, open_tx, reader_shutdown_rx).await
+            reader_loop(
+                receiver,
+                reader_inner,
+                open_tx,
+                reader_shutdown_rx,
+                on_first_record,
+            )
+            .await
         });
 
-        (
+        Ok((
             Mux { inner },
             open_rx,
             MuxTasks {
                 reader: reader_task,
                 writer: writer_task,
             },
-        )
+        ))
+    }
+
+    fn allocate_channel(
+        &self,
+        remote_id: Option<u32>,
+        open_waiter: Option<oneshot::Sender<Result<u32, OpenFailure>>>,
+    ) -> Result<ChannelHandle, MuxError> {
+        let mut state = lock_state(&self.inner);
+        if state.closed {
+            return Err(MuxError::WriterDead);
+        }
+        let local_id = state.next_local_id;
+        let next_id = local_id.checked_add(1).ok_or(MuxError::IdSpaceExhausted)?;
+        let channel_slot = Arc::new(
+            self.inner
+                .channel_slots
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| {
+                    MuxError::Io(io::Error::new(
+                        io::ErrorKind::WouldBlock,
+                        "concurrent channel limit reached",
+                    ))
+                })?,
+        );
+        // No queues or worker exist until both ID and quota admission succeed.
+        let (data_tx, data_rx, data_forwarder) = inbound_data_queue(channel_slot.clone());
+        let (request_tx, request_rx) = mpsc::channel::<InboundRequest>(8);
+        let (reply_tx, reply_rx) = mpsc::channel::<bool>(8);
+        let (closed_tx, closed_rx) = oneshot::channel::<()>();
+        state.next_local_id = next_id;
+        state.channels.insert(
+            local_id,
+            ChannelEntry {
+                _channel_slot: channel_slot,
+                remote_id,
+                data_tx,
+                data_forwarder: Some(data_forwarder),
+                request_tx,
+                reply_tx: Some(reply_tx),
+                closed_tx: Some(closed_tx),
+                open_waiter,
+            },
+        );
+        Ok(ChannelHandle {
+            local_id,
+            remote_id,
+            data_rx,
+            request_rx,
+            reply_rx,
+            closed_rx,
+        })
     }
 
     /// Open a channel of the given type with the given params.
@@ -384,35 +524,8 @@ impl Mux {
         params: Vec<u8>,
     ) -> Result<ChannelHandle, MuxError> {
         let (open_done_tx, open_done_rx) = oneshot::channel::<Result<u32, OpenFailure>>();
-        let (data_tx, data_rx, data_forwarder) = inbound_data_queue();
-        let (request_tx, request_rx) = mpsc::channel::<InboundRequest>(8);
-        let (reply_tx, reply_rx) = mpsc::channel::<bool>(8);
-        let (closed_tx, closed_rx) = oneshot::channel::<()>();
-
-        let local_id = {
-            let mut st = lock_state(&self.inner);
-            if st.closed {
-                return Err(MuxError::WriterDead);
-            }
-            let id = st.next_local_id;
-            st.next_local_id = st
-                .next_local_id
-                .checked_add(1)
-                .ok_or(MuxError::IdSpaceExhausted)?;
-            st.channels.insert(
-                id,
-                ChannelEntry {
-                    remote_id: None,
-                    data_tx,
-                    data_forwarder: Some(data_forwarder),
-                    request_tx,
-                    reply_tx: Some(reply_tx),
-                    closed_tx: Some(closed_tx),
-                    open_waiter: Some(open_done_tx),
-                },
-            );
-            id
-        };
+        let mut handle = self.allocate_channel(None, Some(open_done_tx))?;
+        let local_id = handle.local_id;
         let mut pending = PendingChannelGuard::outbound(self.inner.clone(), local_id);
 
         if queue_normal(
@@ -434,14 +547,8 @@ impl Mux {
         match open_done_rx.await.map_err(|_| MuxError::WriterDead)? {
             Ok(remote_id) => {
                 pending.disarm();
-                Ok(ChannelHandle {
-                    local_id,
-                    remote_id: Some(remote_id),
-                    data_rx,
-                    request_rx,
-                    reply_rx,
-                    closed_rx,
-                })
+                handle.remote_id = Some(remote_id);
+                Ok(handle)
             }
             Err(of) => {
                 lock_state(&self.inner).channels.remove(&local_id);
@@ -573,36 +680,18 @@ impl Mux {
         peer_id: u32,
         params: Vec<u8>,
     ) -> Result<ChannelHandle, MuxError> {
-        let (data_tx, data_rx, data_forwarder) = inbound_data_queue();
-        let (request_tx, request_rx) = mpsc::channel::<InboundRequest>(8);
-        let (reply_tx, reply_rx) = mpsc::channel::<bool>(8);
-        let (closed_tx, closed_rx) = oneshot::channel::<()>();
-
-        let local_id = {
-            let mut st = lock_state(&self.inner);
-            if st.closed {
-                return Err(MuxError::WriterDead);
+        let handle = match self.allocate_channel(Some(peer_id), None) {
+            Ok(handle) => handle,
+            Err(error) => {
+                if !matches!(error, MuxError::WriterDead) {
+                    self.reject_inbound(peer_id, 4, "channel capacity unavailable")
+                        .await?;
+                }
+                return Err(error);
             }
-            let id = st.next_local_id;
-            st.next_local_id = st
-                .next_local_id
-                .checked_add(1)
-                .ok_or(MuxError::IdSpaceExhausted)?;
-            st.channels.insert(
-                id,
-                ChannelEntry {
-                    remote_id: Some(peer_id),
-                    data_tx,
-                    data_forwarder: Some(data_forwarder),
-                    request_tx,
-                    reply_tx: Some(reply_tx),
-                    closed_tx: Some(closed_tx),
-                    open_waiter: None,
-                },
-            );
-            id
         };
-        let mut pending = PendingChannelGuard::inbound(self.inner.clone(), local_id);
+        let local_id = handle.local_id;
+        let pending = PendingChannelGuard::inbound(self.inner.clone(), local_id);
 
         if queue_normal(
             &self.inner,
@@ -619,26 +708,7 @@ impl Mux {
             return Err(MuxError::WriterDead);
         }
 
-        // `reader_loop` can observe transport death after the entry
-        // is inserted but before OpenOk is queued. Do not return a
-        // freshly constructed handle if close_all_channels already
-        // drained that entry during the await above.
-        {
-            let state = lock_state(&self.inner);
-            if state.closed || !state.channels.contains_key(&local_id) {
-                return Err(MuxError::WriterDead);
-            }
-        }
-
-        pending.disarm();
-        Ok(ChannelHandle {
-            local_id,
-            remote_id: Some(peer_id),
-            data_rx,
-            request_rx,
-            reply_rx,
-            closed_rx,
-        })
+        pending.finish_accept(handle)
     }
 
     /// Reject an inbound channel open request.
@@ -749,6 +819,7 @@ where
         // which seals it in place — no fresh full-frame ciphertext
         // allocation/copy per record.
         let body = first.message.encode()?;
+        let mut batch_records = 1;
         tokio::select! {
             biased;
             changed = shutdown.changed() => {
@@ -758,10 +829,14 @@ where
             result = sender.send_owned_no_flush(body) => result?,
         }
 
-        // Drain any messages already queued without blocking, so a
-        // burst becomes one flush instead of N.
-        while let Ok(next) = out_rx.try_recv() {
+        // Coalesce a bounded ready burst. Flush/yield even when producers
+        // continuously refill the queue, so other channels can make progress.
+        while batch_records < PUMP_BATCH_RECORDS {
+            let Ok(next) = out_rx.try_recv() else {
+                break;
+            };
             let body = next.message.encode()?;
+            batch_records += 1;
             tokio::select! {
                 biased;
                 changed = shutdown.changed() => {
@@ -781,6 +856,9 @@ where
             }
             result = sender.flush() => result?,
         }
+        if batch_records >= PUMP_BATCH_RECORDS {
+            tokio::task::yield_now().await;
+        }
     }
 }
 
@@ -789,10 +867,13 @@ async fn reader_loop<R>(
     inner: std::sync::Weak<MuxInner>,
     open_tx: mpsc::Sender<InboundOpen>,
     mut shutdown: watch::Receiver<bool>,
+    on_first_record: impl FnOnce(),
 ) -> Result<(), MuxError>
 where
     R: AsyncRead + Unpin,
 {
+    let mut on_first_record = Some(on_first_record);
+    let mut batch_records = 0;
     let result = loop {
         let received = tokio::select! {
             biased;
@@ -809,6 +890,10 @@ where
             }
             Err(e) => break Err(MuxError::Evelin(e)),
         };
+        if let Some(notify) = on_first_record.take() {
+            notify();
+        }
+        batch_records += 1;
         let msg = match ChannelMsg::decode(&plaintext) {
             Ok(msg) => msg,
             Err(error) => break Err(MuxError::Evelin(error)),
@@ -818,6 +903,11 @@ where
         };
         if let Err(error) = dispatch(&inner, &open_tx, msg).await {
             break Err(error);
+        }
+        drop(inner);
+        if batch_records >= PUMP_BATCH_RECORDS {
+            batch_records = 0;
+            tokio::task::yield_now().await;
         }
     };
 
@@ -857,6 +947,7 @@ fn finish_orderly_channel_close(mut entry: ChannelEntry) {
     entry.close_data_ingress();
     let worker = entry.data_forwarder.take();
     let closed = entry.closed_tx.take();
+    let channel_slot = entry._channel_slot.clone();
     drop(entry);
     // `closed_rx` has always represented receipt of Close, not
     // completion of data draining. Signal it immediately so callers
@@ -866,11 +957,12 @@ fn finish_orderly_channel_close(mut entry: ChannelEntry) {
         let _ = closed.send(());
     }
     tokio::spawn(async move {
+        let _channel_slot = channel_slot;
         if let Some(worker) = worker {
             // An orderly Close never discards Data already decoded in
             // wire order. The entry is no longer reachable from the mux
-            // table and both queues are bounded, so waiting here cannot
-            // block the transport reader or grow memory without bound.
+            // table. Its quota slot remains held through this join so a
+            // stalled drain cannot admit unlimited replacement workers.
             // Dropping data_rx makes the worker exit immediately.
             let _ = worker.await;
         }
@@ -1056,7 +1148,7 @@ async fn dispatch(
             }
         }
         ChannelMsg::Data { recipient_id, data } => {
-            // Never await a per-channel queue from the sole transport
+            // Never await capacity in a per-channel queue from the sole transport
             // reader. A live receiver that stops draining must not
             // prevent later Close/EOF or transport death from being
             // observed. Saturation is therefore terminal for this channel
@@ -1066,8 +1158,15 @@ async fn dispatch(
                 st.channels.get(&recipient_id).map(|e| e.data_tx.clone())
             };
             if let Some(tx) = tx {
-                if tx.try_send(data).is_err() {
-                    close_one_channel(inner, recipient_id);
+                if let Err(data) = tx.try_send(data) {
+                    // A ready socket may have outrun an active forwarder.
+                    // Retain only this already-decoded frame and allow one
+                    // scheduling turn before a single retry. A stalled reader
+                    // still closes promptly, without waiting for queue space.
+                    tokio::task::yield_now().await;
+                    if tx.try_send(data).is_err() {
+                        close_one_channel(inner, recipient_id);
+                    }
                 }
             }
         }
@@ -1153,6 +1252,264 @@ async fn dispatch(
 mod tests {
     use super::*;
 
+    fn test_channel_slot() -> Arc<OwnedSemaphorePermit> {
+        Arc::new(Arc::new(Semaphore::new(1)).try_acquire_owned().unwrap())
+    }
+
+    fn limited_test_mux(limit: usize) -> (Mux, mpsc::Receiver<OutboundMessage>) {
+        let (out_tx, out_rx) = mpsc::channel(128);
+        let (shutdown_tx, _shutdown_rx) = watch::channel(false);
+        (
+            Mux {
+                inner: Arc::new(MuxInner {
+                    state: Mutex::new(MuxState {
+                        next_local_id: 1,
+                        channels: HashMap::new(),
+                        canceled_opens: HashSet::new(),
+                        closed: false,
+                    }),
+                    channel_slots: Arc::new(Semaphore::new(limit)),
+                    out_tx,
+                    normal_slots: Arc::new(Semaphore::new(64)),
+                    shutdown_tx,
+                    max_record_plaintext: 1024,
+                    max_data_chunk: 512,
+                }),
+            },
+            out_rx,
+        )
+    }
+
+    async fn wait_for_channel_capacity(mux: &Mux) {
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while mux.inner.channel_slots.available_permits() == 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("channel worker did not release its quota");
+    }
+
+    #[tokio::test]
+    async fn accepted_handle_keeps_final_data_when_peer_closes_before_handoff() {
+        let (mux, _output) = limited_test_mux(1);
+        let handle = mux.allocate_channel(Some(42), None).unwrap();
+        let local_id = handle.local_id;
+        let guard = PendingChannelGuard::inbound(mux.inner.clone(), local_id);
+        let (opens, _inbound) = mpsc::channel(1);
+
+        // After OpenOk the peer may finish a short channel before the
+        // accepting task resumes. Its final data still belongs to the handle.
+        dispatch(
+            &mux.inner,
+            &opens,
+            ChannelMsg::Data {
+                recipient_id: local_id,
+                data: b"last".to_vec(),
+            },
+        )
+        .await
+        .unwrap();
+        dispatch(
+            &mux.inner,
+            &opens,
+            ChannelMsg::Close {
+                recipient_id: local_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let mut handle = guard.finish_accept(handle).unwrap();
+        assert_eq!(handle.data_rx.recv().await.as_deref(), Some(&b"last"[..]));
+        assert!(handle.data_rx.recv().await.is_none());
+        handle.closed_rx.await.unwrap();
+
+        wait_for_channel_capacity(&mux).await;
+        let next = mux.allocate_channel(Some(43), None).unwrap();
+        let guard = PendingChannelGuard::inbound(mux.inner.clone(), next.local_id);
+        close_all_channels(&mux.inner);
+        assert!(matches!(
+            guard.finish_accept(next),
+            Err(MuxError::WriterDead)
+        ));
+    }
+
+    #[tokio::test]
+    async fn channel_capacity_rejects_without_consuming_ids_and_reuses_after_abort() {
+        let (mux, _output) = limited_test_mux(1);
+        let handle = mux.allocate_channel(Some(42), None).unwrap();
+        let denied = mux.allocate_channel(Some(43), None);
+        let next_id = lock_state(&mux.inner).next_local_id;
+        mux.abort_channel(handle.local_id);
+        drop(handle);
+        wait_for_channel_capacity(&mux).await;
+        let replacement = mux.allocate_channel(Some(43), None).unwrap();
+        let replacement_id = replacement.local_id;
+        mux.abort_channel(replacement_id);
+        drop(replacement);
+        wait_for_channel_capacity(&mux).await;
+        assert!(
+            matches!(denied, Err(MuxError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock)
+        );
+        assert_eq!(next_id, 2);
+        assert_eq!(replacement_id, 2);
+        assert!(lock_state(&mux.inner).channels.is_empty());
+    }
+
+    #[tokio::test]
+    async fn channel_capacity_pending_open_retains_slot_until_cancellation_cleanup() {
+        let (mux, mut output) = limited_test_mux(1);
+        let opener = mux.clone();
+        let pending = tokio::spawn(async move { opener.open("session", vec![]).await });
+        let open = tokio::time::timeout(std::time::Duration::from_secs(2), output.recv())
+            .await
+            .expect("pending Open deadline")
+            .expect("pending Open missing");
+        let denied = mux.open("session", vec![]).await;
+        let next_id = lock_state(&mux.inner).next_local_id;
+        pending.abort();
+        let cancellation = pending.await;
+        wait_for_channel_capacity(&mux).await;
+        let state = lock_state(&mux.inner);
+        assert!(matches!(
+            open.message,
+            ChannelMsg::Open { sender_id: 1, .. }
+        ));
+        assert!(
+            matches!(denied, Err(MuxError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock)
+        );
+        assert_eq!(next_id, 2);
+        assert!(cancellation.unwrap_err().is_cancelled());
+        assert!(state.channels.is_empty());
+        assert_eq!(state.canceled_opens, HashSet::from([1]));
+        assert!(
+            output.try_recv().is_err(),
+            "denied admission queued a new Open"
+        );
+    }
+
+    #[tokio::test]
+    async fn channel_capacity_orderly_close_retains_slot_through_exact_data_drain() {
+        let (mux, _output) = limited_test_mux(1);
+        let mut handle = mux.allocate_channel(Some(42), None).unwrap();
+        let (opens, _inbound) = mpsc::channel(1);
+        for sequence in 0..33 {
+            dispatch(
+                &mux.inner,
+                &opens,
+                ChannelMsg::Data {
+                    recipient_id: handle.local_id,
+                    data: vec![sequence],
+                },
+            )
+            .await
+            .unwrap();
+        }
+        dispatch(
+            &mux.inner,
+            &opens,
+            ChannelMsg::Close {
+                recipient_id: handle.local_id,
+            },
+        )
+        .await
+        .unwrap();
+        let closure = handle.closed_rx.await;
+        let table_empty = lock_state(&mux.inner).channels.is_empty();
+        let denied = mux.allocate_channel(Some(43), None);
+        let drained = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            let mut data = Vec::new();
+            while let Some(record) = handle.data_rx.recv().await {
+                data.push(record);
+            }
+            data
+        })
+        .await
+        .expect("bounded exact orderly drain");
+        wait_for_channel_capacity(&mux).await;
+        let replacement = mux.allocate_channel(Some(43), None).unwrap();
+        let replacement_id = replacement.local_id;
+        mux.abort_channel(replacement_id);
+        drop(replacement);
+        wait_for_channel_capacity(&mux).await;
+        assert!(closure.is_ok() && table_empty);
+        assert!(
+            matches!(denied, Err(MuxError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock)
+        );
+        assert_eq!(
+            drained,
+            (0..33).map(|sequence| vec![sequence]).collect::<Vec<_>>()
+        );
+        assert_eq!(replacement_id, 2);
+    }
+
+    #[tokio::test]
+    async fn channel_capacity_inbound_rejection_uses_open_fail_without_allocating() {
+        let (mux, mut output) = limited_test_mux(1);
+        let handle = mux.accept_inbound(42, vec![]).await.unwrap();
+        let denied = mux.accept_inbound(43, vec![]).await;
+        let (accepted_frame, denied_frame) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                (output.recv().await.unwrap(), output.recv().await.unwrap())
+            })
+            .await
+            .expect("bounded inbound admission frames");
+        let next_id = lock_state(&mux.inner).next_local_id;
+        mux.abort_channel(handle.local_id);
+        drop(handle);
+        wait_for_channel_capacity(&mux).await;
+        assert!(matches!(
+            accepted_frame.message,
+            ChannelMsg::OpenOk { sender_id: 42, .. }
+        ));
+        assert!(matches!(
+            denied_frame.message,
+            ChannelMsg::OpenFail {
+                sender_id: 43,
+                reason_code: 4,
+                ..
+            }
+        ));
+        assert!(
+            matches!(denied, Err(MuxError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock)
+        );
+        assert_eq!(next_id, 2);
+        assert!(lock_state(&mux.inner).channels.is_empty());
+    }
+
+    #[tokio::test]
+    async fn channel_capacity_invalid_constructor_and_terminal_state_fail_before_allocation() {
+        use evelin_core::Direction;
+        use evelin_crypto::{Aead, AeadKey};
+        for limit in [0, Semaphore::MAX_PERMITS + 1] {
+            let result = Mux::spawn_with_channel_limit(
+                RecordSender::new(
+                    Vec::new(),
+                    Aead::new(&AeadKey([1; 32]), Direction::ServerToClient),
+                ),
+                RecordReceiver::new(
+                    tokio::io::empty(),
+                    Aead::new(&AeadKey([2; 32]), Direction::ClientToServer),
+                ),
+                limit,
+            );
+            assert!(
+                matches!(result, Err(MuxError::Io(error)) if error.kind() == io::ErrorKind::InvalidInput)
+            );
+        }
+        let (mux, mut output) = limited_test_mux(1);
+        lock_state(&mux.inner).next_local_id = u32::MAX;
+        let exhausted = mux.allocate_channel(Some(42), None);
+        lock_state(&mux.inner).closed = true;
+        let closed = mux.allocate_channel(Some(42), None);
+        assert!(matches!(exhausted, Err(MuxError::IdSpaceExhausted)));
+        assert!(matches!(closed, Err(MuxError::WriterDead)));
+        assert_eq!(mux.inner.channel_slots.available_permits(), 1);
+        assert!(lock_state(&mux.inner).channels.is_empty());
+        assert!(output.try_recv().is_err());
+    }
+
     #[tokio::test]
     async fn reserved_control_capacity_preserves_fifo_protocol_order() {
         let (out_tx, mut out_rx) = mpsc::channel(2);
@@ -1165,6 +1522,7 @@ mod tests {
                 closed: false,
             }),
             out_tx,
+            channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
             normal_slots: Arc::new(Semaphore::new(1)),
             shutdown_tx,
             max_record_plaintext: 1024,
@@ -1205,6 +1563,7 @@ mod tests {
                 closed: false,
             }),
             out_tx,
+            channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
             normal_slots: Arc::new(Semaphore::new(0)),
             shutdown_tx,
             max_record_plaintext: 1024,
@@ -1233,7 +1592,8 @@ mod tests {
     async fn terminal_open_fail_cannot_create_a_canceled_open_tombstone() {
         let (out_tx, _out_rx) = mpsc::channel(2);
         let (shutdown_tx, _shutdown_rx) = watch::channel(false);
-        let (data_tx, _data_rx, data_forwarder) = inbound_data_queue();
+        let channel_slot = test_channel_slot();
+        let (data_tx, _data_rx, data_forwarder) = inbound_data_queue(channel_slot.clone());
         let (request_tx, _request_rx) = mpsc::channel(1);
         let (reply_tx, _reply_rx) = mpsc::channel(1);
         let (closed_tx, _closed_rx) = oneshot::channel();
@@ -1244,6 +1604,7 @@ mod tests {
                 channels: HashMap::from([(
                     7,
                     ChannelEntry {
+                        _channel_slot: channel_slot,
                         remote_id: None,
                         data_tx,
                         data_forwarder: Some(data_forwarder),
@@ -1257,6 +1618,7 @@ mod tests {
                 closed: false,
             }),
             out_tx,
+            channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
             normal_slots: Arc::new(Semaphore::new(1)),
             shutdown_tx,
             max_record_plaintext: 1024,
@@ -1297,6 +1659,7 @@ mod tests {
                 closed: false,
             }),
             out_tx,
+            channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
             normal_slots: Arc::new(Semaphore::new(1)),
             shutdown_tx,
             max_record_plaintext: 1024,
@@ -1315,7 +1678,8 @@ mod tests {
     async fn ordinary_terminal_operations_use_reserved_capacity() {
         let (out_tx, mut out_rx) = mpsc::channel(2);
         let (shutdown_tx, _shutdown_rx) = watch::channel(false);
-        let (data_tx, _data_rx, data_forwarder) = inbound_data_queue();
+        let channel_slot = test_channel_slot();
+        let (data_tx, _data_rx, data_forwarder) = inbound_data_queue(channel_slot.clone());
         let (request_tx, _request_rx) = mpsc::channel(1);
         let (reply_tx, _reply_rx) = mpsc::channel(1);
         let (closed_tx, _closed_rx) = oneshot::channel();
@@ -1326,6 +1690,7 @@ mod tests {
                     channels: HashMap::from([(
                         7,
                         ChannelEntry {
+                            _channel_slot: channel_slot,
                             remote_id: Some(11),
                             data_tx,
                             data_forwarder: Some(data_forwarder),
@@ -1341,6 +1706,7 @@ mod tests {
                 out_tx,
                 // No normal capacity is available. Both operations
                 // below must still complete through the reserve.
+                channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
                 normal_slots: Arc::new(Semaphore::new(0)),
                 shutdown_tx,
                 max_record_plaintext: 1024,
@@ -1368,7 +1734,8 @@ mod tests {
     async fn duplicate_open_transitions_cannot_rebind_or_destroy_live_channel() {
         let (out_tx, _out_rx) = mpsc::channel(1);
         let (shutdown_tx, _shutdown_rx) = watch::channel(false);
-        let (data_tx, _data_rx, data_forwarder) = inbound_data_queue();
+        let channel_slot = test_channel_slot();
+        let (data_tx, _data_rx, data_forwarder) = inbound_data_queue(channel_slot.clone());
         let (request_tx, _request_rx) = mpsc::channel(1);
         let (reply_tx, _reply_rx) = mpsc::channel(1);
         let (closed_tx, _closed_rx) = oneshot::channel();
@@ -1378,6 +1745,7 @@ mod tests {
                 channels: HashMap::from([(
                     7,
                     ChannelEntry {
+                        _channel_slot: channel_slot,
                         remote_id: Some(11),
                         data_tx,
                         data_forwarder: Some(data_forwarder),
@@ -1391,6 +1759,7 @@ mod tests {
                 closed: false,
             }),
             out_tx,
+            channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
             normal_slots: Arc::new(Semaphore::new(1)),
             shutdown_tx,
             max_record_plaintext: 1024,
@@ -1440,6 +1809,7 @@ mod tests {
             }),
             out_tx,
             // Keep OpenOk waiting before it can enter the FIFO.
+            channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
             normal_slots: Arc::new(Semaphore::new(0)),
             shutdown_tx,
             max_record_plaintext: 1024,
@@ -1486,6 +1856,7 @@ mod tests {
                 closed: false,
             }),
             out_tx,
+            channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
             normal_slots: normal_slots.clone(),
             shutdown_tx,
             max_record_plaintext: 1024,
@@ -1527,7 +1898,8 @@ mod tests {
     async fn canceled_open_tombstone_cap_forces_bounded_shutdown() {
         let (out_tx, _out_rx) = mpsc::channel(1);
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
-        let (data_tx, _data_rx, data_forwarder) = inbound_data_queue();
+        let channel_slot = test_channel_slot();
+        let (data_tx, _data_rx, data_forwarder) = inbound_data_queue(channel_slot.clone());
         let (request_tx, _request_rx) = mpsc::channel(1);
         let (reply_tx, _reply_rx) = mpsc::channel(1);
         let (closed_tx, _closed_rx) = oneshot::channel();
@@ -1538,6 +1910,7 @@ mod tests {
                 channels: HashMap::from([(
                     pending_id,
                     ChannelEntry {
+                        _channel_slot: channel_slot,
                         remote_id: None,
                         data_tx,
                         data_forwarder: Some(data_forwarder),
@@ -1553,6 +1926,7 @@ mod tests {
                 closed: false,
             }),
             out_tx,
+            channel_slots: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_CHANNELS)),
             normal_slots: Arc::new(Semaphore::new(1)),
             shutdown_tx,
             max_record_plaintext: 1024,

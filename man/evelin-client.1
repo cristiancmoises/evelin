@@ -1,223 +1,108 @@
-.Dd May 2026
+.Dd September 6, 2026
 .Dt EVELIN-CLIENT 1
 .Os
 .Sh NAME
 .Nm evelin-client
-.Nd evelin post-quantum client
+.Nd authenticated post-quantum remote access client
 .Sh SYNOPSIS
 .Nm
-.Op [OPTIONS] --config <CONFIG> [COMMAND]
+.Fl c Ar config
+.Op Ar options
+.Op Ar command
 .Sh DESCRIPTION
-Evelin client (post-quantum)
+This manual describes the Evelin 4.5.0 development source (unreleased).
+The published stable release is 4.4.0.
 .Pp
-evelin-client is part of the evelin v1.4.0 post-quantum secure communication suite.
-It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for
-digital signatures, both at NIST security level 5.
+The client authenticates a server using an independently verified ML-DSA-87
+fingerprint and carries commands, PTY sessions, file transfers and forwarding
+over the Evelin protocol. It is not SSH wire-compatible.
+The default logging level shows warnings and errors.
 .Sh OPTIONS
 .Bl -tag -width Ds
+.It Fl c , Fl Fl config Ar path
+Client TOML configuration. Required.
 .It Fl v , Fl Fl verbose
-Increase verbosity (repeatable), like
-.Xr ssh 1 Ns 's
-.Fl v .
-By default the client is quiet: a successful connection prints
-nothing but the remote session itself, and only warnings and errors
-are shown.
-.Fl v
-shows the connection lifecycle (handshake, negotiated frame size,
-shell open) at INFO,
-.Fl vv
-adds DEBUG,
-.Fl vvv
-adds TRACE.  A non-empty
-.Ev RUST_LOG
-overrides this.
+Repeat for INFO, DEBUG or TRACE logging.
 .It Fl q , Fl Fl quiet
-Show errors only, and silence the
-.Cm cp
-progress bar and summary (like
-.Xr scp 1 Ns 's
-.Fl q ) .
-Mutually exclusive with
-.Fl v .
-.It
---addr <ADDR> Override server_addr from config
-.It  
---connect-timeout <CONNECT_TIMEOUT> Connection timeout, in seconds
-.It  
---proxy-command <PROXY_COMMAND> External proxy command — equivalent of OpenSSH's `ProxyCommand`. The given shell command is launched and its stdin/stdout become the transport for the Evelin handshake. Use this for HTTP CONNECT proxies, jumphosts via SSH, corporate-network tunneling tools, or anything else that gives you a byte-pipe to the server.
+Show errors only and suppress copy progress. Conflicts with verbose mode.
+.It Fl Fl addr Ar host:port
+Override the configured destination.
+.It Fl Fl connect-timeout Ar seconds
+Connection timeout; default 10 seconds.
+.It Fl J , Fl Fl jump Ar host:port
+Use an Evelin jump host with a verified known-hosts pin.
+.It Fl Fl proxy-command Ar command
+Execute a local shell command whose standard input/output carry the transport.
+EVELIN_HOST and EVELIN_PORT identify the destination; proxy stderr is forwarded.
+Conflicts with jump mode. Review the command as local executable code.
+.It Fl A , Fl Fl forward-agent
+Forward the agent selected by EVELIN_AUTH_SOCK when server policy permits it.
+.It Fl h , Fl Fl help
+Show current command help. Use a subcommand's --help for its arguments.
+.It Fl V , Fl Fl version
+Print the version.
 .El
-.Sh EXIT STATUS
-.Ex -std
+.Sh COMMANDS
+.Bl -tag -width reverse-forward
+.It Cm exec Ar command
+Run an allowed command. The server splits the command using whitespace;
+it does not interpret shell quoting or shell metacharacters.
+Policy matches the resulting argv[0] exactly.
+Remote stdout and stderr share the channel and are emitted on client stdout;
+the client's own diagnostic logs use stderr.
+.It Cm shell
+Open an interactive PTY if enabled by server policy and platform support.
+.It Cm cp Ar source destination
+Copy a file; a remote endpoint uses remote:/absolute/path. Server roots and upload/
+download policy apply. Follow command help for progress and transfer options.
+.It Cm forward , reverse-forward , socks
+Open local TCP, reverse TCP or SOCKS forwarding subject to server allowlists.
+.It Cm pipe
+Bridge stdin/stdout through an allowed exec channel; --command selects the command.
+.It Cm fixed-export
+Linux-only receiver for a named, server-defined export. Takes an exporter ID,
+expected format, definition SHA-256, byte limit and an absent local destination.
+It accepts no remote command or remote path. Follow docs/en/fixed-export.md.
+.It Cm trust , known-hosts
+Manage explicitly verified server fingerprints. A scanned fingerprint alone
+does not establish trust.
+.It Cm print-auth-line
+Print the configured client's public authorization record.
+.El
 .Sh ENVIRONMENT
-.Bl -tag -width Ds
-.It Ev EVELIN_LIB
-Override library path for SDK consumers.
+.Bl -tag -width EVELIN_AUTH_SOCK
 .It Ev RUST_LOG
-Standard tracing-subscriber filter.  When set (non-empty) it
-overrides the level implied by
-.Fl v Ns / Ns Fl q .
+A non-empty tracing filter overrides the verbosity flags.
+.It Ev EVELIN_AUTH_SOCK
+Local agent Unix socket used by agent-enabled configurations and forwarding.
 .El
 .Sh SECURITY
-evelin uses post-quantum cryptography (ML-KEM-1024 + ML-DSA-87).
-Identity files are read-only by owner; the daemon refuses to
-start if mode is broader than 0600. See evelin.conf(5) for
-the operator security model.
+Keep private identities mode 0600 or stricter and verify server pins through
+an independent channel. Forwarded agent access permits signing while active.
+Fixed exports require enforced pre-runtime Landlock, pinned inputs, a private
+destination directory, and non-terminal standard descriptors. Direct-terminal
+invocations and proxy, jump, address override or agent-forwarding combinations
+are rejected. Guix store ancestor permissions can prevent strict helper pinning.
+.Pp
+The 4.5.0 source stops asynchronous input forwarding and restores the terminal
+when a remote shell closes. The standalone CLI can exit even if its dedicated
+stdin reader thread remains blocked. Canceling record send or flush makes the
+sender unusable: later send/flush calls fail, and the transport must be discarded.
+The sender guard does not itself close the socket or resume a partial record.
+.Sh EXIT STATUS
+Remote exec status is propagated where available. Local failures are nonzero;
+use diagnostic output to distinguish authentication, policy and transport errors.
 .Sh SEE ALSO
-.Xr evelin-agent 1 ,
+.Xr evelin-client 1 ,
 .Xr evelin-keygen 1 ,
-.Xr evelin-keyscan 1 ,
-.Xr evelin-multisig-verify 1 ,
+.Xr evelin-agent 1 ,
+.Xr evelin-linux 1 ,
 .Xr evelin-server 8 ,
 .Xr evelin.conf 5
-.Sh STANDARDS
-FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
 .Sh HISTORY
-Protocol v1 first appeared in evelin 1.0.0.
-.Pp
-.Bl -tag -width Ds
-.It v4.1.0 (2026-06-10)
-Adds
-.Sy max_frame_kib
-\(see
-.Xr evelin.conf 5 \)
-and strict protocol-v2 offer validation; corrects four v4.0.0
-defects \(see V4_0_0_ERRATA\).
-.It v4.0.0 (2026-06-09)
-Adds opt-in protocol v2: transcript-bound, downgrade-resistant
-capability negotiation \(set
-.Sy max_protocol_version = 2
-in the client config\).  Negotiates a maximum record frame size with
-the server.  Default config stays protocol v1, byte-identical on the
-wire.
-.It v3.9 (2026-06-02)
-Bug fix (no behaviour change): made the file-copy, reverse-forward,
-and agent wire decoders overflow-safe on 32-bit targets
-\(checked arithmetic on peer-supplied length fields; the v3.6
-Parser::take class\).
-.It v3.8 (2026-06-02)
-Security-assurance + honesty release (no behaviour change): added
-CI-integrated property/fuzz tests for the channel wire parser
-(~470k inputs, never-panic + roundtrip), and removed aspirational
-formal models for an unshipped protocol.
-.It v3.7 (2026-06-02)
-Performance-doc correction (no behaviour change): added a committed
-ChaCha20-Poly1305 microbenchmark \(~1.13 GiB/s seal, already
-AVX2\); corrected the prior "AEAD-bound" claim \(bulk loopback is
-core-contention-bound on a 1-core box, ~16-24x below the cipher\).
-.It v3.6 (2026-06-02)
-Hardening: the channel-message parser primitive is now
-overflow-safe \(checked_add\), closing a latent 32-bit panic path
-on malformed decrypted frames.  No behaviour change on valid input.
-.It v3.5 (2026-06-02)
-Documentation correction (no behaviour change): the formal-
-verification status is now stated accurately \(5 Tamarin lemmas +
-8 ProVerif queries machine-checked; others stated/aspirational\)
-in verification/VERIFICATION_STATUS.md.  A test keeps the counts
-honest.
-.It v3.4 (2026-06-02)
-Documentation correction (no behaviour change): the EVLN-EXT-1.5
-extension bitfield is a provided-but-unwired primitive \(not
-exchanged on the wire by the shipping client/server\); frame size
-is a fixed 1 MiB build default, not negotiated.  A regression test
-pins this.
-.It v3.3 (2026-06-02)
-Documentation correction (no behaviour change): the handshake
-performs a single ML-KEM-1024 encapsulation and a single ML-DSA-87
-signature per side \(no triple-KEM, no X25519, no Ed25519, no
-SPHINCS+\).  A regression test pins this construction.
-.It v3.2 (2026-06-02)
-Send-path allocation/copy reduction:
-.Nm Aead::seal_in_place
-encrypts in place (no fresh ciphertext buffer) and the channel
-mux hands owned buffers straight to it, removing one full-frame
-copy + allocation per record.
-Wire-identical to v3.1.
-.It v3.1 (2026-06-02)
-Small-frame write-coalescing:
-.Nm RecordSender
-now buffers through a 64 KiB
-.Xr BufWriter 3
-so bursts of small records (interactive shells, port-forward
-traffic, pipelined control messages) collapse into far fewer
-write syscalls.
-Large frames bypass the buffer; bulk transfer is unchanged.
-.It v3.0 (2026-06-02)
-Secret-zeroization hardening across the crypto core: session
-keys, the ML-KEM shared secret, and the ML-DSA-87 signing seed
-are now wiped from their source stack buffers after being copied
-into their zero-on-drop wrappers.
-.Nm forbid(unsafe_code)
-is now enforced on all safe crate roots.
-.It v2.9 (2026-06-02)
-Constant-time fingerprint matching on the auth hot paths.
-.Nm KnownHosts::matches
-(client TOFU check) and the server's authorized-key lookup now
-use
-.Xr subtle 3
-constant-time comparison instead of variable-time
-.Ql == ,
-closing a low-severity timing side channel.
-.It v2.8 (2026-06-01)
-AEAD nonce-reuse runtime defense.
-.Nm Aead::seal
-now refuses to encrypt if the counter regresses below the
-highest-ever-used value for the (key, direction) pair, returning
-.Em NonceReuseDetected .
-Closes a catastrophic failure class (silent plaintext recovery)
-under memory corruption or logic bugs.
-.Xr cargo-deny 1
-supply-chain policy integrated.
-.It v2.7 (2026-06-01)
-Bounded-work rate-limiter prune (closes a self-inflicted DoS
-amplifier under botnet pressure).  New handshake-only Criterion
-bench group: 4.89 ms median for the full PQ handshake on
-1-core loopback.
-.It v2.6 (2026-06-01)
-Harden + measure sprint.  Configurable
-.Cm filecopy.max_file_size
-policy.  New
-.Em fuzz_record_frame
-target.  Reproducible Criterion benchmarks: 130 MiB/s upload,
-167 MiB/s download peak on loopback.  cargo audit clean across
-288 dependencies.
-.It v2.5 (2026-05-10)
-Filecopy at full link rate.  Record-layer default frame cap
-raised to 1 MiB on both sender and receiver, finally fixing
-the v2.3 throughput regression.  Live progress bar in
-.Nm ev cp .
-.It v2.4 (2026-05-10)
-Filecopy async-hash sprint.  SHA-256 update runs on a
-.Xr tokio 7
-blocking thread while the consumer task awaits the wire write,
-overlapping hash CPU with network I/O.  Pipelined reads on
-uploads via a producer/consumer mpsc channel
-.Pq depth 4 .
-splice(2) closed as NO-GO
-.Pq cannot help across AEAD boundary .
-.It v2.3 (2026-05-10)
-Filecopy throughput sprint.  Per-Data-message payload cap raised
-from 14 KiB to 1020 KiB.  Per-transfer file-size cap raised from
-16 GiB to effectively unlimited (u64::MAX).  Progress logging
-added every 16 MiB or 2 seconds during transfers.
-.It v2.2 (2026-05-10)
-.Cm shell.login_user
-config option for spawning shell sessions as a different user
-.Pq typically root
-via the
-.Xr su 1
-wrapper.  Prominent startup banner with version and boot time.
-.It v2.1 (2026-05-10)
-SECURITY POSTURE startup log.  Channel-window default raised
-1 MiB to 16 MiB; pipeline depth 1 to 16; BIG_FRAME 256 KiB to
-1 MiB; rate limits relaxed.
-.It v2.0 (2026-05-10)
-Landlock auto-skip when shell enabled, fixing the NoNewPrivs
-incompatibility.
-.It v1.x
-See
-.Pa CHANGELOG.md
-.El
+Linux fixed exports were introduced in Evelin 4.4.0.
+See the packaged CHANGELOG.md for release history and limitations.
 .Sh AUTHORS
 .An SecurityOps Aq Mt sac@securityops.co
 .Sh BUGS
-Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .
+Follow SECURITY.md for vulnerability reporting; contact sac@securityops.co.

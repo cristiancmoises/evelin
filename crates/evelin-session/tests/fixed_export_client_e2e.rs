@@ -79,6 +79,21 @@ fn trusted_program(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("root-owned test program {name:?} not found"))
 }
 
+fn successful_validator() -> PathBuf {
+    let program = trusted_program("true");
+    if matches!(
+        program.file_name().and_then(|name| name.to_str()),
+        Some("coreutils" | "busybox")
+    ) {
+        // The production validator uses fd execution with --list, which cannot
+        // select a multicall true applet. These hosts require root-owned native
+        // Cargo on PATH (not a rustup shim); cargo --list succeeds with no env.
+        trusted_program("cargo")
+    } else {
+        program
+    }
+}
+
 fn private_tempdir() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -440,7 +455,7 @@ fn spawn_scripted_peer(
 async fn success_drains_fragmented_stream_validates_commits_then_promotes() {
     let directory = private_tempdir();
     let destination = directory.path().join("forgejo.dump");
-    let validator = trusted_program("true");
+    let validator = successful_validator();
     let mut payloads = vec![b"P".to_vec(), b"GD".to_vec(), b"MP".to_vec()];
     // Enough separately queued data to exercise independent data/request
     // draining when the terminal request reaches its own queue first.
@@ -478,7 +493,7 @@ async fn forgejo_tar_success_commits_and_promotes_after_format_validation() {
     let mut script = PeerScript::success(vec![archive[..101].to_vec(), archive[101..].to_vec()]);
     script.format = FixedExportFormat::ForgejoTarPax;
 
-    let mut client_spec = spec(destination.clone(), trusted_program("true"), 1_000_000);
+    let mut client_spec = spec(destination.clone(), successful_validator(), 1_000_000);
     client_spec.request.producer_id = "forgejo-files-v1".into();
     client_spec.request.expected_format = FixedExportFormat::ForgejoTarPax;
     client_spec.validator_program = None;
@@ -508,7 +523,7 @@ async fn forgejo_tar_rejects_excluded_member_without_committing() {
     let mut script = PeerScript::success(vec![archive]);
     script.format = FixedExportFormat::ForgejoTarPax;
 
-    let mut client_spec = spec(destination.clone(), trusted_program("true"), 1_000_000);
+    let mut client_spec = spec(destination.clone(), successful_validator(), 1_000_000);
     client_spec.request.producer_id = "forgejo-files-v1".into();
     client_spec.request.expected_format = FixedExportFormat::ForgejoTarPax;
     client_spec.validator_program = None;
@@ -535,7 +550,7 @@ async fn wrong_digest_definition_or_duplicate_result_never_promotes() {
     for case in 0..3 {
         let directory = private_tempdir();
         let destination = directory.path().join("forgejo.dump");
-        let validator = trusted_program("true");
+        let validator = successful_validator();
         let mut script = PeerScript::success(vec![b"PGDMPpayload".to_vec()]);
         match case {
             0 => script.result_hash = Some([0x44; 32]),
@@ -601,7 +616,7 @@ async fn negative_missing_or_protocol_dirty_commit_ack_never_promotes() {
     ] {
         let directory = private_tempdir();
         let destination = directory.path().join("forgejo.dump");
-        let validator = trusted_program("true");
+        let validator = successful_validator();
         let mut script = PeerScript::success(vec![b"PGDMPpayload".to_vec()]);
         script.commit_reply = reply;
 
@@ -625,7 +640,7 @@ async fn output_limit_invalid_magic_and_peer_failure_never_commit() {
     for case in 0..3 {
         let directory = private_tempdir();
         let destination = directory.path().join("forgejo.dump");
-        let validator = trusted_program("true");
+        let validator = successful_validator();
         let mut script = PeerScript::success(vec![b"PGDMPpayload".to_vec()]);
         let max_bytes = match case {
             0 => 5,
@@ -661,7 +676,7 @@ async fn output_limit_invalid_magic_and_peer_failure_never_commit() {
 async fn open_timeout_cleans_the_precreated_partial() {
     let directory = private_tempdir();
     let destination = directory.path().join("forgejo.dump");
-    let validator = trusted_program("true");
+    let validator = successful_validator();
     let mut client_spec = spec(destination.clone(), validator, 1_000_000);
     client_spec.open_timeout = Duration::from_millis(50);
     let (client, client_tasks, _server, _inbound, server_tasks) = wire_muxes();
@@ -684,7 +699,7 @@ async fn existing_destination_fails_before_any_channel_open() {
     let directory = private_tempdir();
     let destination = directory.path().join("forgejo.dump");
     std::fs::write(&destination, b"existing").unwrap();
-    let validator = trusted_program("true");
+    let validator = successful_validator();
     let (client, client_tasks, _server, mut inbound, server_tasks) = wire_muxes();
 
     let result =
@@ -738,7 +753,7 @@ async fn post_ack_promotion_failure_retains_the_durable_partial_for_recovery() {
 
     let result = receive_fixed_export(
         &client,
-        &spec(destination.clone(), trusted_program("true"), 1_000_000),
+        &spec(destination.clone(), successful_validator(), 1_000_000),
     )
     .await;
     let recovery_path = match result {

@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Local development recipe; human maintainer review pending.
+pkgname=evelin
+pkgver=4.5.0
+pkgrel=0
+pkgdesc="Post-quantum authenticated remote access tools"
+url="https://evelin.securityops.co"
+arch="x86_64"
+license="AGPL-3.0-or-later"
+depends="evelin-client=$pkgver-r$pkgrel evelin-server=$pkgver-r$pkgrel
+	evelin-agent=$pkgver-r$pkgrel evelin-linux=$pkgver-r$pkgrel"
+makedepends="cargo=1.97.0-r0 rust=1.97.0-r0 gcc=15.2.0-r9 musl-dev=1.2.6-r3 cargo-auditable python3"
+pkgusers="evelin"
+pkggroups="evelin"
+install="evelin-server.pre-install"
+subpackages="$pkgname-client:client $pkgname-server:server
+	$pkgname-agent:agent $pkgname-linux:linux
+	$pkgname-doc $pkgname-server-openrc:openrc:noarch"
+# Verified local source inputs; no published 4.5.0 release is claimed.
+source="source-development-$pkgver-r6.tar.gz
+	arch-vendor-development-$pkgver.tar.gz
+	test-multicall-validators.patch
+	evelin-server.initd
+	evelin-server.confd
+	README.md
+	README.pt-BR.md
+	native-runtime-native-alpine-edge-x86_64.tar.gz
+	install-native.py
+	release_support.py
+	runtime-notice-targets.json
+	"
+
+_check_runtime_compiler() {
+	test "$(rustc -vV | sed -n 's/^host: //p')" = 'x86_64-alpine-linux-musl'
+	test "$(rustc -vV | sed -n 's/^release: //p')" = '1.97.0'
+	test "$(rustc -vV | sed -n 's/^commit-hash: //p')" = '2d8144b7880597b6e6d3dfd63a9a9efae3f533d3'
+}
+
+prepare() {
+	default_prepare
+	_check_runtime_compiler
+	# Explicit reviewed Python source overlay; the r6 Rust sources stay fixed.
+	install -m644 "$srcdir/install-native.py" "$srcdir/release_support.py" scripts/
+	install -m644 "$srcdir/runtime-notice-targets.json" packaging/
+	printf '%s  %s\n' '3464460652caa562d40b1f4cc14f9ca31651e5880855fd83c1602f3046396b13' "$srcdir/runtime-notices/manifest.json" | sha256sum -c -
+	# Preserve upstream stack settings; Cargo sees only this pinned closure.
+	cat >> .cargo/config.toml <<-EOF
+
+	[source.crates-io]
+	replace-with = "alpine-vendor"
+
+	[source.alpine-vendor]
+	directory = "../vendor"
+	EOF
+	cargo fetch --locked --offline \
+		--target "$(rustc -vV | sed -n 's/^host: //p')"
+}
+
+build() {
+	cargo auditable build --frozen --release --workspace \
+		--features evelin-server/pty-shell
+}
+
+check() {
+	cargo test --frozen --workspace --features evelin-server/pty-shell
+}
+
+package() {
+	_check_runtime_compiler
+	local component
+	for component in client server agent linux; do
+		python3 scripts/install-native.py --destdir "$pkgdir" \
+			--bin-dir target/release --vendor-dir "$srcdir/vendor" \
+			--component "$component" --prefix /usr \
+			--sbindir /usr/sbin --systemd-dir /usr/lib/systemd \
+			--runtime-manifest "$srcdir/runtime-notices/manifest.json" \
+			--runtime-dir "$srcdir/runtime-notices/files" \
+			--target "$(rustc -vV | sed -n 's/^host: //p')" \
+			--rust-version "$(rustc -vV | sed -n 's/^release: //p')" \
+			--rust-commit "$(rustc -vV | sed -n 's/^commit-hash: //p')"
+		# Keep redistribution notices in each owning component, not optional docs.
+		install -d "$pkgdir"/usr/share/licenses/evelin-"$component"
+		mv "$pkgdir"/usr/share/doc/evelin-"$component"/LICENSE* \
+			"$pkgdir"/usr/share/doc/evelin-"$component"/NOTICE \
+			"$pkgdir"/usr/share/doc/evelin-"$component"/third-party \
+			"$pkgdir"/usr/share/doc/evelin-"$component"/third-party-runtime \
+			"$pkgdir"/usr/share/licenses/evelin-"$component"/
+	done
+	install -Dm644 "$srcdir"/README.md \
+		"$pkgdir"/usr/share/doc/evelin-alpine/README.md
+	install -Dm644 "$srcdir"/README.pt-BR.md \
+		"$pkgdir"/usr/share/doc/evelin-alpine/README.pt-BR.md
+	# OpenRC is the native service integration for this profile.
+	rm -r "$pkgdir"/usr/lib/systemd
+	install -Dm755 "$srcdir"/evelin-server.initd \
+		"$pkgdir"/etc/init.d/evelin-server
+	install -Dm644 "$srcdir"/evelin-server.confd \
+		"$pkgdir"/etc/conf.d/evelin-server
+	install -d -m700 -o evelin -g evelin "$pkgdir"/var/lib/evelin
+	ln -s evelin-client "$pkgdir"/usr/share/bash-completion/completions/ev
+	install -Dm644 packaging/completions/evelin.bash \
+		"$pkgdir"/usr/share/bash-completion/completions/evelin-server
+}
+
+client() {
+	pkgdesc="Post-quantum remote access client and fixed-export validator"
+	depends=""
+	amove usr/share/licenses/evelin-client
+	amove usr/bin/evelin-client usr/bin/ev \
+		usr/bin/evelin-fixed-export-forgejo-tar-validator
+	amove usr/share/fish/vendor_completions.d/evelin-client.fish \
+		usr/share/fish/vendor_completions.d/ev.fish
+	amove usr/share/bash-completion/completions/evelin-client \
+		usr/share/bash-completion/completions/ev
+}
+
+server() {
+	pkgdesc="Post-quantum remote access server, keys and export helpers"
+	depends=""
+	amove usr/share/licenses/evelin-server
+	amove usr/sbin/evelin-server usr/bin/evelin-keygen \
+		usr/bin/evelin-keyscan usr/bin/evelin-multisig-verify \
+		usr/bin/evelin-sandbox-probe usr/bin/evelin-seccomp-probe \
+		usr/bin/evelin-fixed-export-pg-dump \
+		usr/bin/evelin-fixed-export-forgejo-tar
+	amove etc/evelin var/lib/evelin
+	amove usr/share/fish/vendor_completions.d/evelin-server.fish \
+		usr/share/bash-completion/completions/evelin-server
+}
+
+agent() {
+	pkgdesc="Identity agent for Evelin clients"
+	depends=""
+	amove usr/share/licenses/evelin-agent
+	amove usr/bin/evelin-agent
+}
+
+linux() {
+	pkgdesc="Linux runtime capability diagnostics for Evelin"
+	depends=""
+	amove usr/share/licenses/evelin-linux
+	amove usr/bin/evelin-linux
+}
+
+sha512sums="
+99a93d75a6947b945da8999c850245930bca721a9e2957dbd78c8f07fa5a79f0ce082142e770317412935e547819443afe0aea35d32f423100b30364e1698704  source-development-4.5.0-r6.tar.gz
+1c6fc0b3da5107a99ca6a8bebafd9cfeed6feca5397509dc168f6c95b05c522321899b7ade3f2ef3068681e3c8025bdcc68a3e9c3acb0cc57f1472940c4d48e4  arch-vendor-development-4.5.0.tar.gz
+b543d6ca55dd194244cf422137f65a0410251a456cc970b625ce59fc3815499d0fe480b62c585dbd6f2588e150356fe23644d99205acba8ed276469d5d9996c9  test-multicall-validators.patch
+1d5975f77b301e1d5bf5c35164503d25ce9bec70e98b71d0122272050af6e60611fe2ec605f1e54d0b5432c559612fe1a04ffbb6c465a04fafdfcfe12aaf1a51  evelin-server.initd
+4c666efcb109a47518a784610b788aed89939ca519023318242b02da27cfc49ef1bc20f7fa864082943d62d6351fbd743a9f3aeba4bf38c737a43182f8ad701e  evelin-server.confd
+e5ae7fd02acd788e97d8a2fd8298aa6a42a66de8d7a65472524794099c24a160bdd4bd3e9562f0d2e99e3d8ca3458886399a108c000ce30878493b1f38f0e4c9  README.md
+98b566c474a2a4c3335144ca2a51d201e6943ea3b461283acdafc686cd9ab6ce348779755eb35a082bed493bee6240d9b572f224d2e463dd9a5c4547f4fb41de  README.pt-BR.md
+b3ff0f687f6ab2190f9af6740715acf10eec41852a309cd138c7b1040381cf4ced3a1aacdc29e133512026050fdf65d2b71d66e8057d6b7e452d27064b0df8e3  native-runtime-native-alpine-edge-x86_64.tar.gz
+8a9bf055fabcb869aad60180871fa43cf65dfe1591a1a5781f40f8f16a1b68b482892ac1f90eaab713b38000f0682563badce6b66dbd9e9518fa8702c870c1eb  install-native.py
+7d753e1c9d842ce645db1fb748ec64f64ef8a73ab9f631f5dc976fecd427d839f7b88abf00d1b0b5c45ced544fc8768a3d169910a8fe33ecb3a310a6f40b5f73  release_support.py
+21d756c5070491486ce114f8e3a854155520e7585675cced1c691567db152435d0447b1e72248352647faf08719a08af7940845756db60cbf28e90dd1adfff0a  runtime-notice-targets.json
+"

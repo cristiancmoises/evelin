@@ -1,0 +1,54 @@
+Evelin no Debian
+================
+
+Este perfil de fontes com dependências vendorizadas pertence ao projeto e
+serve para avaliação local. Compilar o pacote não comprova aceitação no
+arquivo Debian; empacotamento das dependências Rust e revisão de copyright
+continuam sendo etapas separadas.
+
+Os quatro pacotes separam cliente, servidor, agente por usuário e diagnóstico
+Linux padrão. O pacote servidor cria a conta do serviço, mas não gera
+identidade, autoriza clientes, habilita ou inicia o serviço. O serviço de
+usuário do agente também começa desabilitado. evelin-linux não instala módulo
+de kernel, serviço nem configuração.
+
+Antes de iniciar o servidor, revise /etc/evelin/server.example.toml e prepare
+server.toml, uma identidade exclusiva e authorized_keys sob controle do
+operador. A identidade ausente do exemplo deve fazer --check falhar até o
+provisionamento estar completo. --check nunca cria chaves. Gere a identidade
+somente em caminho ausente e conceda leitura à conta do serviço com as
+permissões documentadas. Revise autorizações e endereço de escuta antes de
+habilitar evelin-server.service.
+
+Consulte evelin-server(8), evelin.conf(5) e os guias getting-started e
+fixed-export instalados em inglês e português brasileiro. Mantenha /etc/evelin
+root:evelin 0750, identity.key evelin:evelin 0600 e server.toml/authorized_keys
+root:evelin 0640. A unit padrão usa /usr/sbin e executa como evelin. Caminhos
+locais graváveis também precisam de permissões adequadas na unit systemd.
+Um log de auditoria configurado exige diretório dedicado já existente; nunca
+conceda escrita de auditoria em diretório de identidade, confiança ou configuração.
+
+Use drop-ins locais do systemd para overrides do operador e preserve-os nas
+atualizações. Mantenha rollback independente testado quando Evelin for o
+acesso de administração. Nunca copie a identidade de outra máquina.
+Remover ou purgar o pacote não autoriza destruir chaves ou dados do operador.
+
+Ao atualizar o pacote amd64 do projeto a partir da versão 4.4.0-1 em um
+host com systemd, o prerm instalado solicita a parada de evelin-server.service
+antes que o dpkg extraia este pacote. Programe a interrupção e execute a
+atualização e a partida do serviço por console independente ou tarefa local,
+com um temporizador de reversão testado. Abra nova conexão com a identidade
+fixada antes de cancelar o temporizador. O purge do pacote antigo tenta
+excluir a conta do serviço. Para reverter, reinstale a versão anterior sobre a atual.
+
+O cliente fornece ev como alias; uma função fish do operador pode ter
+precedência. Consulte evelin-client(1), evelin-agent(1) e evelin-linux(1).
+Avisos de terceiros ficam em third-party/ para todo o conjunto de fontes
+travado, mais amplo que as dependências vinculadas a cada executável.
+
+Cada componente binário preserva seus próprios third-party-runtime/RUNTIME-NOTICES.txt
+e RUNTIME-NOTICES.json junto dos avisos Cargo. Eles identificam o Rust 1.96.1
+nativo exato, dependências da biblioteca padrão e atribuições de inicialização
+e runtimes. O inventário conservador inclui fontes de compilação, testes e
+outros alvos; não é um inventário exato do código vinculado nem revisão jurídica
+concluída.

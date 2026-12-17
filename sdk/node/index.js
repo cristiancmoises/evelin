@@ -4,15 +4,22 @@
 //
 // Usage:
 //   const evelin = require('@evelin/sdk');
-//   const client = new evelin.Client('/home/me/.evelin/id');
+//   const client = new evelin.Client('/home/me/.evelin/id', {
+//     knownHosts: '/home/me/.evelin/server-pins'
+//   });
 //   const session = client.connect('localhost', 22000);
 //   const { stdout, exitCode } = session.run('echo Quantum-secured!');
 //   process.stdout.write(stdout);
 //   session.close();
 //   client.close();
 //
-// The SDK is synchronous on top of libevelin's blocking C API. An
-// async/AbortSignal-aware variant is planned for v1.5.
+// The SDK is synchronous on top of libevelin's blocking C API. knownHosts
+// is required for a successful connection: one independently verified
+// 64-hex server fingerprint per non-comment UTF-8 line, not CLI entries.
+// Blank lines and # comments are allowed; malformed/empty lists fail closed.
+// connect's timeoutMs covers DNS, dialing and the entire handshake; 0 disables
+// it. run drains output but discards bytes beyond its capture capacity without
+// a truncation indicator. The connection deadline does not time out commands.
 
 'use strict';
 const koffi = require('koffi');

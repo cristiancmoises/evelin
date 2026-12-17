@@ -2,9 +2,9 @@
 //! Fuzz target: AEAD open against arbitrary ciphertext must
 //! never panic; it must return Err on tag mismatch.
 #![no_main]
-use libfuzzer_sys::fuzz_target;
 use evelin_core::Direction;
 use evelin_crypto::{Aead, AeadKey};
+use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let key = AeadKey::from_bytes([0u8; 32]);

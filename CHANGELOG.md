@@ -2,6 +2,258 @@
 
 All notable changes to Evelin are documented here.
 
+## v4.5.0 — unreleased
+
+- In verbose mode the client reports when it sends Finish and when it first
+  authenticates an inbound server record. An idle connection can remain
+  at the first stage until the server responds.
+- Preserve the final data and close notification when the peer closes a channel
+  immediately after acceptance. Other channels on the connection remain usable.
+- Upstream binary packages carry locked dependency notices and preserve existing
+  service accounts and operator state. The new Debian prerm keeps a running
+  service during upgrades; the old 4.4.0 prerm still stops it, so that transition
+  requires the documented detached upgrade and rollback procedure.
+
+### Record handling and Linux integration
+
+- Retain a protocol-v2 frame acceptance bound when the other authenticated
+  peer omits that capability. Oversized records now fail closed instead of
+  restoring the larger default; old v2 peers that violate the advertisement
+  can be disconnected. Protocol v1 is unchanged.
+- Persist record prefix/body read progress across cancellation. Reject reuse of
+  a sender after a canceled or failed record write; authentication and record
+  sequence ownership stay in user space.
+- Fix opposite lock ordering in the optional OrderingRing. This facility is not
+  used by the deployed RecordReceiver; its reproducer is not evidence of a live
+  remotely exploitable deadlock.
+- Bound ready-record processing and allow one scheduler retry on receive-queue
+  pressure. Active readers can drain bursts; a persistently stalled channel is
+  still closed without an unbounded wait or an extra unbounded queue.
+- Add the optional `evelin-linux` executable with explicit socket backends,
+  capability inspection and bounded loopback AEAD benchmarks. No kTLS, eBPF,
+  XDP or kernel module implementation or upstream kernel submission is claimed.
+  Vectored output reduces write operations in measured cases; bulk mux tests
+  also expose throughput variance and a correctness/performance tradeoff.
+
+### CLI lifecycle
+
+- Open plain and passphrase-wrapped identity files once, validate permissions
+  and type on that descriptor, bound reads to 16 KiB, and reject final-component
+  symlinks or multiply linked files on Unix. Parent-directory trust remains an
+  operator responsibility.
+- Keep the per-IP rate-limit table within its configured target plus one
+  1,024-entry eviction batch during same-interval source-address floods.
+  Prune passes are serialized; exceeding that bounded slack bypasses the
+  ordinary one-second prune-work throttle.
+- Charge every reverse-forward control-channel open to the same per-session
+  forwarding rate bucket as direct forwarding. Repeated authenticated listener
+  requests no longer bypass `forward_per_sec`.
+- Admit at most 64 combined pending, established and orderly-draining mux
+  channels by default, with a separate per-connection budget shared by server
+  handlers and accepted reverse jobs. `[limits].max_concurrent_channels`
+  selects both budgets; admission precedes queue/worker or job allocation.
+  Limits are local, not negotiated. Connection/channel limits must be nonzero
+  and within the semaphore range. Legacy failure/window fields remain parsed
+  but unused; configure handshake-failure bans under `[ratelimit]`.
+  Older servers reject the new key; restore their saved configuration on rollback.
+- Stop and close a reverse-forward listener when its authenticated control
+  channel reaches EOF, matching the documented lifetime boundary. EOF, Close
+  or cancellation after polling starts also cancels its pending reverse opens.
+  Accepted jobs retain admission through their pending open and established
+  bridge; established bridges keep their independent lifetime and half-close
+  behavior after the control ends.
+- Cancel a direct-forward upstream read when the authenticated peer closes its
+  channel. The handler still drains already-decoded channel data and preserves
+  TCP half-close behavior, but no longer retains an idle upstream socket.
+  Policy-approved connection failures after channel acceptance now send Close
+  instead of leaving the peer waiting on a live channel entry.
+- Close established reverse data channels on local connection or I/O failure
+  and on cancellation after the handler starts polling. Normal EOF/Close
+  behavior is unchanged.
+- Restrict the server handshake deadline to authentication. Authenticated idle
+  sessions retain their global and per-identity admission slots instead of
+  losing them when that deadline expires; incomplete handshakes still time out.
+- Place forwarded-agent sockets in the configured OS temporary directory,
+  preserving unique socket names and the existing listener cleanup.
+- Terminate and reap the directly owned noninteractive command when its peer
+  closes the channel, and cancel its pipe tasks with the owning session.
+  This does not supervise jobs that detached from the command.
+- Fix interactive client shutdown after the remote shell exits while local
+  terminal input stays open. A bounded dedicated input thread replaces Tokio's
+  uncancellable stdin blocking-pool read; terminal restoration and runtime
+  cleanup can finish without another keystroke. The thread holds no transport
+  or session keys and ends when this standalone CLI process exits.
+
+### C ABI and foreign SDKs
+
+- Release the native Rust SDK's inbound rejector when its `Session` is dropped,
+  allowing idle transport cleanup after the last application owner disappears.
+  Independently owned streaming channels remain usable after `Session` drop;
+  active blocked record sends or flushes have no bounded teardown deadline.
+- Build the .NET binding on its declared net8.0 target and own client/session
+  pointers with `SafeHandle`. Session disposal requests cancellation before
+  closing its handle, and native release waits for in-flight P/Invoke calls.
+  Explicit disposal stays idempotent. Native lookup uses safe system paths;
+  `EVELIN_LIB` is accepted only as an absolute path.
+- Keep Elixir client and session handles alive through dirty I/O without holding
+  the cleanup/cancellation state lock. `cancel`, `session_close` and
+  `client_close` no longer wait on peer-controlled I/O; final native release is
+  deferred until the active serialized operation returns. Fingerprint reads use
+  the dirty I/O scheduler when waiting behind another session operation.
+- Serialize Go session cancellation against native destruction without blocking
+  cancellation behind a running command. Test both close/cancel schedules with
+  a controlled ABI lifetime observer, including Go race instrumentation.
+- Make cancellation terminal for the session and derived channels, with wakeups
+  for pending opens, replies, reads, writes and close. Give cancellation priority
+  when it arrives during an operation poll; submitted writes are not rolled back.
+- Abort owned record pumps and the inbound dispatcher on session teardown.
+  Release established exec channels on rejected or failed requests.
+- Discard unread stdout during channel close instead of accumulating it, and
+  wait for both queues to close even with a cached exit status. Read to EOF
+  before close to retain all stdout; callers must reconnect after cancellation.
+- Require at least one explicitly configured server fingerprint before connecting.
+  Empty, malformed or mixed-validity pin lists fail closed and cannot replace a
+  previously valid policy. This corrects the previous empty-list accept-any-peer
+  behavior; callers must provision verified pins before upgrading.
+- Apply the connection deadline to DNS, TCP connection and the full handshake.
+  A zero timeout continues to disable that deadline.
+- Bound collected command output by the caller's buffer capacity while continuing
+  to drain the channel and collect its exit status.
+- Accept null pointers for zero-length identity and channel-write buffers without
+  constructing an invalid Rust slice. Empty identity input still fails
+  verification; empty channel writes retain their existing behavior.
+- Load the Python native library on first use, verify its ABI before binding
+  other entry points, and publish the initialized handle under a lock. Imports
+  work before the library is installed; failed loading can be retried.
+
+### Dependency hardening
+
+- Update the locked ctutils dependency to 0.4.4 for RUSTSEC-2026-0385.
+  Building the workspace or Rust SDK now requires at least Rust 1.87.
+  The Debian 13 source profile now pins Rust 1.96.1 from trixie-backports.
+- Update the locked Tokio dependency to 1.53.3 for RUSTSEC-2026-0386 and
+  rustix 1.x to 1.1.6 for RUSTSEC-2026-0486.
+- Enable the existing ML-DSA dependency's zeroizing destructor for expanded
+  signing keys. This does not establish erasure of every seed or temporary copy.
+- Update `cryptoki` from 0.10.0 to 0.10.1 for
+  [RUSTSEC-2026-0286](https://rustsec.org/advisories/RUSTSEC-2026-0286.html).
+  Its declared Rust minimum is 1.77. The locked
+  `number_prefix` and `paste` maintenance warnings remain documented review
+  items rather than a claim that all dependency checks are clear.
+- Update the locked `serde_json` dependency to 1.0.157 in the workspace and
+  Rust SDK for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+- Move the `evelin-hsm` test-only `ed25519-dalek` verifier to 3.0.0, which locks
+  `curve25519-dalek` 5.1.0 for RUSTSEC-2026-0620. That crate is a
+  dev-dependency and is not linked into shipped binaries. Replace the yanked
+  locked `pin-project-lite` 0.2.17 with 0.2.19.
+- Set `CKA_PRIVATE`, `CKA_SENSITIVE` and non-extractability explicitly when the
+  release-signing HSM helper creates an Ed25519 private key. Authenticated access
+  no longer depends on a PKCS#11 module default. This helper does not sign
+  transport handshakes.
+
+### Fixed-export validation
+
+- Apply the existing ready timeout to initial channel acceptance under output
+  backpressure. Canceling a pending acceptance releases the caller's global
+  export slot when its handler returns; closure uses the mux's reserved control
+  capacity, with transport shutdown if that reserve is exhausted. Later
+  readiness operations keep their own deadlines; the wire format is unchanged.
+- Detect full backend-peer hangup or socket error during PostgreSQL's quiet
+  output waits (50-ms slices), its post-stdout producer wait (existing 20-ms
+  loop), and Forgejo's inventory/content/confinement checkpoints. The zero-timeout
+  poll neither consumes input nor treats write-half shutdown as full disconnect.
+  Poll errors fail closed; inherited helper syscall filters must permit the
+  target's actual poll/ppoll call. Scheduling and the existing 2-second producer
+  termination grace can delay cleanup. Forgejo now checks cancellation around
+  Landlock setup and each content-descriptor operation; cancellation at hook
+  entry opens no content descriptors. The hook receives only a cancellation
+  callback, and archive output still requires complete content confinement.
+  Blocked filesystem/write/runtime calls must return before the next check.
+  Server export-slot release does not establish a helper-process
+  concurrency bound; verify the actual socket/service limits independently.
+- Bound the Forgejo parser's retained namespace metadata to 500,000 keys and
+  64 MiB of key bytes across member paths, implicit ancestor directories and
+  optional symlink targets, counting each retained copy. Deep-path archives can
+  now fail with `MemberLimit` or `ByteLimit` below the ordinary member/payload
+  limits. The public limits structure is unchanged; the budget is not a total
+  process-memory bound.
+- Share the local validation deadline with the final digest reread. Timeout
+  signals cooperative cancellation and joins the blocking worker before
+  returning; dropped receive operations signal cancellation at the next read
+  boundary and abort queued workers. An in-progress regular-file read must
+  return before cleanup can finish, so the duration is not an absolute
+  filesystem-I/O deadline.
+
+### Release and package correctness
+
+- Bind website release URLs to the declared stable tag and every download URL
+  to its displayed asset name. Reject unknown signing states before rendering.
+  The renderer still does not authenticate or download release assets; promotion
+  remains gated on separately verified release API data and digests.
+- Fix audit-log startup and rotation outside the previously writable `/tmp`
+  tree. Confined ordinary Linux servers validate an existing dedicated log
+  directory and grant only file write/create/remove rights. Shared or unsafe
+  directories, protected-path overlap and aliased log entries fail closed.
+  Fixed-export instances reject a nonempty `audit_log.path`; use their tracing
+  output. Provision a separate service-owned log directory before upgrading an
+  affected configuration; the daemon does not create or relax that directory.
+- Bound the asynchronous audit writer to 1,024 queued records. Connection tasks
+  remain nonblocking when the log device stalls; excess records are counted and
+  a summary record is written after the writer next makes progress. A crash
+  before that progress can lose the in-memory count as well as queued records.
+- Restore strict non-Linux builds by removing unreachable private PTY cleanup
+  code and scoping Linux-only helpers; reachable portable supervision remains.
+- Repair stale fuzz decoder calls for both v1-only and opt-in v2 parsing,
+  assert successful record size, and pin the standalone fuzz dependency graph.
+  Fuzzing uses an isolated nightly sanitizer toolchain; it is not certification.
+- Require the real multisignature verifier; signature-file presence alone no
+  longer passes when the verifier is absent. Signing dry runs leave no fake
+  signatures, and signing failure cannot overwrite a prior signature file.
+  Capture one private manifest of at most 1 MiB for both the requested-tag
+  header check and every signer's cryptographic verification. Count only
+  canonical, unique signer slots; require exactly 64 hexadecimal fingerprint
+  characters and normalize case before counting distinct public-key identities.
+  The wrapper requires Bash 4 or newer, GNU coreutils and awk. The byte cap
+  does not impose a filesystem-I/O deadline.
+- Generate source SBOM version/checksums/license metadata from Cargo inputs.
+- Generate manual versions from the workspace and require matching CLI producers.
+  Bound help/version output and deadlines; render and stage all pages before
+  replacing any maintained page. Individual replacements are atomic; the set
+  of pages is not one transaction.
+- Fix the packaged server example's unsupported logging table; new examples
+  bind loopback and deny shell/file-copy operations. Existing operator files
+  are not replaced with these new defaults.
+- Preserve the service UID on purge while identity/state files are retained.
+  The stock unit tolerates an absent disabled upload root and requires reviewed
+  configuration and an identity before starting.
+- Add native source package work and optional Guix/Shepherd integration, paired
+  documentation, man pages and completions. Distribution acceptance and human
+  review remain separate from local package construction.
+- Capture native Mac outputs through bounded no-follow descriptors into
+  exclusive private snapshots before inspection, hashing and CLI/C API smoke.
+  The prepared compiler sandbox can read these files but cannot write them.
+  Local handoff fixtures do not establish native Mac runtime validation.
+- Preserve the historical platform/package matrix and add separate Linux
+  diagnostic artifacts, source/vendor/license archives and machine-readable
+  provenance/validation requirements.
+
+### Compatibility and release gates
+
+No wire-format or identity-file format change is introduced. The C ABI now rejects
+missing or invalid trust pins; the CLI's existing trust-file format is unchanged.
+Rust callers constructing an exhaustive `Limits` literal must add
+`max_concurrent_channels` or use `..Default::default()`.
+C ABI cancellation is terminal and close discards unread output. Existing
+identities and pins remain valid; reconnect after cancellation. A poisoned
+record sender fails closed; callers must establish a fresh authenticated
+session, not replay a non-idempotent operation automatically. Protocol v1 stays
+at its existing default and v2 remains opt-in. Cross-version and platform
+validation must be reported from executed gates, not inferred from this design.
+The version is not released, signed, submitted upstream or deployed by this
+changelog entry. Guix fixed-export executable pinning remains incompatible
+with the group-writable /gnu/store ancestor; ordinary user-space operations
+remain separate from that optional mode.
+
 ## v4.4.0 — 2026-09-06
 
 Fixed exports for dedicated Linux instances, connection lifecycle fixes, and
@@ -41,7 +293,7 @@ updated English/Brazilian Portuguese operator documentation.
   listeners and terminates their accepted forwarding connections.
 - Current READMEs now describe SHA-256 identity fingerprints, default-enabled
   PTY builds, current Linux installation and client verbosity correctly.
-- Removed the reusable sprint prompt from published source documentation.
+- Removed reusable internal sprint instructions from published source documentation.
   Release-process and claims guidance remains in `CONTRIBUTING.md`.
 - Fixed-export receive deadlines remain enforced even when buffered data can
   complete without yielding to the timeout task.
@@ -349,8 +601,8 @@ at full-binary level); v1↔v2 fallback; wrong-fingerprint →
 
 ### Removed: 44 superseded narrative documents
 
-Repository hygiene: per-version sprint prompts (superseded by
-`docs/SPRINT_PROMPT.md`), per-version audit reports for released
+Repository hygiene: per-version sprint instructions (superseded by the
+maintained contributor guidance), per-version audit reports for released
 versions (the canonical copies ship, checksummed, with each
 release's artifacts), one-off evaluation/validation narratives
 superseded by `VERIFICATION_STATUS.md` and per-release audit/deny
@@ -1437,7 +1689,7 @@ frame size. The defect is purely the inaccurate documentation
 - **New pinning test** `live_frame_size_is_fixed_default_not_negotiated`
   (in `evelin-record`) asserts sender and receiver both default to
   the same fixed 1 MiB size with no negotiation. If negotiation is
-  added later, this test fails — the prompt to add the transcript
+  added later, this test fails and requires the transcript
   binding above.
 - **Tamarin model annotated** with an implementation-gap notice
   (hybrid X25519 + on-wire negotiation + OPEN lemmas ⇒ not a proof
@@ -1555,7 +1807,7 @@ implemented — which, for a security tool, must be fixed.
 - Hybrid KEX (ML-KEM-1024 + X25519) as a hedge against an ML-KEM
   implementation flaw is a legitimate *future feature* with its
   own design + audit — not a doc fix. The pinning test will fail
-  when it's added, prompting a coordinated update.
+  when it is added, requiring a coordinated update.
 - CI doc-lint that greps shipped docs for primitive names absent
   from the dependency graph, to catch claim drift earlier.
 

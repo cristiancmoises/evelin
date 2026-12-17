@@ -42,16 +42,10 @@ impl core::fmt::Debug for AeadKey {
 /// sequence counter. Each call advances the counter; on
 /// overflow the connection must be torn down.
 ///
-/// Supports forward-secret key ratcheting via `ratchet()`:
-/// derives a new key by HKDF-SHA256 over the current key bytes
-/// + a domain-separating context, zeroizes the old key, and
-/// resets the counter to zero. Both ends call `ratchet()` at
-/// the same logical point in the byte stream (driven by
-/// `RecordSender::send` once the byte count crosses the
-/// configured threshold). This avoids a full ML-KEM exchange
-/// while still providing a one-way ratchet: compromise of the
-/// post-ratchet key reveals nothing about pre-ratchet traffic
-/// because HKDF is irreversible.
+/// Both ends call [`Self::ratchet`] at the same record boundary.
+/// The next key is derived from the current key, direction, and
+/// counter. Recovery after compromise of a live traffic key
+/// requires a new authenticated handshake on recovered endpoints.
 pub struct Aead {
     cipher: ChaCha20Poly1305,
     direction: Direction,
@@ -99,12 +93,12 @@ impl Aead {
         }
     }
 
-    /// Forward-secret key ratchet. Computes
+    /// Advance the directional traffic key. Computes
     /// `new_key = HKDF-SHA256(salt = b"evelin-ratchet-v1",
     ///                         ikm = current_key,
     ///                         info = direction_tag || counter_be)`,
-    /// installs the new cipher, zeroizes the old key, resets
-    /// the counter to 0.
+    /// clears the previous raw key field, expands directly into that
+    /// field, installs the cipher, and resets the record counter to 0.
     ///
     /// Both ends MUST call this at the same logical record
     /// boundary, otherwise the next decrypt fails with
@@ -121,16 +115,10 @@ impl Aead {
         info[1..9].copy_from_slice(&self.counter.to_be_bytes());
 
         let hk = Hkdf::<Sha256>::new(Some(salt), &self.key);
-        let mut new_key = [0u8; SESSION_KEY_LEN];
-        hk.expand(&info, &mut new_key)
-            .expect("HKDF expand of fixed length never fails");
-
-        // Install the new key.
-        self.cipher = ChaCha20Poly1305::new(Key::from_slice(&new_key));
-        // Zeroize the old key bytes before overwriting with the
-        // new ones.
         self.key.zeroize();
-        self.key = new_key;
+        hk.expand(&info, &mut self.key)
+            .expect("HKDF expand of fixed length never fails");
+        self.cipher = ChaCha20Poly1305::new(Key::from_slice(&self.key));
         // After ratchet, counter restarts at 0 — the (key,
         // counter) pair is fresh, so nonce reuse is impossible.
         self.counter = 0;
@@ -508,6 +496,39 @@ mod tests {
     }
 
     #[test]
+    fn ratchet_matches_directional_wire_vectors() {
+        // Public fixture: bytes 0..31 as the initial key. Each expected
+        // ciphertext and tag was calculated separately with HKDF-SHA256
+        // and ChaCha20-Poly1305 at counter zero of the new epoch.
+        let key = AeadKey(core::array::from_fn(|i| i as u8));
+        for (direction, expected) in [
+            (
+                Direction::ClientToServer,
+                [
+                    "ffda86e4ee7d483517146942b0df6d5a37759f4e3d",
+                    "c03cad3821d0e173ec5e523b3c8c1f8acfe33c4219",
+                ],
+            ),
+            (
+                Direction::ServerToClient,
+                [
+                    "c4af0c064e72edac81fd4fb34895d874b31e20df95",
+                    "972a812b565c82a3948ff85ec7ec71970a2ed607f5",
+                ],
+            ),
+        ] {
+            let mut sender = Aead::new(&key, direction);
+            sender.seal(b"first").unwrap();
+            sender.seal(b"second").unwrap();
+            for ciphertext in expected {
+                sender.ratchet();
+                let record = sender.seal(b"epoch").unwrap();
+                assert_eq!(hex::encode(record), ciphertext);
+            }
+        }
+    }
+
+    #[test]
     fn ratchet_keeps_both_ends_in_sync() {
         let (mut sealer, mut opener) = pair();
         // Send a few records.
@@ -562,20 +583,10 @@ mod tests {
     }
 
     #[test]
-    fn ratchet_zeroizes_old_key_bytes() {
-        // We can't observe the old key contents through public
-        // API (which is the right thing — Drop should handle
-        // that). Instead we assert that the post-ratchet key
-        // bytes differ from the constant-7 starting key so a
-        // memory dump after ratchet won't reveal the original.
+    fn ratchet_rejects_old_key_for_new_records() {
         let key = AeadKey([7u8; SESSION_KEY_LEN]);
         let mut a = Aead::new(&key, Direction::ClientToServer);
         a.ratchet();
-        // After ratchet, internal `key` field is the new key,
-        // not the original — this is hard to assert directly
-        // without exposing internals, so we test it
-        // operationally: a freshly-built Aead with the original
-        // key won't decrypt what `a` produces.
         let mut fresh_with_old_key = Aead::new(&key, Direction::ClientToServer);
         let ct = a.seal(b"post-ratchet").unwrap();
         assert!(

@@ -435,8 +435,9 @@ fn default_max_sessions_per_identity() -> u32 {
 /// Per-session request rate limits.
 ///
 /// Independent token buckets per session for `exec`, `filecopy`,
-/// `forward` channel-open requests. Defaults: 10/5/20 cps with
-/// burst capacity = `rate * burst_multiplier`.
+/// and forwarding channel-open requests. Direct and reverse forwarding
+/// share the forwarding bucket. Defaults: 10/5/20 cps with burst
+/// capacity = `rate * burst_multiplier`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SessionRateCfg {
@@ -556,10 +557,10 @@ pub struct RateLimitCfg {
     #[serde(default = "default_ban_duration_seconds")]
     pub ban_duration_seconds: u64,
 
-    /// Maximum number of distinct IPs to track at once. Bounds
-    /// memory under botnet-style attack from many source IPs.
-    /// When the table is full, the IP that hasn't connected for
-    /// the longest is evicted. Default: 65536.
+    /// Target number of distinct IPs to track. Batched pruning may
+    /// temporarily retain up to 1,024 additional entries; exceeding
+    /// that slack forces another oldest-entry eviction pass.
+    /// Default: 65536.
     #[serde(default = "default_max_tracked_ips")]
     pub max_tracked_ips: usize,
 
@@ -624,23 +625,28 @@ fn default_seccomp_mode() -> String {
     "off".to_string()
 }
 
-/// Connection-level rate limits.
+/// Concurrent connection and channel limits.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
-    /// Maximum concurrent client connections (post-handshake).
+    /// Maximum concurrent accepted client connections, including handshakes.
     /// Default: 64. Excess connections are dropped.
     #[serde(default = "default_max_connections")]
     pub max_connections: usize,
 
-    /// Maximum failed handshakes per minute per client IP
-    /// before that IP is throttled. Default: 30.
+    /// Maximum pending, established and draining channels per connection.
+    /// Also caps the connection's handlers and accepted reverse-forward jobs.
+    /// Default: 64; zero is invalid.
+    #[serde(default = "default_max_concurrent_channels")]
+    pub max_concurrent_channels: usize,
+
+    /// Legacy parsed field, unused by the server. Default: 1000.
+    /// Configure failures under `[ratelimit]` instead.
     #[serde(default = "default_max_handshake_failures_per_min")]
     pub max_handshake_failures_per_min: u32,
 
-    /// Per-channel data flow window in bytes. The peer is asked
-    /// (best-effort) not to exceed this without acks. Default:
-    /// 1 MiB.
+    /// Legacy parsed field, unused by the server. Default: 16 MiB.
+    /// This does not change flow control, queue sizes or memory limits.
     #[serde(default = "default_channel_window_bytes")]
     pub channel_window_bytes: u64,
 }
@@ -649,6 +655,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             max_connections: default_max_connections(),
+            max_concurrent_channels: default_max_concurrent_channels(),
             max_handshake_failures_per_min: default_max_handshake_failures_per_min(),
             channel_window_bytes: default_channel_window_bytes(),
         }
@@ -663,18 +670,12 @@ fn default_max_connections() -> usize {
     64
 }
 fn default_max_handshake_failures_per_min() -> u32 {
-    // v2.1: 30 → 1000. Operators tune down for hardened
-    // deployments. The default needs to NOT lock out a busy
-    // automation host doing many concurrent handshakes.
     1000
 }
+fn default_max_concurrent_channels() -> usize {
+    64
+}
 fn default_channel_window_bytes() -> u64 {
-    // v2.1: 1 MiB → 16 MiB. Multiplies effective throughput
-    // for high-bandwidth filecopy. The window is per-channel
-    // memory; 16 MiB × max_concurrent_channels is the upper
-    // RAM bound. At 64 connections × 4 channels each × 16 MiB
-    // = 4 GiB worst case; tune down via [limits]
-    // channel_window_bytes for low-RAM hosts.
     16 * 1024 * 1024
 }
 
@@ -943,6 +944,24 @@ fn hex_nibble(b: u8) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packaged_server_example_parses_with_management_features_denied() {
+        let text = include_str!("../../../packaging/server.example.toml");
+        let config: ServerConfig = toml::from_str(text).expect("packaged configuration must parse");
+        assert_eq!(config.bind, "127.0.0.1:2200");
+        assert_eq!(config.log_format, "json");
+        assert_eq!(config.log_level, "info");
+        assert!(config.exec.allow.is_empty());
+        assert!(config.forward.allow.is_empty());
+        assert!(config.reverse_forward.allow.is_empty());
+        assert!(!config.shell.enable);
+        assert!(!config.agent_forward.enable);
+        assert!(!config.fixed_export.enabled);
+        assert!(!config.filecopy.allow_upload);
+        assert!(!config.filecopy.allow_download);
+        assert_eq!(config.filecopy.max_file_size, 1024 * 1024 * 1024);
+    }
 
     #[test]
     fn server_config_defaults_apply() {

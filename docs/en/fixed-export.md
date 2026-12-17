@@ -1,4 +1,4 @@
-# Fixed exports in Evelin 4.4.0
+# Fixed exports in Evelin 4.5.0
 
 [Português brasileiro](../pt-br/fixed-export.md) · [Documentation index](../README.md)
 
@@ -35,6 +35,16 @@ separately. The canonical policy is in
 
 An export succeeds only within both the client and server byte/time limits.
 There is no resume option, remote file selector or client-chosen producer.
+
+The Forgejo parser also caps its retained namespace metadata at 500,000 keys
+and 64 MiB of key bytes. This private aggregate budget counts member paths,
+implicit ancestor-directory paths and any retained symlink targets. Archived
+symlinks remain disabled by the fixed producer policy. Each owned copy counts,
+including a path held in both namespace maps. Deep paths can therefore exceed
+this budget even when the archive has few members and little file data.
+Exceeding the key count returns `MemberLimit`; exceeding the key-byte budget
+returns `ByteLimit`. The public `ForgejoTarLimits` fields remain unchanged.
+These bounds cover retained keys, not the process's total memory usage.
 
 ## Dedicated server
 
@@ -103,6 +113,15 @@ allowed after its initial letter/digit. IDs and socket paths must be unique.
 The global concurrency limit is enforced without queuing excess requests.
 Every exporter fingerprint must also appear in `authorized_keys`.
 
+`ready_timeout_seconds` also bounds initial channel acceptance when the normal
+output queue is full. Expiry cancels the pending acceptance and releases its
+global export slot when the handler returns, without waiting for that queue to
+drain. Channel closure uses reserved control capacity; exhausting that reserve
+closes the transport. A stalled request can therefore fail before its channel
+opens. Later readiness operations retain their own use of this setting; it is
+not one deadline for the entire export. Identities, authorization and the wire
+format are unchanged.
+
 Sockets must have mode `0600`, one link, the configured owner, and an absolute,
 canonical path. Their parent directory must have the configured owner and no
 group/other write permission. The server pins inode identity and validates
@@ -124,6 +143,39 @@ the default `ExitType=main`, a finite `TimeoutStopSec`, `SendSIGKILL=yes`, and a
 Verify that helper exit empties its per-connection cgroup. The PostgreSQL helper
 also terminates its producer process group. Keep filesystem access read-only
 and restricted to the selected producer's needs.
+
+Review the helper's inherited syscall filter for the target's actual `poll` or
+`ppoll` syscall: the 4.5.0 development liveness check needs it. Preserve the
+other restrictions rather than disabling the filter globally. Independently
+configure and verify the actual socket unit's `MaxConnections` and per-connection
+service cleanup. The server's `[fixed_export].max_concurrent` controls server
+admission; releasing its slot does not prove helper exit or prevent overlap
+with a producer still cleaning up.
+
+### Backend disconnect checkpoints (4.5.0 development)
+
+The helper's liveness check uses a zero-timeout poll with no requested events
+to observe full `HUP` or `ERR`. It does not read or peek at input, request
+`RDHUP`, or change descriptor flags. A peer may close its write half and keep
+receiving the export. Poll failures, including interruption, fail closed through
+the helper's existing failure/cleanup path.
+
+While PostgreSQL output is quiet, the receiver wait is sliced to at most 50 ms
+between checks. After stdout EOF, a still-running producer is checked in the
+existing at-most-20-ms wait loop. These are cooperative scheduling intervals,
+not disconnect-to-exit deadlines. Producer cleanup retains its 2-second
+SIGTERM grace before SIGKILL and reaping; it can extend beyond the export's
+configured deadline.
+
+Forgejo checks full hangup during inventory, content processing and Landlock
+preparation. Checks surround the confinement hook, ruleset creation, the root
+rule, each content-descriptor iterator operation and rule insertion, and
+application of the ruleset. Cancellation at confinement entry stops before any
+content descriptor is opened. The hook receives only a cancellation callback;
+archive output still starts after complete content confinement is verified.
+Filesystem calls, socket writes and runtime-validation calls already in progress
+must return before another check can run. No hard cancellation deadline or
+universal quiet-work cancellation follows from these checkpoints.
 
 Compute the definition hash with the exact helper executable and arguments
 that the service will use; for example:
@@ -188,6 +240,17 @@ supply `--validator-program` for `forgejo-tar-pax`.
 | `--max-runtime-seconds` | 21600 |
 | `--validator-timeout-seconds` | 240 |
 | `--commit-timeout-seconds` | 30 |
+
+Local archive validation and the subsequent digest reread share the
+`--validator-timeout-seconds` budget. On timeout, the client signals
+cooperative cancellation of the Forgejo parser or digest worker and waits for
+it to release the archive before returning. Dropping the receive operation
+signals the worker to stop at its next read boundary; queued workers are
+aborted. The PostgreSQL validator uses process-group termination and reaping
+on timeout. A regular-file read already in progress must return before
+cancellation takes effect. Timeout
+cleanup can therefore extend beyond the configured duration: this is not an
+absolute deadline for filesystem I/O.
 
 Set the server's `commit_timeout_seconds` long enough for local fsync,
 validation and rehashing; large archives on slow storage may exceed its

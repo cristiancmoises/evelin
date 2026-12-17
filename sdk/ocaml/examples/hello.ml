@@ -1,17 +1,22 @@
 (* SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial *)
 (* hello.ml — OCaml hello-evelin. *)
-(* dune exec examples/hello.exe -- /tmp/e2e/keys/client.key 127.0.0.1 22000 *)
+(* dune exec examples/hello.exe -- /absolute/path/client.key /absolute/path/server-pins 127.0.0.1 22000 *)
 
 let () =
-  let identity = if Array.length Sys.argv > 1 then Sys.argv.(1) else "/tmp/evelin/id" in
-  let host     = if Array.length Sys.argv > 2 then Sys.argv.(2) else "127.0.0.1" in
-  let port     = if Array.length Sys.argv > 3 then int_of_string Sys.argv.(3) else 22000 in
+  if Array.length Sys.argv < 3 then (
+    Printf.eprintf "usage: hello <identity_path> <pin_list_path> [host] [port]\n";
+    exit 2);
+  let identity = Sys.argv.(1) in
+  let known_hosts = Sys.argv.(2) in
+  let host     = if Array.length Sys.argv > 3 then Sys.argv.(3) else "127.0.0.1" in
+  let port     = if Array.length Sys.argv > 4 then int_of_string Sys.argv.(4) else 22000 in
 
   let major, minor = Evelin.abi_version () in
   Printf.printf "hello-evelin (OCaml SDK), libevelin %s ABI v%d.%d\n"
     (Evelin.libevelin_version ()) major minor;
 
-  let c = Evelin.Client.create ~identity () in
+  (* The pin-list fingerprints must have been verified independently. *)
+  let c = Evelin.Client.create ~identity ~known_hosts () in
   Fun.protect ~finally:(fun () -> Evelin.Client.close c) (fun () ->
     let s = Evelin.Client.connect c ~host ~port () in
     Fun.protect ~finally:(fun () -> Evelin.Session.close s) (fun () ->

@@ -9,12 +9,20 @@
 #   sudo chmod 600 /etc/evelin/identity.key
 #   sudo chown evelin:evelin /etc/evelin/identity.key
 
-bind = "0.0.0.0:2200"
+# Bind a deliberate management address before enabling remote access.
+bind = "127.0.0.1:2200"
 identity_key = "/etc/evelin/identity.key"
 authorized_keys = "/etc/evelin/authorized_keys"
+log_format = "json"
+log_level = "info"
 
 [limits]
 max_connections = 100
+# Pending, established and orderly-draining channels, both directions combined.
+# Also sets a separate shared handler/reverse-job budget per connection.
+# Default 64; nonzero and within the server's semaphore range.
+# Older servers reject this key: restore the old config when rolling back.
+max_concurrent_channels = 64
 
 # Exact-match command allow-list. Empty = all exec denied.
 [exec]
@@ -31,23 +39,20 @@ allow = []
 
 [filecopy]
 roots = ["/srv/uploads"]
-allow_upload = true
+allow_upload = false
 allow_download = false
+max_file_size = 1_073_741_824
 
 # Off by default. Set true to allow clients to use `-A`.
 [agent_forward]
 enable = false
 
-# Off by default. Requires the binary to be built with
-# --features pty-shell.
+# Off by default in this configuration. Release binaries include PTY support;
+# source builds can explicitly disable that feature.
 [shell]
 enable = false
 command = "/bin/sh"
 args = []
-
-[logging]
-format = "json"
-level = "info"
 
 # seccomp-bpf syscall filter (Linux only).
 #

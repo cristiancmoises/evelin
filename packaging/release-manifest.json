@@ -1,0 +1,442 @@
+{
+  "schema_version": 1,
+  "version": "4.5.0",
+  "status": "EXPECTED_BEFORE_BUILD",
+  "source_commit": "resolved into generated release manifest from immutable candidate tag",
+  "baseline_commit": "6d0883bd5884f931e5b1dba232c8cea353fb1cc7",
+  "platforms": {
+    "linux-x86_64-musl": {
+      "target": "x86_64-unknown-linux-musl",
+      "libc": "static musl",
+      "binaries": [
+        "evelin-server",
+        "evelin-client",
+        "evelin-keygen",
+        "evelin-keyscan",
+        "evelin-multisig-verify",
+        "evelin-agent",
+        "evelin-sandbox-probe",
+        "evelin-seccomp-probe",
+        "evelin-fixed-export-pg-dump",
+        "evelin-fixed-export-forgejo-tar",
+        "evelin-fixed-export-forgejo-tar-validator",
+        "evelin-linux"
+      ],
+      "required_features": [
+        "evelin-server/pty-shell",
+        "evelin-session/pty-shell"
+      ],
+      "required_validation": "END_TO_END_TESTED",
+      "libraries": [
+        "libevelin.a"
+      ]
+    },
+    "linux-aarch64-gnu-client": {
+      "target": "aarch64-unknown-linux-gnu",
+      "libc": "glibc >=2.36",
+      "binaries": [
+        "evelin-client",
+        "evelin-fixed-export-forgejo-tar-validator"
+      ],
+      "required_validation": "SMOKE_TESTED",
+      "libraries": []
+    },
+    "android-aarch64": {
+      "target": "aarch64-linux-android",
+      "runtime": "Android API24+",
+      "binaries": [
+        "evelin-server",
+        "evelin-client",
+        "evelin-keygen",
+        "evelin-keyscan",
+        "evelin-multisig-verify",
+        "evelin-agent"
+      ],
+      "required_validation": "BUILD_ONLY",
+      "libraries": [
+        "libevelin.a",
+        "libevelin.so"
+      ]
+    },
+    "freebsd14-amd64": {
+      "target": "x86_64-unknown-freebsd",
+      "runtime": "FreeBSD14",
+      "binaries": [
+        "evelin-server",
+        "evelin-client",
+        "evelin-keygen",
+        "evelin-keyscan",
+        "evelin-multisig-verify",
+        "evelin-agent"
+      ],
+      "required_validation": "BUILD_ONLY",
+      "libraries": [
+        "libevelin.a",
+        "libevelin.so"
+      ]
+    },
+    "macos-x86_64": {
+      "target": "x86_64-apple-darwin",
+      "runtime": "macOS10.14+",
+      "binaries": [
+        "evelin-server",
+        "evelin-client",
+        "evelin-keygen",
+        "evelin-multisig-verify"
+      ],
+      "required_validation": "BUILD_ONLY",
+      "libraries": [
+        "libevelin.a",
+        "libevelin.dylib"
+      ]
+    },
+    "macos-aarch64": {
+      "target": "aarch64-apple-darwin",
+      "runtime": "macOS11+",
+      "binaries": [
+        "evelin-server",
+        "evelin-client",
+        "evelin-keygen",
+        "evelin-multisig-verify"
+      ],
+      "required_validation": "BUILD_ONLY",
+      "libraries": [
+        "libevelin.a",
+        "libevelin.dylib"
+      ]
+    },
+    "windows-x86_64": {
+      "target": "x86_64-pc-windows-gnu",
+      "runtime": "Windowsx86_64",
+      "system_dlls": [
+        "advapi32.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "bcryptprimitives.dll",
+        "kernel32.dll",
+        "msvcrt.dll",
+        "ntdll.dll",
+        "ws2_32.dll"
+      ],
+      "binaries": [
+        "evelin-server.exe",
+        "evelin-client.exe",
+        "evelin-keygen.exe",
+        "evelin-multisig-verify.exe"
+      ],
+      "required_validation": "BUILD_ONLY",
+      "libraries": []
+    }
+  },
+  "artifacts": [
+    {
+      "name": "BENCHMARKS-v4.5.0.json",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "validation"
+    },
+    {
+      "name": "BUILD-PROVENANCE-v4.5.0.json",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "provenance"
+    },
+    {
+      "name": "CARGO_AUDIT-v4.5.0.txt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "CARGO_DENY-v4.5.0.txt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "DISTRIBUTION-STATUS-v4.5.0.json",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "packaging-status"
+    },
+    {
+      "name": "RELEASE-MANIFEST-v4.5.0.json",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "manifest"
+    },
+    {
+      "name": "REVIEW-v4.5.0.txt",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "review"
+    },
+    {
+      "name": "SHA256SUMS",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "SHA256SUMS-v4.5.0",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "VALIDATION-v4.5.0.txt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-4.5.0-freebsd14-amd64.pkg",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-4.5.0-freebsd14-amd64.pkg.sha256",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-agent-4.5.0-1.x86_64.rpm",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-agent_4.5.0-1_amd64.deb",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-client-4.5.0-1.x86_64.rpm",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-client_4.5.0-1_amd64.deb",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-client_4.5.0-1_arm64.deb",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-linux-4.5.0-1.x86_64.rpm",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-linux-v4.5.0-source.zupt",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "source"
+    },
+    {
+      "name": "evelin-linux-v4.5.0-source.zupt.sha256",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "checksum"
+    },
+    {
+      "name": "evelin-linux_4.5.0-1_amd64.deb",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-server-4.5.0-1.x86_64.rpm",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-server_4.5.0-1_amd64.deb",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "package"
+    },
+    {
+      "name": "evelin-v4.5.0-android-aarch64.zupt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "archive"
+    },
+    {
+      "name": "evelin-v4.5.0-android-aarch64.zupt.sha256",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-v4.5.0-guix.scm",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-v4.5.0-homebrew.rb",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-v4.5.0-linux-x86_64-musl.zupt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "archive"
+    },
+    {
+      "name": "evelin-v4.5.0-linux-x86_64-musl.zupt.sha256",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-v4.5.0-macos-aarch64.zupt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "archive"
+    },
+    {
+      "name": "evelin-v4.5.0-macos-aarch64.zupt.sha256",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-v4.5.0-macos-x86_64.zupt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "archive"
+    },
+    {
+      "name": "evelin-v4.5.0-macos-x86_64.zupt.sha256",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-v4.5.0-source.zupt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "archive"
+    },
+    {
+      "name": "evelin-v4.5.0-source.zupt.sha256",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-v4.5.0-third-party-licenses.zupt",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "notices"
+    },
+    {
+      "name": "evelin-v4.5.0-third-party-licenses.zupt.sha256",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "checksum"
+    },
+    {
+      "name": "evelin-v4.5.0-vendor.zupt",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "source"
+    },
+    {
+      "name": "evelin-v4.5.0-vendor.zupt.sha256",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "checksum"
+    },
+    {
+      "name": "evelin-v4.5.0-windows-x86_64.zupt",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "archive"
+    },
+    {
+      "name": "evelin-v4.5.0-windows-x86_64.zupt.sha256",
+      "required": true,
+      "origin": "retained v4.4.0 matrix",
+      "kind": "metadata"
+    },
+    {
+      "name": "evelin-v4.5.0.sbom.cdx.json",
+      "required": true,
+      "origin": "next release requirement",
+      "kind": "sbom"
+    }
+  ],
+  "metadata_corrections": [
+    "Historical Debian aarch64 filename is preserved as the corrected arm64 architecture name introduced in4.4.0.",
+    "Release archives use genuine .zupt containers with an uncompressed tar payload; historical platform contents and native package families are retained."
+  ],
+  "signing": {
+    "status": "NO_ESTABLISHED_TRUSTED_SIGNER_DISCOVERED",
+    "historical_assets_have_signatures": false,
+    "registry": "supply-chain/signers.toml currently contains explicitly marked placeholder identities; these cannot authorize a signature",
+    "policy": "Never emit placeholder signatures; unsigned status is explicit and checksums alone do not authenticate a publisher."
+  },
+  "kernel": {
+    "module_artifacts_required": false,
+    "reason": "Stock Linux userspace interfaces are being measured; a kernel module is not justified by current evidence.",
+    "userspace_component": "evelin-linux"
+  },
+  "release_gates": [
+    "complete expected asset set",
+    "complete compiler and platform runtime attribution inputs; no NOT_BUILT profile substituted into a binary artifact",
+    "normal and clean rebuilt validation",
+    "compatibility and tested rollback",
+    "real contribution sign-off where required",
+    "hosting and submission policy compliance",
+    "public download hash verification before website cutover"
+  ],
+  "runtime_attribution": {
+    "required_for_every_binary_artifact": true,
+    "policy": "packaging/runtime-notice-targets.json",
+    "upstream_profiles": {
+      "linux-x86_64-musl": "packaging/runtime-profiles/upstream-linux-x86_64-musl.json",
+      "linux-aarch64-gnu-client": "packaging/runtime-profiles/upstream-linux-aarch64-gnu-client.json",
+      "android-aarch64": "packaging/runtime-profiles/upstream-android-aarch64.json",
+      "freebsd14-amd64": "packaging/runtime-profiles/upstream-freebsd14-amd64.json",
+      "macos-x86_64": "packaging/runtime-profiles/upstream-macos-x86_64.json",
+      "macos-aarch64": "packaging/runtime-profiles/upstream-macos-aarch64.json",
+      "windows-x86_64": "packaging/runtime-profiles/upstream-windows-x86_64.json"
+    },
+    "raw_input_asset": "evelin-v4.5.0-third-party-licenses.zupt",
+    "payloads": [
+      "RUNTIME-NOTICES.txt",
+      "RUNTIME-NOTICES.json"
+    ],
+    "scope": "Exact compiler/target-specific conservative attribution inventories supplement the Cargo source graph. A COLLECTED manifest verifies supplied notice bytes; it does not certify legal review or exact final linkage.",
+    "native_packages": "Native distribution builds must use their own exact compiler/runtime profiles; an upstream Rust1.93 profile is not a substitute."
+  },
+  "archive_format": {
+    "container": "genuine unencrypted .zupt, format v1.6",
+    "build_tool": "Zupt 5.2.10",
+    "compression": "portable lzhp, one thread",
+    "payload": "one uncompressed tar named after the archive; preserves modes and symlinks",
+    "normalization": "verified unencrypted v1.6 headers only: creation time zero, informational ID first 16 bytes of tar SHA256, recalculated format XXH64 trailer; block/index/footer bytes unchanged",
+    "required_checks": [
+      "original header/footer and integrity trailer validation",
+      "zupt test before and after normalization",
+      "fresh extraction of the sole tar",
+      "exact tar size and SHA256 comparison before publication"
+    ],
+    "native_packages": "Native .deb, .rpm and .pkg formats are unchanged."
+  }
+}

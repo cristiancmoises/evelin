@@ -1,84 +1,53 @@
 # Quick start
 
-This page assumes you have built evelin from source or installed
-the binary release tarball. See [Install](./install.md) for that.
+[Português brasileiro](pt-br/quickstart.md)
 
-## 1. Generate identities
+This example uses a loopback server and an existing client installation. Keep
+existing identities and pins during upgrades. For a new installation, generate a
+separate identity on each endpoint with `evelin-keygen`. Keep each private key
+with its owner and verify the public fingerprints through a trusted channel.
+The [installation guides](./intro.md#published-documentation) cover key generation,
+passphrase protection, file ownership and service startup in both languages.
 
-```bash
-evelin-keygen --out /etc/evelin/server.key   # server identity
-evelin-keygen --out ~/.evelin/id             # client identity
-```
+## Authorize the operation
 
-Both commands print the 32-byte fingerprint. Save them — they're
-the addresses of your two endpoints.
-
-## 2. Authorize the client
-
-On the server box, create `/etc/evelin/authorized_keys`:
-
-```
-# evelin-authorized-keys v1
-4bd0065a863efbe65143778d25acaad9e39e85eb6293c8a18237e70508c0e599  alice@workstation
-```
-
-The first line must be the literal `# evelin-authorized-keys v1`
-header. Subsequent lines are one peer per line, in the format
-`<64-hex fingerprint>  <comment>`. Mode must be `0600`.
-
-## 3. Server config
-
-Minimal `/etc/evelin/server.toml`:
+Configure the server to listen on `127.0.0.1:2200` for this example. Its
+`authorized_keys` file starts with `# evelin-authorized-keys v1` and contains
+the verified client fingerprint on a separate line. Protect the file with mode
+`0600`. The example command also needs an entry in the server configuration:
 
 ```toml
-bind            = "0.0.0.0:22000"
-identity_key    = "/etc/evelin/server.key"
-authorized_keys = "/etc/evelin/authorized_keys"
-log_format      = "json"
-log_level       = "info"
-
 [exec]
-allow = ["/usr/bin/uptime"]
+allow = ["uptime"]
 ```
 
-See [`evelin.conf` reference](./config.md) for every directive.
+Configure the client in `~/.config/evelin/client.toml`. Replace the example
+identity path and the placeholder with the absolute path to your own identity
+and the verified 64-character hexadecimal server fingerprint.
 
-## 4. Run
-
-```bash
-evelin-server -c /etc/evelin/server.toml &
+```toml
+server_addr = "127.0.0.1:2200"
+identity_key = "/home/alice/.config/evelin/id.evelin"
+server_fingerprint = "<verified server fingerprint>"
 ```
 
-## 5. Connect
+## Run a command
 
-```bash
-evelin-client \
-  --addr server.example.com:22000 \
-  --identity ~/.evelin/id \
-  --pin <server-fingerprint-hex> \
-  exec /usr/bin/uptime
+With the configured server running, check the command output and exit status:
+
+```sh
+evelin-client --config ~/.config/evelin/client.toml exec uptime
 ```
 
-You'll see the server's uptime, signed end-to-end with ML-DSA-87
-over a session keyed by ML-KEM-1024. **Quantum-secured!**
+Normal output belongs to the remote command. Use `-v` for connection diagnostics
+on stderr. In the 4.5.0 development client, sending `Finish` and receiving the
+first authenticated server record are reported separately.
 
-## 6. Filecopy (with progress)
+## Copy a file
 
-```bash
-evelin-client --addr server:22000 --identity ~/.evelin/id \
-  --pin <fp> cp ./local.bin server:/srv/dist/local.bin
-```
+If the server permits downloads from the chosen file-copy root, specify an
+absolute remote path and a local destination:
 
-You'll see:
-
-```text
-./local.bin → server:/srv/dist/local.bin
-  [████████████████████░░░░░░░░░░] 4.83 GiB/12.0 GiB · 118.6 MiB/s · ETA 1m 02s
-```
-
-When it finishes:
-
-```text
-✓ ./local.bin → server:/srv/dist/local.bin
-  4.83 GiB transferred in 41.7s · avg 118.6 MiB/s · BLAKE3 verified · Quantum-secured!
+```sh
+evelin-client --config ~/.config/evelin/client.toml cp remote:/srv/data/report.pdf ./report.pdf
 ```

@@ -375,6 +375,109 @@ async fn open_fixed_server(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn server_accept_deadline_releases_export_permit_under_output_backpressure() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let socket_path = temp.path().join("backend.sock");
+    let _listener = UnixListener::bind(&socket_path).expect("bind backend");
+    let WiredMuxes {
+        client,
+        mut client_inbound,
+        client_tasks,
+        server,
+        mut server_inbound,
+        server_tasks,
+        server_gate,
+        ..
+    } = wire_muxes();
+    let (server_pressure, client_pressure) =
+        open_channel(&server, &client, &mut client_inbound, "pressure", vec![]).await;
+    let pressure_drain = drain_requests(client_pressure);
+    let client_mux = client.clone();
+    let open_task = tokio::spawn(async move {
+        client_mux
+            .open(
+                FIXED_EXPORT_CHANNEL_TYPE,
+                encode_fixed_export_open(&fixed_open(1_000_000)).expect("encode fixed Open"),
+            )
+            .await
+    });
+    let open = tokio::time::timeout(TEST_BOUND, server_inbound.recv())
+        .await
+        .expect("fixed Open was not delivered")
+        .expect("fixed Open receiver closed");
+    let request = decode_fixed_export_open(&open.params).expect("decode fixed Open");
+    saturate_normal_queue(&server, server_pressure.local_id, &server_gate).await;
+
+    let permits = Arc::new(tokio::sync::Semaphore::new(1));
+    let permit = permits.clone().try_acquire_owned().expect("export permit");
+    let mut spec = server_spec(socket_path, Duration::from_secs(2));
+    spec.ready_timeout = Duration::from_millis(100);
+    let server_mux = server.clone();
+    let mut server_task = tokio::spawn(async move {
+        let _permit = permit;
+        serve_fixed_export(server_mux, open, request, spec).await
+    });
+    let outcome = tokio::time::timeout(TEST_BOUND, &mut server_task).await;
+    let completed_before_cleanup = outcome.is_ok();
+    let permit_released_before_cleanup = permits.available_permits() == 1;
+    if !completed_before_cleanup {
+        server_task.abort();
+        let _ = server_task.await;
+    }
+    server_gate.unblock();
+    let open_outcome = tokio::time::timeout(TEST_BOUND, open_task).await;
+    // Keep both original mux owners alive and exercise a new channel after
+    // cancellation; releasing the permit must not require killing the session.
+    let (probe_client, probe_server) = tokio::time::timeout(
+        TEST_BOUND,
+        open_channel(&client, &server, &mut server_inbound, "probe", vec![]),
+    )
+    .await
+    .expect("transport did not accept a sibling channel after cancellation");
+    client.abort_channel(probe_client.local_id);
+    server.abort_channel(probe_server.local_id);
+    pressure_drain.abort();
+    for task in [
+        &client_tasks.reader,
+        &client_tasks.writer,
+        &server_tasks.reader,
+        &server_tasks.writer,
+    ] {
+        task.abort();
+    }
+    for task in [
+        client_tasks.reader,
+        client_tasks.writer,
+        server_tasks.reader,
+        server_tasks.writer,
+    ] {
+        let result = tokio::time::timeout(TEST_BOUND, task)
+            .await
+            .expect("fixture record task did not stop");
+        if let Err(error) = result {
+            assert!(
+                error.is_cancelled(),
+                "fixture record task panicked: {error}"
+            );
+        }
+    }
+
+    assert!(
+        completed_before_cleanup,
+        "channel acceptance ignored ready_timeout"
+    );
+    assert!(
+        permit_released_before_cleanup,
+        "accept timeout retained export permit"
+    );
+    assert!(matches!(
+        outcome,
+        Ok(Ok(Err(FixedExportServerError::ClientGone)))
+    ));
+    assert!(matches!(open_outcome, Ok(Ok(Err(_)))));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn server_terminal_emission_is_bounded_by_deadline_when_normal_queue_is_full() {
     let temp = tempfile::tempdir().expect("tempdir");
     let socket_path = temp.path().join("backend.sock");
@@ -491,6 +594,21 @@ fn trusted_program(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("root-owned test program {name:?} not found"))
 }
 
+fn successful_validator() -> PathBuf {
+    let program = trusted_program("true");
+    if matches!(
+        program.file_name().and_then(|name| name.to_str()),
+        Some("coreutils" | "busybox")
+    ) {
+        // The production validator uses fd execution with --list, which cannot
+        // select a multicall true applet. These hosts require root-owned native
+        // Cargo on PATH (not a rustup shim); cargo --list succeeds with no env.
+        trusted_program("cargo")
+    } else {
+        program
+    }
+}
+
 fn private_tempdir() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("tempdir");
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
@@ -502,7 +620,7 @@ fn client_spec(destination: PathBuf, commit_timeout: Duration) -> FixedExportCli
     FixedExportClientSpec {
         request: fixed_open(1_000_000),
         destination_path: destination,
-        validator_program: Some(trusted_program("true")),
+        validator_program: Some(successful_validator()),
         open_timeout: Duration::from_secs(2),
         idle_timeout: Duration::from_secs(2),
         max_runtime: Duration::from_secs(10),

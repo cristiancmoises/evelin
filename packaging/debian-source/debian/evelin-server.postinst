@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+set -e
+if [ "$1" = configure ]; then
+    if ! getent group evelin >/dev/null; then
+        addgroup --system evelin
+    fi
+    if ! getent passwd evelin >/dev/null; then
+        adduser --system --ingroup evelin --home /var/lib/evelin --shell /usr/sbin/nologin --no-create-home --gecos "Evelin server" evelin
+    fi
+    if [ ! -d /var/lib/evelin ]; then
+        install -d -o evelin -g evelin -m 0750 /var/lib/evelin
+    fi
+fi
+#DEBHELPER#

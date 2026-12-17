@@ -1,0 +1,105 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+.Dd September 6, 2026
+.Dt EVELIN-LINUX 1
+.Os
+.Sh NAME
+.Nm evelin-linux
+.Nd stock Linux transport diagnostics and bounded record benchmarks
+.Sh SYNOPSIS
+.Nm
+.Cm capabilities
+.Op Fl Fl json
+.Nm
+.Cm bench
+.Op Fl Fl backend Ar buffered|vectored
+.Op Fl Fl payload-bytes Ar bytes
+.Op Fl Fl records Ar count
+.Op Fl Fl connections Ar count
+.Op Fl Fl iterations Ar count
+.Op Fl Fl json
+.Sh DESCRIPTION
+.Nm
+probes stock Linux socket capabilities and measures the Evelin AEAD record
+layer over ephemeral IPv4 loopback connections.
+It requires local TCP sockets, without root privileges or a kernel module.
+It installs no service and changes no system configuration.
+.Pp
+The capability probe creates a real TCP connection, checks TCP_NODELAY and
+reports the socket writer's vectored-write support.
+JSON output includes the running kernel, build compiler and CPU information.
+.Pp
+Benchmarks use a fresh synthetic key for every connection and iteration.
+They verify every decrypted payload and ratchet keys at 8 MiB.
+They do not perform a post-quantum handshake, authenticate a peer, transfer
+files or measure channel multiplexing.
+No identity, passphrase, configuration path or remote destination is accepted.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl Fl backend Ar buffered|vectored
+Select buffered writes (default) or scatter/gather writes of the record
+prefix and ciphertext.
+Unsupported vectored writers fall back to buffered writes.
+Each result reports the effective backend.
+Both retain userspace cryptography and the same wire format.
+.It Fl Fl payload-bytes Ar bytes
+Bytes per record, from 1 through 1048560.
+Default: 65536.
+.It Fl Fl records Ar count
+Records per connection, from 1 through 1000000.
+Default: 256.
+.It Fl Fl connections Ar count
+Concurrent connections, from 1 through 8.
+Default: 1.
+.It Fl Fl iterations Ar count
+Repetitions, from 1 through 10.
+Default: 3.
+.It Fl Fl json
+Emit machine-readable results, including benchmark failures.
+.It Fl h , Fl Fl help
+Print help.
+.It Fl V , Fl Fl version
+Print the package version.
+.El
+.Sh LIMITS
+The total payload across all records, connections and iterations must not
+exceed 512 MiB.
+The command uses at most three runtime workers and one blocking worker.
+A benchmark has a 30-second total deadline; the capability probe has a
+five-second deadline.
+Cancellation aborts outstanding tasks.
+Partially written records are never retried.
+.Sh MEASUREMENTS
+Throughput includes payload creation, encryption, transport, decryption and
+payload verification, excluding socket setup and synthetic key generation.
+Send-call latency percentiles include every 64th flush and exclude payload
+allocation; they are not network round-trip latency.
+Write-completion counters describe successful AsyncWrite operations and are
+not a direct syscall trace.
+CPU deltas are aggregate process Linux clock ticks.
+Peak RSS covers the command; context-switch counters describe the main thread.
+Keep failed and incomplete connections in comparisons and use identical CPU
+allocation, payload, concurrency and repetitions for both backends.
+.Sh EXIT STATUS
+.Bl -tag -width Ds
+.It 0
+The probe or all requested benchmark connections completed successfully.
+.It 1
+A probe, benchmark, runtime or deadline failed.
+.It 2
+Invalid command-line arguments or excessive requested work.
+.It 64
+The executable was built for a system other than Linux.
+.El
+.Sh SECURITY
+No kernel cryptography offload is used.
+kTLS implements TLS records and does not replace Evelin's custom record format.
+The regular Evelin client and server retain the buffered default.
+.Sh EXAMPLES
+.Bd -literal -offset indent
+evelin-linux capabilities --json
+evelin-linux bench --backend buffered --json
+evelin-linux bench --backend vectored --json
+.Ed
+.Sh SEE ALSO
+.Xr evelin-client 1 ,
+.Xr evelin-server 8

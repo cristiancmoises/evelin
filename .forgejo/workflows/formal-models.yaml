@@ -18,16 +18,23 @@
 name: formal-models
 on:
   push:
-    branches: [main, "v*.x"]
+    branches: [master, main, "v*.x"]
     paths:
       - "verification/**"
       - "scripts/run-formal-models.sh"
+      - "scripts/tests/test_formal_models_runner.sh"
+      - "scripts/tests/test_proverif_cipher.py"
       - ".forgejo/workflows/formal-models.yaml"
   pull_request:
     paths:
       - "verification/**"
       - "scripts/run-formal-models.sh"
+      - "scripts/tests/test_formal_models_runner.sh"
+      - "scripts/tests/test_proverif_cipher.py"
       - ".forgejo/workflows/formal-models.yaml"
+
+permissions:
+  contents: read
 
 jobs:
   tamarin:
@@ -36,35 +43,45 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-
-      - name: Cache tamarin binary
-        id: cache-tamarin
-        uses: actions/cache@v4
         with:
-          path: /opt/tamarin
-          # Bump the cache key when changing the tamarin version.
-          key: tamarin-1.8.0-linux-x86_64
+          persist-credentials: false
 
-      - name: Install tamarin
-        if: steps.cache-tamarin.outputs.cache-hit != 'true'
+      - name: Install Tamarin proof engine dependency
         run: |
           set -euo pipefail
-          mkdir -p /opt/tamarin
-          # Pinning the release tag protects us against an upstream
-          # supply-chain attack at a point in time. Operators
-          # mirroring this workflow should pin to a tag they audit.
-          curl -fsSL https://github.com/tamarin-prover/tamarin-prover/releases/download/1.8.0/tamarin-prover-1.8.0-linux64-ubuntu.tar.gz \
-            -o /tmp/tamarin.tar.gz
-          # Verify checksum.
-          echo "PLACEHOLDER_TAMARIN_SHA256_TO_BE_FILLED  /tmp/tamarin.tar.gz" \
+          sudo apt-get update
+          # Maude performs symbolic proof search. Graphviz only renders proof
+          # graphs and is not needed by this batch --prove invocation.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y maude=3.1-2
+          maude --version
+
+      - name: Install tamarin
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tamarin"
+          # The upstream release publishes no signed checksum. This local hash
+          # of the asset downloaded from the pinned URL locks future bytes, but
+          # does not independently authenticate the initial download.
+          curl -fsSL https://github.com/tamarin-prover/tamarin-prover/releases/download/1.10.0/tamarin-prover-1.10.0-linux64-ubuntu.tar.gz \
+            -o "$RUNNER_TEMP/tamarin.tar.gz"
+          # The release API has no upstream digest/signature. This locally
+          # recorded digest pins the official asset bytes after first retrieval.
+          test "$(stat -c %s "$RUNNER_TEMP/tamarin.tar.gz")" = 11583640
+          echo "538fe055b65f419aac4710015948f0e6a2253d2f61958c136e2d2bd67981028c  $RUNNER_TEMP/tamarin.tar.gz" \
             | sha256sum -c - || { echo "tamarin checksum mismatch — aborting"; exit 1; }
-          tar -C /opt/tamarin -xzf /tmp/tamarin.tar.gz
-          /opt/tamarin/tamarin-prover --version
+          tar -C "$RUNNER_TEMP/tamarin" -xzf "$RUNNER_TEMP/tamarin.tar.gz"
+
+      - name: Verify Tamarin installation
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/tamarin/tamarin-prover" --version
 
       - name: Add tamarin to PATH
-        run: echo "/opt/tamarin" >> "$GITHUB_PATH"
+        run: echo "$RUNNER_TEMP/tamarin" >> "$GITHUB_PATH"
 
       - name: Run tamarin models
+        env:
+          LC_ALL: C.UTF-8
         run: |
           set -euo pipefail
           chmod +x scripts/run-formal-models.sh
@@ -75,7 +92,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tamarin-proof-traces
-          path: verification/tamarin/*.proof
+          path: verification/tamarin/*.log
           retention-days: 30
 
   proverif:
@@ -84,15 +101,37 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Test formal runner result gate
+        run: bash scripts/tests/test_formal_models_runner.sh
 
       - name: Install proverif
         run: |
           set -euo pipefail
-          # ProVerif is shipped via OPAM; that's the supported channel.
-          # We use apt's pre-built package to skip the build.
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y proverif
-          proverif -version
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ocaml-nox=4.13.1-3ubuntu1
+          curl -fsSL https://proverif.inria.fr/proverif2.05.tar.gz \
+            -o "$RUNNER_TEMP/proverif2.05.tar.gz"
+          # This digest matches proverif.2.05 metadata in opam-repository
+          # commit 1c93acbc4176695001cc3356717dcfe90f89ce44; it is not a
+          # signature from the ProVerif project.
+          echo "4871f53c32ab4a04669a060c4886ba5d9080496963fb980a9a62d2c429ceabc4  $RUNNER_TEMP/proverif2.05.tar.gz" \
+            | sha256sum -c -
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/proverif2.05.tar.gz"
+          (
+            cd "$RUNNER_TEMP/proverif2.05"
+            # The batch prover needs OCaml; GTK's interactive simulator and
+            # Graphviz attack rendering are not part of this job.
+            ./build -nointeract native
+          )
+          "$RUNNER_TEMP/proverif2.05/proverif" -help > "$RUNNER_TEMP/proverif-help.txt"
+          grep -F 'Proverif 2.05.' "$RUNNER_TEMP/proverif-help.txt"
+          echo "$RUNNER_TEMP/proverif2.05" >> "$GITHUB_PATH"
+
+      - name: Check the v2 cipher, signed hello and session confirmation
+        run: python3 scripts/tests/test_proverif_cipher.py
 
       - name: Run proverif queries
         run: |
@@ -105,5 +144,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: proverif-output
-          path: verification/proverif/*.output
+          path: verification/proverif/*.log
           retention-days: 30

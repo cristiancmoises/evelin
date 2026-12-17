@@ -1,0 +1,44 @@
+pkgbase = evelin
+	pkgdesc = Post-quantum authenticated remote access tools
+	pkgver = 4.5.0
+	pkgrel = 1
+	url = https://evelin.securityops.co
+	arch = x86_64
+	license = AGPL-3.0-or-later
+	makedepends = rust=1:1.98.1-1
+	makedepends = gcc=16.2.1+r23+gd564253eb6c8-1
+	makedepends = glibc=2.44+r24+g16be1518495f-1
+	makedepends = python
+	makedepends = systemd
+	depends = glibc
+	depends = libgcc
+	options = !debug
+	source = source-development-4.5.0-d61.tar.gz
+	source = evelin-v4.5.0-vendor.tar.gz
+	source = evelin.sysusers
+	source = evelin.tmpfiles
+	source = native-runtime-native-arch-x86_64.tar.gz
+	sha256sums = 18741bff7652fad883a8579fba22f6b6f9989b185c12d06d3aeb79d4d2454423
+	sha256sums = c9de42002f2559627d916697708097ae069d27fd10348e14281ed3e4e3714dd3
+	sha256sums = 713ccac54469313b9ba3640605b0b9dea14c390c2b8a5239891fc7caccfc88ff
+	sha256sums = 4f0cd27f54ca8835c49d8f3d0f250dec5006a1c81dba2170126959a145a6e557
+	sha256sums = 6f28f75ea68d7165525e075239b527f1bdfbd49aa1677e032d4eb660bf2b96a4
+
+pkgname = evelin-client
+	pkgdesc = Post-quantum remote access client and fixed-export validator
+	optdepends = evelin-agent: keep a client identity in an agent process
+
+pkgname = evelin-server
+	pkgdesc = Post-quantum remote access server, key tools and export helpers
+	depends = glibc
+	depends = libgcc
+	depends = systemd
+	optdepends = postgresql: optional fixed PostgreSQL export producer
+	backup = etc/evelin/server.example.toml
+
+pkgname = evelin-agent
+	pkgdesc = Identity agent for Evelin clients
+	optdepends = systemd: optional per-user agent service
+
+pkgname = evelin-linux
+	pkgdesc = Linux runtime capability diagnostics for Evelin

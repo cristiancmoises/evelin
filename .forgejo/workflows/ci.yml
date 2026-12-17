@@ -13,12 +13,16 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUST_TOOLCHAIN: 1.93.0
+  RUST_COMMIT: 254b59607d4417e9dffbc307138ae5c86280fe4c
+  CARGO_BUILD_JOBS: 2
 
 jobs:
   fmt:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install pinned Rust and rustfmt
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt
       - name: Check formatting
@@ -28,6 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install pinned Rust and Clippy
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy
       - uses: actions/cache@v4
@@ -46,6 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install pinned Rust
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
       - uses: actions/cache@v4
@@ -63,27 +71,78 @@ jobs:
   build:
     runs-on: ubuntu-latest
     needs: [fmt, clippy, test]
+    timeout-minutes: 60
+    env:
+      # Rust supplies the musl CRT; musl-gcc is only for C dependencies.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: /usr/bin/x86_64-linux-gnu-gcc
+      CC_x86_64_unknown_linux_musl: /usr/bin/musl-gcc
+      AR_x86_64_unknown_linux_musl: /usr/bin/ar
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Require the provisioned release archive tool
+        run: zupt version
+      - name: Require reviewed external runtime notice inputs before compilation
+        env:
+          EVELIN_RUNTIME_INPUT_ROOT: ${{ vars.EVELIN_RUNTIME_INPUT_ROOT }}
+        run: |
+          : "${EVELIN_RUNTIME_INPUT_ROOT:?Provision the reviewed runtime notice inputs; see packaging/README.md}"
+          python3 scripts/runtime-notices.py \
+            --runtime-manifest packaging/runtime-profiles/upstream-linux-x86_64-musl.json \
+            --runtime-dir "$EVELIN_RUNTIME_INPUT_ROOT/linux-x86_64-musl/files" \
+            --target x86_64-unknown-linux-musl --rust-version "$RUST_TOOLCHAIN" \
+            --rust-commit "$RUST_COMMIT" --output packaging/release-notices/runtime
       - name: Install pinned Rust and musl tools
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
           rustup target add --toolchain "$RUST_TOOLCHAIN" x86_64-unknown-linux-musl
           sudo apt-get update
-          sudo apt-get install -y musl-tools
+          sudo apt-get install -y musl-tools gcc binutils
       - name: Build the Linux binary suite
         run: |
-          cargo +"$RUST_TOOLCHAIN" build --locked --release --workspace \
+          rustc +"$RUST_TOOLCHAIN" -Vv > rustc-version.txt
+          python3 - <<'PY'
+          import os, pathlib
+          fields = dict(line.split(': ', 1) for line in pathlib.Path('rustc-version.txt').read_text().splitlines() if ': ' in line)
+          if fields.get('release') != os.environ['RUST_TOOLCHAIN'] or fields.get('commit-hash') != os.environ['RUST_COMMIT']:
+              raise SystemExit('selected compiler differs from reviewed runtime profile')
+          PY
+          cargo +"$RUST_TOOLCHAIN" build --locked --release --bins \
+            -p evelin-server -p evelin-client -p evelin-agent -p evelin-linux \
             --target x86_64-unknown-linux-musl \
             --features evelin-server/pty-shell,evelin-session/pty-shell
-      - name: Package binaries and bilingual documentation
+          cargo +"$RUST_TOOLCHAIN" rustc --locked --release -p evelin-capi --lib \
+            --crate-type staticlib --target x86_64-unknown-linux-musl \
+            --features evelin-session/pty-shell,evelin-handshake/io
+      - name: Reject incorrectly linked musl executables
         run: |
+          python3 scripts/verify-linux-static.py \
+            --bin-dir target/x86_64-unknown-linux-musl/release --report elf-validation.json
+      - name: Exercise the built Linux CLI, authentication and interactive PTY
+        run: |
+          python3 scripts/tests/cli-compatibility.py \
+            --new-bin-dir target/x86_64-unknown-linux-musl/release \
+            --report cli-validation.json
+      - name: Check release tooling and runtime SBOM bindings
+        run: PATH="$PWD/target/x86_64-unknown-linux-musl/release:$PATH" python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
+      - name: Package binaries and bilingual documentation
+        env:
+          EVELIN_RUNTIME_INPUT_ROOT: ${{ vars.EVELIN_RUNTIME_INPUT_ROOT }}
+        run: |
+          cargo +"$RUST_TOOLCHAIN" vendor --locked --versioned-dirs vendor > vendor-config.toml
           python3 scripts/package-release.py \
+            --vendor-dir vendor \
             --bin-dir target/x86_64-unknown-linux-musl/release \
-            --platform linux-x86_64-musl --out dist --toolchain "$RUST_TOOLCHAIN"
+            --platform linux-x86_64-musl --out dist --toolchain "$RUST_TOOLCHAIN" \
+            --runtime-manifest packaging/runtime-profiles/upstream-linux-x86_64-musl.json \
+            --runtime-dir "$EVELIN_RUNTIME_INPUT_ROOT/linux-x86_64-musl/files" --rust-commit "$RUST_COMMIT" \
+            --source-commit "$(git rev-parse HEAD)" \
+            --build-environment "hosted-runner:${RUNNER_OS}:${ImageOS:-unknown}:${ImageVersion:-unknown}" \
+            --validation END_TO_END_TESTED
       - name: Upload Linux artifacts
         uses: forgejo/upload-artifact@v4
         with:
@@ -96,6 +155,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install pinned Rust and cargo-audit
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal

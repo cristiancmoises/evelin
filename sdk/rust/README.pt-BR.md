@@ -4,8 +4,8 @@
 
 O SDK Rust nativo usa diretamente as crates de protocolo do Evelin com
 async/await; ele não carrega a ABI C de `libevelin`. A versão do pacote é mantida
-independentemente em **1.4.0**. O código incluído no lançamento Evelin 4.4.0 usa
-a API atual do handshake e exige fingerprints explícitos do servidor.
+independentemente em **1.4.0**. O código atual usa a API do handshake e exige
+fingerprints explícitos do servidor.
 
 ## Executar o exemplo
 
@@ -42,6 +42,25 @@ opcionais; esse formato é uma lista de fingerprints, não o formato `known_host
 do cliente CLI que relaciona endereço e fingerprint. Linhas inválidas são
 ignoradas, e um arquivo sem fingerprints válidos continua causando a recusa da
 conexão por padrão.
+
+Este parser nativo continua ignorando linhas inválidas. O
+`evln_client_known_hosts` da ABI C, por sua vez, recusa toda a lista malformada;
+não presuma que esse parser mais estrito e o prazo que cobre todo o handshake
+se aplicam a este SDK separado.
+
+## Propriedade da sessão e dos canais
+
+Descartar uma `Session` aborta sua tarefa de recusa de canais recebidos e libera
+a referência dessa tarefa à conexão. Um `Channel` de streaming retornado por
+`Session::open_exec` mantém sua própria referência à conexão e continua
+utilizável depois que a `Session` é descartada. Descarte também os canais
+restantes para liberar a última referência da aplicação ao transporte.
+
+Depois que a última referência da aplicação é liberada, um transporte ocioso
+encerra pelo mecanismo existente de tempo de vida do multiplexador. Mantenha o
+runtime Tokio em execução para permitir a limpeza das tarefas. Isso não fornece
+um prazo limitado de encerramento para envio ou flush de um registro que já
+esteja bloqueado na E/S do transporte.
 
 A API e outros exemplos estão documentados em [`src/lib.rs`](src/lib.rs).
 Gere a documentação do SDK com:

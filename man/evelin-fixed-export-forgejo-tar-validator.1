@@ -1,0 +1,22 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+.TH EVELIN-FIXED-EXPORT-FORGEJO-TAR-VALIDATOR 1 "September 2026" "Evelin 4.5.0" "User Commands"
+.SH NAME
+evelin-fixed-export-forgejo-tar-validator \- validate an Evelin Forgejo archive without extraction
+.SH SYNOPSIS
+.B evelin-fixed-export-forgejo-tar-validator
+.RI < archive.tar
+.SH DESCRIPTION
+Read a tar stream from standard input and apply the same bounded, compiled
+Forgejo archive policy used by the fixed-export client. The validator never
+extracts files. It accepts no command-line arguments, including help flags.
+.PP
+Success writes one receipt line to standard output containing archive_members,
+regular_bytes, source_uid and source_gid. Failure does not produce a success
+receipt. Archive validation alone does not authenticate its origin or replace
+the client's authenticated record, digest and commit checks.
+.SH EXIT STATUS
+0 indicates a valid archive; 64 unexpected arguments; 65 invalid or unreadable
+input. Non-Linux builds report unsupported operation and exit 1.
+.SH SEE ALSO
+.BR evelin-client (1),
+.BR evelin-fixed-export-forgejo-tar (1)

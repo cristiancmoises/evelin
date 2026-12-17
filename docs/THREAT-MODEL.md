@@ -130,10 +130,9 @@ Evelin server's privileges or its open files.
   ChaCha20-Poly1305 via `evelin-keygen --passphrase-from-env`
   or `--passphrase-from-fd` (v2 file format). A read-only
   copy on disk is useless without the passphrase.
-- For maximum isolation, identity keys can live in an HSM via
-  `evelin-hsm` (PKCS#11). The server signs handshake
-  transcripts via the HSM; the private key never enters
-  process memory.
+- The current `evelin-hsm` PKCS#11 interface creates Ed25519
+  keys for release-manifest signing. It does not hold ML-DSA
+  transport identities or sign server handshake transcripts.
 
 **Limitations:** a same-UID attacker who can `ptrace(2)` the
 server can read its memory regardless of the sandbox. The
@@ -149,12 +148,13 @@ including identity keys at rest.
 
 - Wrapped identity keys: a snapshot of the disk is useless
   without the passphrase.
-- HSM-backed identity: even with root, the attacker cannot
-  exfiltrate the private key (only abuse it during the time
-  they have root + access to the HSM).
-- After the attacker is evicted, they cannot decrypt past
-  recorded sessions (see §3.5 forward secrecy from the HKDF
-  ratchet).
+- Release-manifest keys created through `evelin-hsm` are marked
+  private, sensitive and non-extractable. This does not protect
+  the server's separate transport identity from a root attacker.
+- For sessions established before identity-key compromise, the candidate
+  handshake model verified secrecy of the session root under its stated
+  assumptions. Traffic keys or plaintext retained during a compromise
+  require separate incident assessment. See §3.5.
 
 What we *don't* defend against: a root attacker who survives
 in place can sign arbitrary handshake transcripts going
@@ -200,11 +200,15 @@ Evelin does not attempt to defend against:
   signals (latency, byte counts) to fingerprint applications
   inside the tunnel. We do not pad records or add cover
   traffic.
-- Denial of service. A peer can send junk on the wire to fill
-  the AEAD's verify path, and a connected peer can open a lot
-  of channels. We have a `[limits] max_connections` config
-  and per-channel frame limits, but a determined attacker can
-  saturate the listener.
+- Denial of service. A peer can send junk on the wire to fill the AEAD's
+  verify path. The 4.5.0 development source enforces `[limits] max_connections`
+  and a per-connection `max_concurrent_channels` quota (both default 64).
+  Pending, established and orderly-draining mux channels retain admission
+  slots. A separate budget with the same configured count is shared by inbound
+  server handlers and accepted reverse jobs, including pending channel opens.
+  These bounds do not prove a total memory bound for arbitrary caller-retained
+  buffers or a bounded teardown deadline for active blocked I/O. Rate and
+  concurrency limits do not prevent listener or host saturation.
 
 ## 3. Active defenses, by attack
 
@@ -284,8 +288,9 @@ auto-triggers `Aead::ratchet()` when the bytes-since-last-ratchet
 counter crosses 1 GiB per direction. Ratchet derives a fresh
 ChaCha20-Poly1305 key from the current key bytes via
 HKDF-SHA256 with `salt = b"evelin-ratchet-v1"` and
-`info = direction_byte || counter_be`. Old key bytes are
-zeroized via `Zeroize`. Counter resets to 0.
+`info = direction_byte || counter_be`. After HKDF extraction the
+session clears its raw key field and writes the next key directly
+into that field. The record counter resets to zero.
 
 Both ends ratchet at the same logical record boundary —
 they each count bytes the same way. If they don't (one side
@@ -296,13 +301,19 @@ silent desync is impossible.
 `ratchet_keeps_both_ends_in_sync`,
 `ratchet_breaks_decrypt_if_only_one_side_ratchets`,
 `second_ratchet_uses_first_ratchets_key`,
-`ratchet_zeroizes_old_key_bytes`. Plus
+`ratchet_rejects_old_key_for_new_records`, and
+`ratchet_matches_directional_wire_vectors`. Plus
 `crates/evelin-record/src/lib.rs::tests::auto_ratchet_at_byte_threshold_round_trips`
 crosses 8 ratchet boundaries with 32 records, all round-trip.
 
-**Caveat:** this is a one-way ratchet, not a full ML-KEM
-rekey. PFS holds *forward* from each ratchet point, not
-backward. A full ML-KEM rekey is appropriate v0.3 work.
+The symmetric ratchet introduces no fresh secret. Its intended protection
+concerns traffic from an earlier epoch after that epoch's key was erased.
+Recovery after exposure of a live traffic key requires a new authenticated
+session on recovered endpoints with trusted identities. In the 4.5.0
+candidate, Tamarin falsified the previous-key secrecy claim under the
+model's disclosure rules. The unit tests exercise key changes and record
+authentication. Physical erasure is outside their scope.
+[Formal verification results](../verification/VERIFICATION_STATUS.md).
 
 ### 3.6 Replay / out-of-order injection
 

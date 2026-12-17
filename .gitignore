@@ -15,3 +15,6 @@
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Generated dependency notices for upstream binary package assembly.
+/packaging/release-notices/

@@ -3,7 +3,7 @@
 name        = "evelin"
 version     = "1.4.0"
 edition     = "2024"
-rust-version = "1.85"
+rust-version = "1.87"
 description = "Idiomatic Rust SDK for the evelin post-quantum secure communication protocol."
 license     = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
 authors     = ["SecurityOps <sac@securityops.co>"]

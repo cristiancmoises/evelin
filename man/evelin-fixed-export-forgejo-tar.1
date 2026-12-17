@@ -1,0 +1,84 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+.TH EVELIN-FIXED-EXPORT-FORGEJO-TAR 1 "September 2026" "Evelin 4.5.0" "User Commands"
+.SH NAME
+evelin-fixed-export-forgejo-tar \- produce a fixed Forgejo archive over a local socket
+.SH SYNOPSIS
+.B evelin-fixed-export-forgejo-tar
+.BI --source-owner-uid " UID"
+.BI --allowed-peer-uid " UID"
+.BI --expected-socket-path " PATH"
+.RI [ options ]
+.SH DESCRIPTION
+Linux-only backend for the compiled Forgejo export policy rooted at
+/var/lib/forgejo. It inventories and revalidates allowed objects using
+descriptor-relative operations, then emits a deterministic archive inside
+Evelin backend framing. It does not invoke a shell or external tar command.
+The peer cannot select paths, arguments or credentials.
+.PP
+The helper pins its own executable, disables process dumps and requires
+fully enforced Landlock before reading archive contents. Configuration,
+keys and other excluded objects receive no content-read grant.
+Source ownership must match the configured numeric UID.
+.PP
+Input and output must be the accepted AF_UNIX stream socket supplied by an
+Accept=yes service. Output is a backend protocol stream, not a standalone
+tar file. Use the fixed-export client to receive and validate an archive.
+.SH OPTIONS
+.TP
+.BI --source-owner-uid " UID"
+Required nonzero numeric owner of emitted Forgejo objects.
+.TP
+.BI --allowed-peer-uid " UID"
+Nonzero numeric Evelin server UID permitted to request the export.
+.TP
+.BI --expected-socket-path " PATH"
+Exact root-controlled socket under /run/evelin-fixed-export.
+.TP
+.BI --max-bytes " BYTES"
+Archive output limit; default 42949672960 (40 GiB).
+.TP
+.BI --idle-timeout-seconds " SECONDS"
+Idle deadline after the last complete output frame; default 300.
+.TP
+.BI --wall-timeout-seconds " SECONDS"
+Producer wall deadline checked cooperatively; default 21600.
+.TP
+.B --print-definition-sha256
+Print the definition hash after helper preflight without reading Forgejo data.
+.SH SERVICE REQUIREMENTS
+Use a reviewed, bounded, per-connection AF_UNIX service and a root-controlled
+socket. The descriptor limit must allow at least 32 descriptors. Installation
+does not configure the producer service or grant access to Forgejo data.
+.PP
+The inherited helper syscall filter must permit the target's actual poll or
+ppoll syscall used by the 4.5.0 development liveness check. Preserve other
+restrictions. Verify the actual socket unit's MaxConnections and per-connection
+cgroup cleanup independently; server export-slot release does not prove helper
+exit or prevent overlapping helper work.
+.SH DISCONNECTION CHECKPOINTS
+Inventory, content and confinement checkpoints use a zero-timeout poll with no
+requested events to observe full HUP or ERR. The check does not read or peek
+at input, request RDHUP, or change descriptor flags. A peer may close its write
+half while continuing to receive. Poll errors, including interruption, fail
+closed through the existing failure path.
+.PP
+Checks surround the confinement hook, ruleset creation, the root rule, each
+content-descriptor iterator operation and rule insertion, and application of
+the ruleset. Cancellation at confinement entry stops before any content
+descriptor is opened. The hook receives only a cancellation callback; archive
+output starts after complete content confinement is verified. Filesystem calls,
+socket writes and runtime-validation calls already in progress must return
+before another check runs. The checkpoints do not establish a hard cancellation
+deadline or universal cancellation of quiet archive work.
+.SH EXIT STATUS
+0 indicates completion; 64 invalid arguments; 65 producer failure;
+74 helper I/O or preflight failure; 75 cancellation or deadline;
+76 peer disconnection. Backend terminal status must also be checked.
+.SH SEE ALSO
+.BR evelin-fixed-export-forgejo-tar-validator (1),
+.BR evelin-client (1),
+.BR evelin-server (8),
+.BR evelin.conf (5)
+.PP
+Consult the installed English and Brazilian Portuguese fixed-export guides
+for the allowed archive policy and deployment prerequisites.

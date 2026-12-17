@@ -114,7 +114,7 @@ certificates, PAM, or third-party SSH clients should use OpenSSH.
 | Language / memory safety | Rust, `#![forbid(unsafe_code)]` (one documented FFI exception in `evelin-capi`) | C (memory-unsafe language; decades of hardening, privilege separation) |
 | Size | 30 902 lines of Rust (measured, `wc -l` over `crates/`) | far larger; not measured here |
 | Sandboxing | Landlock + seccomp-bpf | privsep + seccomp (mature, OpenBSD-pledge upstream) |
-| Formal models | 5 Tamarin lemmas + 8 ProVerif queries **machine-checked** (v0.1 ceremony); 7 Tamarin + 5 ProVerif **STATED, not machine-checked** — exact status in `verification/VERIFICATION_STATUS.md` | implementation not formally verified; the SSH *protocol* has substantial academic analysis |
+| Formal models | The 4.5.0 development runs verified the six v2 Tamarin lemmas and four v2 ProVerif queries. The primary Tamarin theory falsified the ratchet forward-secrecy and file-copy content-integrity properties. [Results by model](verification/VERIFICATION_STATUS.md) | implementation not formally verified; the SSH *protocol* has substantial academic analysis |
 | Third-party audit | **none completed** | continuous scrutiny: ~30 years of public deployment, CVE history, and independent review |
 | Track record | first release 2026; CVE process self-managed | the strongest argument for OpenSSH in this table |
 | License | AGPL-3.0-or-later OR commercial | BSD |

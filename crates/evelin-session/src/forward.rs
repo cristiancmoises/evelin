@@ -35,46 +35,66 @@ pub async fn handle_direct_tcpip_server(
         return Err(ForwardError::Denied(target.dst_host, target.dst_port));
     }
 
-    let upstream = TcpStream::connect((target.dst_host.as_str(), target.dst_port)).await?;
+    let upstream = match TcpStream::connect((target.dst_host.as_str(), target.dst_port)).await {
+        Ok(upstream) => upstream,
+        Err(error) => {
+            let _ = mux.send_close(handle.local_id).await;
+            return Err(ForwardError::Io(error));
+        }
+    };
     pump(mux, handle, upstream).await
 }
 
 /// Pump bytes between an opened channel and a TCP socket.
-async fn pump(mux: Mux, handle: ChannelHandle, upstream: TcpStream) -> Result<(), ForwardError> {
+async fn pump(
+    mux: Mux,
+    mut handle: ChannelHandle,
+    mut upstream: TcpStream,
+) -> Result<(), ForwardError> {
     let local_id = handle.local_id;
-    let (mut up_r, mut up_w) = upstream.into_split();
-    let mut data_rx = handle.data_rx;
+    let (mut up_r, mut up_w) = upstream.split();
+    let mut buf = vec![0u8; 8 * 1024];
+    let mut upstream_read_open = true;
+    let mut channel_read_open = true;
+    let mut peer_closed = false;
 
-    // upstream -> channel
-    let mux_up = mux.clone();
-    let to_channel = tokio::spawn(async move {
-        let mut buf = vec![0u8; 8 * 1024];
-        loop {
-            match up_r.read(&mut buf).await {
-                Ok(0) => break,
-                Ok(n) => {
-                    if mux_up.send_data(local_id, &buf[..n]).await.is_err() {
-                        break;
+    while upstream_read_open || channel_read_open {
+        tokio::select! {
+            _ = &mut handle.closed_rx, if !peer_closed => {
+                // Preserve any data already decoded before Close, but stop
+                // waiting for an otherwise idle upstream reader immediately.
+                peer_closed = true;
+                upstream_read_open = false;
+            }
+            result = up_r.read(&mut buf), if upstream_read_open => {
+                match result {
+                    Ok(0) | Err(_) => {
+                        upstream_read_open = false;
+                        let _ = mux.send_eof(local_id).await;
+                    }
+                    Ok(n) => {
+                        if mux.send_data(local_id, &buf[..n]).await.is_err() {
+                            upstream_read_open = false;
+                            channel_read_open = false;
+                        }
                     }
                 }
-                Err(_) => break,
+            }
+            data = handle.data_rx.recv(), if channel_read_open => match data {
+                Some(chunk) => {
+                    if up_w.write_all(&chunk).await.is_err() {
+                        channel_read_open = false;
+                        let _ = up_w.shutdown().await;
+                    }
+                }
+                None => {
+                    channel_read_open = false;
+                    let _ = up_w.shutdown().await;
+                }
             }
         }
-        let _ = mux_up.send_eof(local_id).await;
-    });
+    }
 
-    // channel -> upstream
-    let to_upstream = tokio::spawn(async move {
-        while let Some(chunk) = data_rx.recv().await {
-            if up_w.write_all(&chunk).await.is_err() {
-                break;
-            }
-        }
-        let _ = up_w.shutdown().await;
-    });
-
-    let _ = to_channel.await;
-    let _ = to_upstream.await;
     let _ = mux.send_close(local_id).await;
     Ok(())
 }

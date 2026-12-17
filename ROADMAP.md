@@ -6,14 +6,19 @@ It carries **no dates and no version-number promises**. Every item below is grou
 
 ## Near term
 
-### Machine-check the STATED formal models
+### Resolve the formal verification failures
 
-`verification/VERIFICATION_STATUS.md` is the single source of truth for formal-model status. It records 5 Tamarin lemmas and 8 ProVerif queries machine-checked in the v0.1 ceremony, and the following as **STATED, not PROVEN** (written and parsing, but never run through a prover to completion in this repository's CI):
+The three-message handshake confirms peer acceptance on the first
+authenticated server record. Both v2 models now check that observation.
+The regression controls preserve the distinction between sending Finish
+and the server accepting it.
 
-- 3 Tamarin lemmas + 2 ProVerif queries on the primary handshake model (ratchet forward secrecy, agent binding, filecopy content integrity), added in v0.2.1;
-- 4 Tamarin lemmas + 3 ProVerif queries modeling the shipped v2 capability negotiation (`evelin-v2-negotiation.spthy`, `evelin-v2-negotiation.pv`), added in v4.0.
+The complete primary Tamarin run falsified the ratchet forward-secrecy
+and file-copy content-integrity properties. Both findings need review
+against the implementation and the stated threat model before release.
+Nine other properties and the auxiliary lemma were verified.
 
-The path is already named in-repo: `verification/VERIFICATION_STATUS.md` designates `.forgejo/workflows/formal-models.yaml` (which exists in-tree) as "the intended place to turn STATED lemmas into PROVEN ones", and the changelog states that promotion "needs `tamarin-prover`/`proverif` run to completion in a release ceremony", with run logs referenced and the manifest test keeping the counts honest. Until that happens, the project refuses the phrase "formally verified" for these properties.
+[Model results and inputs](verification/VERIFICATION_STATUS.md).
 
 ### A real multi-core / two-host bulk-throughput measurement
 

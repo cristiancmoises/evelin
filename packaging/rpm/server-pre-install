@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+# Upstream binary RPM only; native Fedora packages use Fedora macros.
+set -eu
+if ! getent group evelin >/dev/null; then
+    groupadd --system evelin
+fi
+if ! getent passwd evelin >/dev/null; then
+    useradd --system --gid evelin --home-dir /var/lib/evelin \
+        --no-create-home --shell /usr/sbin/nologin evelin
+fi
+# Preserve the ownership and permissions of existing operator state.
+if [ ! -e /var/lib/evelin ] && [ ! -L /var/lib/evelin ]; then
+    install -d -m 0750 -o evelin -g evelin /var/lib/evelin
+fi

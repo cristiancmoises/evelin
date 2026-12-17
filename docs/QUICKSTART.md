@@ -17,7 +17,7 @@ By the end of this guide:
   SHA-256 fingerprint, the same way SSH host keys work.
 
 > If you already have Forgejo + Docker and want a production
-> deployment, read [`INSTALL.md`](INSTALL.md) instead. This
+> deployment, read [`INSTALL.md`](../INSTALL.md) instead. This
 > guide is for getting started without that infrastructure.
 
 ## Vocabulary
@@ -391,15 +391,21 @@ SSH's `-L`, the local listener is always `127.0.0.1` for safety.
 
 ## Server policy
 
-The server's `server.toml` accepts these optional sections (all
-omitted means: feature is fully off, the safe default):
+The server's `server.toml` accepts these optional sections. Exec, forwarding,
+file copy and shell remain disabled without an explicit policy; connection
+and channel limits apply even when their section is omitted.
 
 ```toml
-# Connection-level limits.
+# 4.5.0 development limits; both must be nonzero and within the semaphore range.
 [limits]
-max_connections                = 64    # concurrent post-handshake
-max_handshake_failures_per_min = 30
-channel_window_bytes           = 1048576
+max_connections         = 64    # includes handshakes
+max_concurrent_channels = 64    # pending, established and orderly-draining
+
+# Handshake-failure bans use this section. The legacy [limits] fields
+# max_handshake_failures_per_min (1000) and channel_window_bytes (16 MiB)
+# still parse but are unused; they do not tune bans, queues or flow control.
+[ratelimit]
+per_ip_handshake_failures_per_min = 100
 
 # Allow-listed exec commands. Empty means exec is denied.
 [exec]
@@ -423,6 +429,14 @@ command = "/bin/sh"
 args    = []
 ```
 
+The channel quota combines both directions. Its configured value also sets a
+separate per-connection budget shared by inbound handlers and accepted reverse
+jobs. These bounds do not promise total process memory or throughput. Limits
+are local, not negotiated: raising the server quota does not raise the default
+client's 64-channel quota. An older server rejects `max_concurrent_channels`;
+restore its saved configuration with the old binary when rolling back. See
+[configuration examples](en/examples.md#limits-450-development).
+
 The defaults are deliberately restrictive: an Evelin server with
 no policies configured behaves like the v0.1 echo-loop in spirit
 — it refuses every channel except `session` for exec (which then
@@ -434,9 +448,10 @@ have to explicitly opt every feature in.
 Once the basic tunnel works, you can layer richer features on top
 of it. Each is documented elsewhere; this list is just an index.
 
-- **Pass real data through the tunnel.** Pipe stdin/stdout of any
-  program through `evelin-client`. The server-side tunnel target
-  is configured in `server.toml` (see [`docs/OPERATING.md`](docs/OPERATING.md)).
+- **Stream command output.** Use `evelin-client exec` with a command permitted
+  by the server's exec policy. The client writes the output to stdout and
+  returns the remote exit status.
+  [Command and configuration examples](en/examples.md).
 - **TCP port forwarding.** Like `ssh -L`. You'd run a forward
   policy on the server side and a `direct-tcpip` channel from the
   client. The session crate at `crates/evelin-session/` exposes
@@ -543,7 +558,7 @@ You're running the glibc binary on a host with older glibc (Debian 12 has 2.36, 
 
 ### `evelin-client` exits with `Error: Io(Os { code: 2, kind: NotFound, ... })` and no path
 
-The client config (`client.toml`) is referencing a path that doesn't exist. TOML does not expand `$HOME` or `~` — paths must be absolute. Wrong: `identity_key = "$HOME/.evelin/identity.key"`. Right: `identity_key = "/home/cristian/.evelin/identity.key"`.
+Set `identity_key` in `client.toml` to the absolute path of your existing identity file. If you keep it in `~/.evelin/identity.key`, run `printf '%s\n' "$HOME/.evelin/identity.key"` and copy the result into the quoted TOML value. The config parser treats `$HOME` and `~` literally.
 
 ### Client gets `early eof` mid-handshake
 
@@ -554,7 +569,7 @@ Three causes, in order of frequency: server isn't running on that port, server r
 Two possible causes:
 
 1. The server's `server.toml` doesn't have `[shell] enable = true`. Add it and restart the server.
-2. The server binary was built without the `pty-shell` Cargo feature. The shipped musl tarball is built without it. Rebuild: `cargo build --release --features pty-shell -p evelin-server`. The config field `[shell] enable = true` is accepted by the parser regardless, but the runtime rejects `pty-req` if the feature isn't compiled in.
+2. The server binary was built without the `pty-shell` Cargo feature. Current server builds enable it by default; `--no-default-features` can omit it unless it is explicitly re-enabled. Rebuild with `cargo build --locked --release -p evelin-server --features pty-shell` if needed. The config field `[shell] enable = true` is accepted by the parser regardless, but the runtime rejects `pty-req` if the feature isn't compiled in. Verify an authenticated PTY session with the exact installed binary.
 
 ### `error: unexpected argument '--log-level' found` on the client
 

@@ -57,9 +57,9 @@ run_tamarin() {
 
   local files
   mapfile -t files < <(find "$TAMARIN_DIR" -maxdepth 1 -name '*.spthy' | sort)
-  if [[ ${#files[@]} -eq 0 ]]; then
-    log "no .spthy files found under $TAMARIN_DIR"
-    return 0
+  if (( ${#files[@]} != 2 )) || [[ "${files[0]##*/}" != evelin-v2-negotiation.spthy || "${files[1]##*/}" != evelin.spthy ]]; then
+    log "ERROR: expected exactly evelin.spthy and evelin-v2-negotiation.spthy under $TAMARIN_DIR; found ${#files[@]} model(s)"
+    return 1
   fi
 
   log "found ${#files[@]} Tamarin theory file(s)"
@@ -67,17 +67,57 @@ run_tamarin() {
   for f in "${files[@]}"; do
     log "Tamarin: $f"
     if [[ $DRY_RUN -eq 1 ]]; then
-      log "  DRY-RUN: would invoke tamarin-prover --prove '$f'"
+      log "  DRY-RUN: would invoke tamarin-prover --quit-on-warning --prove '$f'"
       continue
     fi
-    # --prove discharges every lemma. Tamarin prints "verified" /
-    # "falsified" per lemma; non-zero exit on any falsified.
-    if ! tamarin-prover --prove "$f" > "${f%.spthy}.log" 2>&1; then
+    # Tamarin 1.10.0 supports --quit-on-warning and can otherwise print a
+    # verified-looking summary after warning that wellformedness may invalidate it.
+    # Also require one verified summary entry for every declared lemma.
+    local output="${f%.spthy}.log"
+    if ! tamarin-prover --quit-on-warning --prove "$f" > "$output" 2>&1; then
       log "  FAIL: $f (see ${f%.spthy}.log)"
       failed=$((failed + 1))
-    else
-      log "  OK"
+      continue
     fi
+
+    local -a expected_lemmas=() summary_lemmas=()
+    mapfile -t expected_lemmas < <(awk '/^[[:space:]]*lemma[[:space:]]+[[:alnum:]_]+/ { name=$2; sub(/:.*/, "", name); print name }' "$f")
+    mapfile -t summary_lemmas < <(awk '
+      /^summary of summaries:/ { in_summary=1; next }
+      in_summary && /^[[:space:]]*[[:alnum:]_]+ \((all-traces|exists-trace)\): / {
+        sub(/^[[:space:]]+/, "")
+        print
+      }
+    ' "$output")
+
+    local summary_count
+    summary_count="$(awk '/^summary of summaries:/ { count++ } END { print count + 0 }' "$output")"
+    if (( summary_count != 1 || ${#expected_lemmas[@]} == 0 || ${#summary_lemmas[@]} != ${#expected_lemmas[@]} )); then
+      log "  FAIL: $f (summary missing, duplicated, or lemma count mismatch; see ${f%.spthy}.log)"
+      failed=$((failed + 1))
+      continue
+    fi
+
+    local summary_failed=0 i name
+    for i in "${!expected_lemmas[@]}"; do
+      name="${expected_lemmas[$i]}"
+      if [[ "${summary_lemmas[$i]}" != "$name (all-traces): verified ("* &&
+            "${summary_lemmas[$i]}" != "$name (exists-trace): verified ("* ]]; then
+        log "  FAIL: $f (lemma $name is not verified; see ${f%.spthy}.log)"
+        summary_failed=1
+        break
+      fi
+      if [[ ! "${summary_lemmas[$i]}" =~ ^${name}[[:space:]]+\((all-traces|exists-trace)\):[[:space:]]verified[[:space:]]\([0-9]+[[:space:]]steps?\)$ ]]; then
+        log "  FAIL: $f (invalid or unverified summary for lemma $name; see ${f%.spthy}.log)"
+        summary_failed=1
+        break
+      fi
+    done
+    if (( summary_failed )); then
+      failed=$((failed + 1))
+      continue
+    fi
+    log "  OK: ${#expected_lemmas[@]} verified lemma(s)"
   done
 
   if [[ $failed -gt 0 ]]; then
@@ -85,6 +125,32 @@ run_tamarin() {
     return 1
   fi
   log "Tamarin: all lemmas discharged"
+}
+
+proverif_expected_query_count() {
+  case "${1##*/}" in
+    evelin.pv) printf '10\n' ;;
+    evelin-v2-negotiation.pv) printf '4\n' ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+proverif_result_statuses() {
+  awk '
+    /^[[:space:]]*RESULT[[:space:]]/ {
+      if ($0 ~ / is true\.[[:space:]]*$/) {
+        print "true"
+      } else if ($0 ~ / is false\.[[:space:]]*$/) {
+        print "false"
+      } else if ($0 ~ / cannot be proved\.[[:space:]]*$/) {
+        print "unknown"
+      } else {
+        print "invalid"
+      }
+    }
+  ' "$1"
 }
 
 run_proverif() {
@@ -99,9 +165,9 @@ run_proverif() {
 
   local files
   mapfile -t files < <(find "$PROVERIF_DIR" -maxdepth 1 -name '*.pv' | sort)
-  if [[ ${#files[@]} -eq 0 ]]; then
-    log "no .pv files found under $PROVERIF_DIR"
-    return 0
+  if (( ${#files[@]} != 2 )) || [[ "${files[0]##*/}" != evelin-v2-negotiation.pv || "${files[1]##*/}" != evelin.pv ]]; then
+    log "ERROR: expected exactly evelin.pv and evelin-v2-negotiation.pv under $PROVERIF_DIR; found ${#files[@]} model(s)"
+    return 1
   fi
 
   log "found ${#files[@]} ProVerif file(s)"
@@ -119,12 +185,45 @@ run_proverif() {
       failed=$((failed + 1))
       continue
     fi
-    if grep -q 'RESULT.*is false' "${f%.pv}.log"; then
-      log "  FAIL (query falsified): $f"
+
+    local expected_count
+    if ! expected_count="$(proverif_expected_query_count "$f")"; then
+      log "  FAIL (no expected-query manifest for model): $f"
       failed=$((failed + 1))
       continue
     fi
-    log "  OK"
+
+    local -a actual=()
+    local declared_queries
+    declared_queries="$(awk '/^[[:space:]]*query[[:space:]]/ { count++ } END { print count + 0 }' "$f")"
+    if (( declared_queries != expected_count )); then
+      log "  FAIL (model declares $declared_queries queries; expected $expected_count): $f"
+      failed=$((failed + 1))
+      continue
+    fi
+
+    while IFS= read -r status; do
+      actual+=("$status")
+    done < <(proverif_result_statuses "${f%.pv}.log")
+    if (( ${#actual[@]} != expected_count )); then
+      log "  FAIL (expected $expected_count final query results; found ${#actual[@]}): $f"
+      failed=$((failed + 1))
+      continue
+    fi
+
+    local mismatch=0 i
+    for i in "${!actual[@]}"; do
+      if [[ "${actual[$i]}" != true ]]; then
+        log "  FAIL (query $((i + 1)) result ${actual[$i]}; expected true): $f"
+        mismatch=1
+        break
+      fi
+    done
+    if (( mismatch )); then
+      failed=$((failed + 1))
+      continue
+    fi
+    log "  OK: $expected_count true result(s)"
   done
 
   if [[ $failed -gt 0 ]]; then

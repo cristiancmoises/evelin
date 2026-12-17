@@ -78,6 +78,9 @@ module Evelin
 
   # --- Client / Session ---------------------------------------------------
   class Client
+    # known_hosts is required for a successful connection: a UTF-8 list of
+    # independently verified 64-hex server fingerprints, not CLI entries.
+    # Blank lines and # comments are allowed; malformed/empty lists are rejected.
     def initialize(identity:, known_hosts: nil)
       Evelin.ensure_init
       handle_p = Fiddle::Pointer.malloc(Fiddle::SIZEOF_VOIDP, Fiddle::RUBY_FREE)

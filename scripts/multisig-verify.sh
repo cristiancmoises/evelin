@@ -9,24 +9,24 @@
 #   bash scripts/multisig-verify.sh \
 #       --tag v0.2.0 \
 #       --signers supply-chain/signers.toml \
-#       --signatures release/signatures/v0.2.0/
+#       --signatures release/signatures/v0.2.0/ \
+#       --keys /path/to/trusted-public-keys/
 #
 # The signatures directory should contain one .sig file per
 # signer who attested, named <slot>.sig (e.g. 1.sig, 2.sig).
-# Each .sig file is the ML-DSA-87 signature of SHA-256 of the
-# release archive manifest (release/SHA256SUMS).
+# Each .sig file is the ML-DSA-87 signature of the complete
+# release archive manifest bytes (release/SHA256SUMS).
+# The signed MANIFEST must begin with the exact line:
+#   # Evelin <tag> release manifest (SHA256SUMS format)
 #
-# This script does NOT perform the cryptographic verification
-# (that requires the evelin-multisig-verify Rust binary which
-# is built from the evelin-keys crate). It performs the
-# *policy* check: counting valid signatures, checking they're
-# from active signers, and confirming jurisdictional diversity.
-# A separate `evelin-multisig-verify` binary handles the
-# cryptographic step.
+# This script enforces signer policy and requires the
+# evelin-multisig-verify Rust binary for every cryptographic
+# verification. Missing verification tooling is an error;
+# signature-file presence alone never establishes authenticity.
 #
 # Exit codes:
 #   0 — policy + crypto both pass
-#   1 — too few signatures, or insufficient diversity
+#   1 — policy or artifact verification failed
 #   2 — a signature failed crypto verification
 #   3 — usage error
 
@@ -34,12 +34,13 @@ set -euo pipefail
 
 usage() {
     cat <<USAGE >&2
-Usage: $0 --tag <tag> --signers <signers.toml> --signatures <dir> --keys <dir>
+Usage: $0 --tag <tag> --signers <signers.toml> --signatures <dir> --keys <dir> [--artifacts-dir <dir>]
 
   --tag         release tag being verified (e.g. v0.2.0)
   --signers     path to signers.toml policy file
   --signatures  directory containing <slot>.sig files and a MANIFEST
   --keys        directory containing <slot>.pk files (raw ML-DSA-87)
+  --artifacts-dir  verify the complete local release set against the signed MANIFEST
 USAGE
     exit 3
 }
@@ -48,13 +49,17 @@ TAG=""
 SIGNERS=""
 SIGS=""
 KEYS=""
+ARTIFACTS_DIR=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --tag)        TAG="$2"; shift 2 ;;
-        --signers)    SIGNERS="$2"; shift 2 ;;
-        --signatures) SIGS="$2"; shift 2 ;;
-        --keys)       KEYS="$2"; shift 2 ;;
+        --tag)        [ $# -ge 2 ] || usage; TAG="$2"; shift 2 ;;
+        --signers)    [ $# -ge 2 ] || usage; SIGNERS="$2"; shift 2 ;;
+        --signatures) [ $# -ge 2 ] || usage; SIGS="$2"; shift 2 ;;
+        --keys)       [ $# -ge 2 ] || usage; KEYS="$2"; shift 2 ;;
+        --artifacts-dir)
+            [ $# -ge 2 ] && [ -n "$2" ] || usage
+            ARTIFACTS_DIR="$2"; shift 2 ;;
         --help|-h)    usage ;;
         *)            usage ;;
     esac
@@ -66,11 +71,43 @@ done
 [ -d "$KEYS" ]    || { echo "no keys dir: $KEYS"        >&2; exit 3; }
 [ -f "$SIGS/MANIFEST" ] || { echo "no manifest: $SIGS/MANIFEST" >&2; exit 3; }
 
+# All signatures must cover the same bytes, including the release identity.
+# Capture the untrusted bundle once, with a bounded read, in a private directory.
+umask 077
+verification_workspace=$(mktemp -d)
+TMP="$verification_workspace/policy"
+manifest_copy="$verification_workspace/MANIFEST"
+trap 'rm -f "$TMP" "$manifest_copy"; rmdir "$verification_workspace"' EXIT
+if ! head -c 1048577 -- "$SIGS/MANIFEST" > "$manifest_copy"; then
+    echo "could not capture release manifest" >&2
+    exit 3
+fi
+manifest_bytes=$(wc -c < "$manifest_copy")
+if [ "$manifest_bytes" -gt 1048576 ]; then
+    echo "POLICY FAIL: manifest exceeds 1 MiB" >&2
+    exit 1
+fi
+
+manifest_header=""
+IFS= read -r manifest_header < "$manifest_copy" || {
+    echo "POLICY FAIL: manifest has no complete release identity line" >&2
+    exit 1
+}
+expected_header="# Evelin $TAG release manifest (SHA256SUMS format)"
+if [ "$manifest_header" != "$expected_header" ]; then
+    echo "POLICY FAIL: manifest release tag does not match requested tag" >&2
+    exit 1
+fi
+
+if ! command -v evelin-multisig-verify >/dev/null 2>&1; then
+    echo "CRYPTO FAIL: evelin-multisig-verify is required but was not found on PATH" >&2
+    exit 2
+fi
+
 # Parse policy from signers.toml using a small awk script (no
-# toml parser dependency). This is intentionally minimal —
-# the load-bearing parser is the Rust evelin-config code; this
-# script exists to make the policy check runnable in CI shells
-# without booting the full Rust toolchain.
+# toml parser dependency). This minimal parser expects the
+# repository's signer-policy layout; use that layout when
+# provisioning the trusted policy file.
 M=$(awk '/^\[policy\]/{p=1;next} /^\[/{p=0} p && /^m[[:space:]]*=/{gsub(/[^0-9]/,""); print; exit}' "$SIGNERS")
 N=$(awk '/^\[policy\]/{p=1;next} /^\[/{p=0} p && /^n[[:space:]]*=/{gsub(/[^0-9]/,""); print; exit}' "$SIGNERS")
 JMIN=$(awk '/^\[policy\]/{p=1;next} /^\[/{p=0} p && /^min_jurisdictions[[:space:]]*=/{gsub(/[^0-9]/,""); print; exit}' "$SIGNERS")
@@ -83,8 +120,6 @@ echo "Policy: $M-of-$N, min_jurisdictions=$JMIN"
 echo "Tag:    $TAG"
 
 # Collect signer table.
-TMP=$(mktemp)
-trap 'rm -f "$TMP"' EXIT
 awk '
     /^\[\[signers\]\]/  { slot=""; juris=""; status=""; fp=""; next }
     /^slot[[:space:]]*=/         { gsub(/[^0-9]/,""); slot=$0 }
@@ -114,39 +149,58 @@ fi
 # Walk the signatures directory.
 present=0
 declare -A jurisdictions
-declare -a verified_slots
+declare -A verified_slots
+declare -A verified_fingerprints
 
 for sig_file in "$SIGS"/*.sig; do
     [ -e "$sig_file" ] || continue
     slot=$(basename "$sig_file" .sig)
-    line=$(awk -F'\t' -v s="$slot" '$1==s' "$TMP" || true)
+    if [[ ! "$slot" =~ ^[1-9][0-9]*$ ]]; then
+        echo "POLICY FAIL: noncanonical signature slot: $slot" >&2
+        exit 1
+    fi
+    if [[ -n "${verified_slots[$slot]+present}" ]]; then
+        echo "POLICY FAIL: repeated signature slot: $slot" >&2
+        exit 1
+    fi
+    line=$(awk -F'\t' -v s="$slot" '$1==s' "$TMP")
     if [ -z "$line" ]; then
         echo "  unknown or inactive slot: $slot" >&2
         continue
     fi
+    if [[ "$line" == *$'\n'* ]]; then
+        echo "POLICY FAIL: signer policy repeats slot: $slot" >&2
+        exit 1
+    fi
     juris=$(echo "$line" | awk -F'\t' '{print $2}')
     fp=$(echo "$line"    | awk -F'\t' '{print $3}')
+    if [[ ! "$fp" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+        echo "POLICY FAIL: signer fingerprint must be exactly 64 hexadecimal characters" >&2
+        exit 1
+    fi
+    fp=${fp,,}
+    if [[ -n "${verified_fingerprints[$fp]+present}" ]]; then
+        echo "POLICY FAIL: signer fingerprint appears in more than one slot" >&2
+        exit 1
+    fi
 
     # Cryptographic check delegated to the Rust binary. The
     # binary verifies the signature *and* asserts the public
     # key's fingerprint matches the one in signers.toml — so a
     # swapped public-key file alone cannot satisfy this slot.
-    if command -v evelin-multisig-verify >/dev/null 2>&1; then
-        if ! evelin-multisig-verify \
-                --pubkey "$KEYS/$slot.pk" \
-                --message "$SIGS/MANIFEST" \
-                --signature "$sig_file" \
-                --expected-fingerprint "$fp"; then
-            echo "  CRYPTO FAIL: slot $slot" >&2
-            exit 2
-        fi
-    else
-        echo "  (skipping crypto check: evelin-multisig-verify not on PATH)"
+    if ! evelin-multisig-verify \
+            --pubkey "$KEYS/$slot.pk" \
+            --message "$manifest_copy" \
+            --signature "$sig_file" \
+            --expected-fingerprint "$fp"; then
+        echo "  CRYPTO FAIL: slot $slot" >&2
+        exit 2
     fi
 
     present=$((present+1))
     jurisdictions[$juris]=1
-    verified_slots+=("$slot")
+    verified_slots[$slot]=1
+    verified_fingerprints[$fp]=1
     echo "  OK slot=$slot juris=$juris"
 done
 
@@ -163,4 +217,13 @@ if [ "$JCOUNT" -lt "$JMIN" ]; then
     exit 1
 fi
 
+if [ -n "$ARTIFACTS_DIR" ]; then
+    script_dir=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+    if ! python3 -EsB "$script_dir/verify-release-assets.py" \
+            --artifacts-dir "$ARTIFACTS_DIR" --reference-manifest "$manifest_copy" > /dev/null; then
+        echo "release artifact verification failed" >&2
+        exit 1
+    fi
+    echo "OK: release assets match the signed manifest for $TAG"
+fi
 echo "OK: $present-of-$M-of-$N signatures from $JCOUNT jurisdictions verified for $TAG"

@@ -2,13 +2,12 @@
 
 //! # evelin-loom-tests
 //!
-//! Loom-based interleaving tests for the v1.5 concurrency primitives.
+//! Loom interleaving tests for simplified concurrency models.
 //!
-//! Loom replaces `std::sync` and `std::thread` with deterministic
-//! mocks; it then explores every possible thread interleaving for
-//! the program under test and asserts the same invariants on every
-//! schedule. This is stronger than stress-testing: any race that
-//! can possibly happen will be found.
+//! These tests use Loom's synchronization and thread types to
+//! explore schedules within each model's bounds. They check the
+//! assertions below, not the production implementations, and do
+//! not establish that production code is free of races or deadlocks.
 //!
 //! ## Run
 //!
@@ -21,25 +20,26 @@
 //!
 //! ## Tests
 //!
-//! 1. `loom_atomic_counter_no_lost_increment` — concurrent
-//!    increment/decrement on `AtomicU32` semantics matching our
-//!    rate-limiter token buckets.
-//! 2. `loom_audit_writer_send_drop_ordering` — channel send racing
-//!    sender drop never panics or deadlocks.
-//! 3. `loom_session_close_no_use_after_free` — closing a handle
-//!    while another thread reads from it stops cleanly.
-//! 4. `loom_mux_open_close_concurrent` — mux open/close lifecycle
-//!    has no torn state.
-//! 5. `loom_extension_negotiation_atomicity` — bitwise AND of
-//!    advertised extensions across threads is consistent.
+//! 1. `loom_atomic_counter_no_lost_increment` — two atomic
+//!    increments are reflected in the final counter.
+//! 2. `loom_audit_writer_shutdown_signal` — the stop flag is set
+//!    after the producer and bounded polling consumer finish.
+//! 3. `loom_session_close_no_use_after_free` — bounded reads of
+//!    shared atomic state can race a close flag that is set at the end.
+//! 4. `loom_mux_open_close_concurrent` — final open and close
+//!    counters both equal the number of modeled handles.
+//! 5. `loom_extension_negotiation_atomicity` — concurrent attempts
+//!    to install the same extension intersection preserve that value.
 
 #![cfg(loom)]
-// v3.0: loom test harness contains no `unsafe`; enforce the
-// workspace-wide "zero unsafe code" promise here too.
+// This model harness contains no unsafe code.
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
 use loom::sync::Arc;
+#[cfg(test)]
 use loom::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+#[cfg(test)]
 use loom::thread;
 
 #[test]
@@ -66,11 +66,10 @@ fn loom_atomic_counter_no_lost_increment() {
 
 #[test]
 fn loom_audit_writer_shutdown_signal() {
-    // Models the audit-writer task's shutdown protocol: producer
-    // sets a "stop" flag, consumer observes it and exits. Under
-    // every schedule the consumer must observe the flag (acquire
-    // ordering). This is the invariant we rely on for clean
-    // shutdown of the v1.5 audit-log writer task.
+    // A producer sets a stop flag while a consumer polls at most
+    // three times. The consumer may finish before seeing the flag;
+    // only the final flag value after both joins is asserted. This
+    // does not model the audit writer's channel or shutdown progress.
 
     loom::model(|| {
         let stop = Arc::new(AtomicBool::new(false));
@@ -84,8 +83,7 @@ fn loom_audit_writer_shutdown_signal() {
             s1.store(true, Ordering::Release);
         });
         let consumer = thread::spawn(move || {
-            // Bounded loop: consumer either sees stop=true, or
-            // hits its budget. Either way: no deadlock, no UB.
+            // The polling budget bounds this model's state space.
             for _ in 0..3 {
                 if s2.load(Ordering::Acquire) {
                     c2.fetch_add(1, Ordering::SeqCst);
@@ -103,9 +101,10 @@ fn loom_audit_writer_shutdown_signal() {
 
 #[test]
 fn loom_session_close_no_use_after_free() {
-    // Models: one task is reading a channel value; another task
-    // closes the channel. The reader must not crash; the writer
-    // must not write after close.
+    // One thread performs bounded reads of shared atomic state
+    // while another sets a close flag. Arc retains the state until
+    // both finish. This does not model a production channel or
+    // assert that the reader observes close before exhausting its budget.
 
     loom::model(|| {
         let closed = Arc::new(AtomicBool::new(false));
@@ -115,7 +114,7 @@ fn loom_session_close_no_use_after_free() {
         let c_closer = closed.clone();
 
         let reader = thread::spawn(move || {
-            // Read until closed.
+            // Read until closed or the polling budget is exhausted.
             for _ in 0..3 {
                 if c_reader.load(Ordering::Acquire) {
                     return;
@@ -136,8 +135,9 @@ fn loom_session_close_no_use_after_free() {
 
 #[test]
 fn loom_mux_open_close_concurrent() {
-    // Two threads each opening + closing their own channel handle.
-    // Per-handle ref-count must reach zero exactly once.
+    // Two threads each increment an open counter and a close counter.
+    // Only the final aggregate counts are asserted; there are no
+    // channel handles or per-handle reference counts in this model.
 
     loom::model(|| {
         let handles_open = Arc::new(AtomicU32::new(0));

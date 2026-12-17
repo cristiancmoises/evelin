@@ -5,6 +5,7 @@
 use crate::fixed_export_sandbox;
 
 use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -142,6 +143,8 @@ pub(crate) fn main() {
     });
     let pinned_validator = format!("/proc/self/fd/{}", validator_file.as_raw_fd());
     let status = Command::new(pinned_validator)
+        // Preserve the applet name when true is provided by a multicall binary.
+        .arg0("true")
         .env_clear()
         .stdin(Stdio::null())
         .stdout(Stdio::null())

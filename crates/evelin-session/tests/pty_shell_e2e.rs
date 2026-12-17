@@ -48,6 +48,7 @@ fn shell_pty_starts_runs_command_exits_cleanly() {
         })
         .unwrap();
     let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.cwd(std::env::current_dir().expect("test working directory"));
     cmd.env("TERM", &req.term);
     let mut child = pair.slave.spawn_command(cmd).unwrap();
     drop(pair.slave);
@@ -131,6 +132,7 @@ fn shell_pty_reads_stdout_back_through_master() {
         })
         .unwrap();
     let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.cwd(std::env::current_dir().expect("test working directory"));
     cmd.arg("-c");
     cmd.arg("echo evelin-pty-echo-test");
     let mut child = pair.slave.spawn_command(cmd).unwrap();

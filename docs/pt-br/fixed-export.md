@@ -1,4 +1,4 @@
-# Exportações fixas no Evelin 4.4.0
+# Exportações fixas no Evelin 4.5.0
 
 [English](../en/fixed-export.md) · [Índice da documentação](README.md)
 
@@ -35,6 +35,18 @@ e as configurações excluídas separadamente. A política canônica fica em
 
 A exportação só conclui dentro dos limites de bytes e tempo das duas pontas.
 Não há retomada, seleção de arquivo remoto ou produtor escolhido pelo cliente.
+
+O parser Forgejo também limita os metadados de namespace retidos a 500.000
+chaves e 64 MiB de bytes de chaves. Esse limite agregado interno conta caminhos
+dos membros, caminhos de diretórios ancestrais implícitos e quaisquer alvos de
+links simbólicos retidos. Links simbólicos no arquivo continuam desabilitados
+pela política fixa do produtor. Cada cópia armazenada conta, inclusive um
+caminho presente nos dois
+mapas de namespace. Caminhos profundos podem, portanto, exceder o limite mesmo
+em um arquivo com poucos membros e poucos dados. Exceder a quantidade de chaves
+retorna `MemberLimit`; exceder o limite de bytes de chaves retorna `ByteLimit`.
+Os campos públicos de `ForgejoTarLimits` permanecem inalterados. Esses limites
+cobrem as chaves retidas, não o consumo total de memória do processo.
 
 ## Servidor dedicado
 
@@ -103,6 +115,15 @@ após a letra/dígito inicial. IDs e caminhos de socket devem ser únicos. O lim
 global de concorrência recusa o excesso sem enfileirá-lo. Todo fingerprint de
 exportador também deve constar no `authorized_keys`.
 
+`ready_timeout_seconds` também limita a aceitação inicial do canal quando a
+fila normal de saída está cheia. Ao expirar, cancela a aceitação pendente e
+libera sua vaga global de exportação quando o handler retorna, sem esperar
+que essa fila esvazie. O fechamento do canal usa capacidade reservada de
+controle; esgotar essa reserva fecha o transporte. Uma solicitação bloqueada
+pode, portanto, falhar antes da abertura do canal. As operações posteriores
+de prontidão mantêm seu próprio uso dessa configuração; não é um único prazo
+para toda a exportação. Identidades, autorização e formato de rede não mudam.
+
 Sockets devem ter modo `0600`, um link, proprietário configurado e caminho
 absoluto e canônico. O diretório pai precisa ter o proprietário configurado e
 não permitir escrita por grupo/outros. O servidor fixa a identidade do inode e
@@ -125,6 +146,44 @@ padrão `ExitType=main`, `TimeoutStopSec` finito, `SendSIGKILL=yes` e
 limpeza. Verifique se a saída do auxiliar esvazia seu cgroup por conexão. O
 auxiliar PostgreSQL também encerra o grupo de processos do produtor. Mantenha
 o acesso ao sistema de arquivos somente para leitura e restrito ao necessário.
+
+Revise o filtro de syscalls herdado pelo auxiliar para permitir a chamada real
+`poll` ou `ppoll` daquele alvo: a verificação de atividade no desenvolvimento da
+4.5.0 precisa dela. Preserve as demais restrições em vez de desabilitar o filtro
+globalmente. Configure e verifique separadamente o `MaxConnections` da unidade
+de socket real e a limpeza do serviço por conexão. O
+`[fixed_export].max_concurrent` limita a admissão no servidor; liberar seu slot
+não comprova a saída do auxiliar nem impede sobreposição com um produtor ainda
+em limpeza.
+
+### Checkpoints de desconexão do backend (desenvolvimento da 4.5.0)
+
+A verificação de atividade do auxiliar usa poll com timeout zero e sem eventos
+solicitados para observar `HUP` completo ou `ERR`. Ela não lê nem inspeciona a
+entrada com peek, não solicita `RDHUP` nem altera flags do descritor. O par pode
+fechar sua metade de escrita e continuar recebendo a exportação. Falhas no poll,
+incluindo interrupção, seguem o caminho existente de falha/limpeza sem prosseguir
+com a operação.
+
+Enquanto a saída PostgreSQL está silenciosa, a espera do receptor é dividida em
+intervalos de até 50 ms entre verificações. Após EOF de stdout, um produtor que
+ainda executa é verificado no loop existente de espera de até 20 ms. São
+intervalos de escalonamento cooperativo, não prazos entre desconexão e saída.
+A limpeza do produtor mantém a tolerância de 2 segundos após SIGTERM antes de
+SIGKILL e da coleta do processo; ela pode ultrapassar o prazo configurado da
+exportação.
+
+Forgejo verifica o hangup completo durante o inventário, o processamento de
+conteúdo e a preparação do Landlock. Há verificações antes e depois do hook de
+confinamento, da criação do conjunto de regras, da regra da raiz, de cada
+operação do iterador de descritores de conteúdo e inserção de regra, e da
+aplicação do conjunto de regras. O cancelamento na entrada do confinamento para
+antes de abrir qualquer descritor de conteúdo. O hook recebe apenas um callback
+de cancelamento; a saída do arquivo só começa após verificar o confinamento
+completo do conteúdo. Chamadas de sistema de arquivos, escritas no socket e
+validações de runtime já em andamento precisam retornar antes da próxima
+verificação. Esses checkpoints não estabelecem prazo rígido de cancelamento nem
+cancelamento universal do trabalho silencioso.
 
 Calcule o hash da definição com o executável e os argumentos exatos do serviço;
 por exemplo:
@@ -189,6 +248,17 @@ O cliente fixa os argumentos em `--list`; não há restauração. Não forneça
 | `--max-runtime-seconds` | 21600 |
 | `--validator-timeout-seconds` | 240 |
 | `--commit-timeout-seconds` | 30 |
+
+A validação local do arquivo e a releitura posterior do hash compartilham o
+prazo de `--validator-timeout-seconds`. Ao atingir o prazo, o cliente sinaliza
+cancelamento cooperativo do parser Forgejo ou do worker de hash e espera que
+ele libere o arquivo antes de retornar. Descartar a operação de recebimento
+sinaliza que o worker deve parar no próximo limite entre leituras; workers
+ainda na fila são abortados. O validador PostgreSQL usa encerramento do grupo
+de processos e coleta do processo filho ao atingir o prazo.
+Uma leitura de arquivo regular já em andamento precisa retornar antes de o
+cancelamento surtir efeito. A limpeza pode, portanto, ultrapassar a duração
+configurada: não há garantia de prazo absoluto para a E/S do sistema de arquivos.
 
 Defina `commit_timeout_seconds` no servidor com tempo suficiente para fsync,
 validação e recálculo do hash locais; arquivos grandes em armazenamento lento

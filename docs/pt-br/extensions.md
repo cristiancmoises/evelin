@@ -3,7 +3,8 @@
 # Extensões e negociação de capacidades
 
 Esta página descreve a arquitetura de extensões do Evelin exatamente como
-ela existe na árvore de código-fonte da v4.4.0. Duas coisas distintas na base
+ela existe na árvore de código-fonte da 4.5.0 em desenvolvimento (NÃO LANÇADA);
+a versão estável continua na 4.4.0. Duas coisas distintas na base
 de código foram, em momentos diferentes, chamadas de "extensões"; este
 documento as mantém separadas porque elas são conectadas de formas bem
 diferentes:
@@ -34,8 +35,9 @@ está em
   protocolo v1 e são idênticos byte a byte na rede aos releases mais antigos.
   Você habilita o v2 definindo `max_protocol_version = 2` em **ambas** as
   pontas.
-- O que é ativado é a **interseção** do que ambos os pares oferecem, reduzida
-  por uma função pura. Nenhum par pode habilitar unilateralmente um recurso.
+- Recursos opcionais usam a **interseção** das duas ofertas. Limites de
+  aceitação preservam o anúncio de qualquer par; quando ambos anunciam,
+  aplica-se o menor limite. Nenhum par habilita sozinho um recurso opcional.
 - Os bytes negociados ficam no transcript **assinado**, então removê-los ou
   alterá-los quebra a assinatura ML-DSA-87 e o handshake é abortado. É isso
   que torna a negociação resistente a downgrade.
@@ -143,8 +145,9 @@ independentemente o resultado com `negotiate(client, server)` em
   `negotiate(c, s)` e `negotiate(s, c)` concordam nos campos compartilhados.
   Ambos os pares chegam ao mesmo resultado `Negotiated` **sem uma volta
   extra**.
-- Uma capacidade só entra em vigor se **ambos** os pares a ofereceram. Nenhum
-  par pode habilitar unilateralmente um recurso.
+- Recursos opcionais exigem a oferta de **ambos** os pares. Um limite de
+  aceitação de frames vale quando qualquer par o anuncia, mesmo se o outro
+  omitir essa entrada.
 - O resultado é retornado como uma struct `Negotiated` em `HandshakeOutput`.
   O código de transporte a lê (por exemplo `out.negotiated.max_frame_bytes()`)
   e a aplica.
@@ -196,14 +199,15 @@ renumerados.
 
 | Id | Nome | Valor | Regra de negociação | Status |
 |---|---|---|---|---|
-| `0x0001` | `MAX_FRAME_LOG2` | 1 byte (log base 2 do frame máximo em bytes) | mínimo dos dois anúncios | **Ativa** — controla a camada de record. |
+| `0x0001` | `MAX_FRAME_LOG2` | 1 byte (log base 2 do frame máximo em bytes) | mínimo quando ambos anunciam; preservar um anúncio único | **Ativa** — controla a camada de record. |
 | `0x0002` | `REKEY` | vazio (flag de presença) | AND lógico | Negociada e exposta, mas **reservada** — não conectada a nenhum comportamento. |
 
 ### `MAX_FRAME_LOG2` (ativa)
 
 Este é o maior frame de record que um lado está disposto a receber, como um
-logaritmo base 2. O valor negociado é `min(client, server)`, e ambas as
-pontas o aplicam: no v2 o transporte chama `set_max_frame_len` no
+logaritmo base 2. O valor negociado é `min(client, server)` quando ambos
+anunciam; caso contrário, preserva-se o único anúncio. Ambas as pontas o
+aplicam: no v2 o transporte chama `set_max_frame_len` no
 `RecordSender` e no `RecordReceiver` (veja os usos de `set_max_frame_len` nos
 `main.rs` do cliente e do servidor), que faz clamp para dentro da faixa
 suportada da camada de record `[16 KiB, 1 MiB]` (`MAX_FRAME_LEN` ..
@@ -216,6 +220,14 @@ validada na inicialização sem arredondamento silencioso.
 (`[14, 20]`); qualquer coisa fora do conjunto suportado retorna `None` e é
 rejeitada. `max_frame_kib` só é significativo com `max_protocol_version = 2`;
 ele é ignorado em conexões v1.
+
+O candidato 4.5.0, ainda não publicado, corrige o caso de entrada ausente.
+Implementações v2 antigas podiam omitir a entrada de frame e continuar
+usando um padrão maior, apesar do anúncio menor do outro par. Esses records
+maiores agora são rejeitados, o que pode encerrar uma conexão v2 incompatível.
+Não há nova tentativa com v1 nem relaxamento do limite do operador. Atualize
+ambos os pares ao usar um limite v2 menor; a CLI normal já anuncia essa
+capacidade.
 
 Em uma conexão **v1** nada é negociado e `set_max_frame_len` não é chamado,
 então a camada de record mantém seu padrão de tempo de build de

@@ -1,0 +1,3 @@
+model	model_sha256	runner_sha256	proverif	results_in_query_order
+evelin.pv	2a07a4857ca0401907ff7a6ebafad45744cd5e7f9575f475331be69047c9f301	03e866b4efdeee36cd0b95b244d99ea533d7eac41e05708729e20ae9cb20f605	2.05	true,true,true,true,true,true,true,true,true,true
+evelin-v2-negotiation.pv	bcae2c4a20d3b90b747660071bf11066ac146f84a101530e039db96e7e13b743	03e866b4efdeee36cd0b95b244d99ea533d7eac41e05708729e20ae9cb20f605	2.05	true,true,true,true

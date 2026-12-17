@@ -27,10 +27,13 @@
 //!     u16  bind_port      (BE)
 //! ```
 
+use std::sync::Arc;
+
 use evelin_channel::params::ForwardedTcpip;
 use evelin_channel::{ChannelHandle, Mux, MuxError};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::{Semaphore, TryAcquireError, watch};
 
 /// Channel-type string. Keep stable.
 pub const REVERSE_FORWARD_CHANNEL_TYPE: &str = "reverse-forward@evelin.securityops.co";
@@ -45,6 +48,29 @@ pub enum ReverseForwardError {
     Mux(#[from] MuxError),
     #[error("policy: {0}")]
     Policy(String),
+}
+
+struct CloseForwardChannelOnDrop {
+    mux: Mux,
+    local_id: u32,
+}
+
+impl Drop for CloseForwardChannelOnDrop {
+    fn drop(&mut self) {
+        // Explicit completion already removes the entry. On error or
+        // cancellation, use reserved control capacity without awaiting.
+        self.mux.abort_channel(self.local_id);
+    }
+}
+
+struct CancelPendingOpensOnDrop {
+    cancel: watch::Sender<bool>,
+}
+
+impl Drop for CancelPendingOpensOnDrop {
+    fn drop(&mut self) {
+        self.cancel.send_replace(true);
+    }
 }
 
 pub fn encode_bind(host: &str, port: u16) -> Vec<u8> {
@@ -100,14 +126,45 @@ impl ReverseForwardPolicy {
     }
 }
 
-/// Server-side: drive a reverse-forward control channel.
+/// Drive a reverse-forward control with at most 64 accepted jobs.
+///
+/// Call `run_reverse_forward_server_with_budget` to share admission with
+/// other listeners and handlers belonging to the same connection.
 pub async fn run_reverse_forward_server(
+    mux: Mux,
+    handle: ChannelHandle,
+    bind_host: String,
+    bind_port: u16,
+    policy: &ReverseForwardPolicy,
+) -> Result<(), ReverseForwardError> {
+    run_reverse_forward_server_with_budget(
+        mux,
+        handle,
+        bind_host,
+        bind_port,
+        policy,
+        Arc::new(Semaphore::new(64)),
+    )
+    .await
+}
+
+/// Drive a reverse-forward control using a shared accepted-job budget.
+///
+/// Each accepted socket holds one permit while its channel open is pending
+/// and throughout its established bridge. Ending this control cancels only
+/// pending opens; established bridges keep their existing half-close behavior.
+pub async fn run_reverse_forward_server_with_budget(
     mux: Mux,
     mut handle: ChannelHandle,
     bind_host: String,
     bind_port: u16,
     policy: &ReverseForwardPolicy,
+    budget: Arc<Semaphore>,
 ) -> Result<(), ReverseForwardError> {
+    let _control_cleanup = CloseForwardChannelOnDrop {
+        mux: mux.clone(),
+        local_id: handle.local_id,
+    };
     if !policy.permits(&bind_host, bind_port) {
         let _ = mux.send_close(handle.local_id).await;
         return Err(ReverseForwardError::Policy(format!(
@@ -125,6 +182,9 @@ pub async fn run_reverse_forward_server(
         tracing::info!(bind = %b, "reverse-forward listener bound");
     }
 
+    let (cancel_tx, cancel_rx) = watch::channel(false);
+    let _cancel_pending = CancelPendingOpensOnDrop { cancel: cancel_tx };
+
     // Accept loop, bounded by the lifetime of the control
     // channel. EOF or Close on the control channel triggers
     // shutdown.
@@ -138,6 +198,15 @@ pub async fn run_reverse_forward_server(
                 );
                 break;
             }
+            control = handle.data_rx.recv() => {
+                if control.is_none() {
+                    tracing::info!(
+                        bind = %format!("{bind_host}:{bind_port}"),
+                        "client ended reverse-forward control channel"
+                    );
+                    break;
+                }
+            }
             accept = listener.accept() => {
                 let (sock, peer) = match accept {
                     Ok(t) => t,
@@ -146,22 +215,50 @@ pub async fn run_reverse_forward_server(
                         break;
                     }
                 };
+                let permit = match budget.clone().try_acquire_owned() {
+                    Ok(permit) => permit,
+                    Err(TryAcquireError::NoPermits) => {
+                        drop(sock);
+                        continue;
+                    }
+                    Err(TryAcquireError::Closed) => {
+                        drop(sock);
+                        break;
+                    }
+                };
                 let mux2 = mux.clone();
                 let bh = bind_host.clone();
+                let mut cancelled = cancel_rx.clone();
                 tokio::spawn(async move {
+                    let _permit = permit;
+                    if *cancelled.borrow() {
+                        return;
+                    }
                     let params = ForwardedTcpip {
                         bound_host: bh,
                         bound_port: bind_port,
                         orig_host: peer.ip().to_string(),
                         orig_port: peer.port(),
                     };
-                    let chan = match mux2.open("forwarded-tcpip", params.encode()).await {
+                    let opened = tokio::select! {
+                        biased;
+                        _ = cancelled.changed() => return,
+                        opened = mux2.open("forwarded-tcpip", params.encode()) => opened,
+                    };
+                    let chan = match opened {
                         Ok(c) => c,
                         Err(e) => {
                             tracing::warn!(error = %e, "open forwarded-tcpip failed");
                             return;
                         }
                     };
+                    // This read is the pending-to-established handoff. A
+                    // terminal control observed here still cancels this open;
+                    // after it, the bridge owns its lifetime independently.
+                    if *cancelled.borrow() {
+                        mux2.abort_channel(chan.local_id);
+                        return;
+                    }
                     if let Err(e) = pump_tcp_to_channel(mux2, sock, chan).await {
                         tracing::warn!(error = %e, "forwarded-tcpip bridge ended");
                     }
@@ -169,6 +266,7 @@ pub async fn run_reverse_forward_server(
             }
         }
     }
+    let _ = mux.send_close(handle.local_id).await;
     Ok(())
 }
 
@@ -181,6 +279,10 @@ pub async fn handle_inbound_forwarded_tcpip_client(
     local_dst_host: String,
     local_dst_port: u16,
 ) -> Result<(), ReverseForwardError> {
+    let _channel_cleanup = CloseForwardChannelOnDrop {
+        mux: mux.clone(),
+        local_id: handle.local_id,
+    };
     let mut sock = TcpStream::connect((local_dst_host.as_str(), local_dst_port)).await?;
     sock.set_nodelay(true).ok();
 
@@ -213,6 +315,10 @@ async fn pump_tcp_to_channel(
     mut sock: TcpStream,
     mut chan: ChannelHandle,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let _channel_cleanup = CloseForwardChannelOnDrop {
+        mux: mux.clone(),
+        local_id: chan.local_id,
+    };
     let (mut sr, mut sw) = sock.split();
     let mut buf = vec![0u8; 8192];
     loop {

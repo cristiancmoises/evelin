@@ -15,8 +15,9 @@
 // The length is the length of the *ciphertext including the
 // AEAD tag* — not including the length prefix itself.
 //
-// The maximum frame length is `evelin_core::MAX_FRAME_LEN`
-// (16 KiB). A peer that sends a length larger than this is
+// The maximum frame length is `evelin_core::protocol::MAX_FRAME_LEN_BIG`
+// (1 MiB by default, or the negotiated per-connection limit). A peer
+// that sends a length larger than this is
 // fatal: the connection is torn down.
 
 #![forbid(unsafe_code)]
@@ -37,6 +38,17 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, BufWriter};
 
 const LENGTH_PREFIX: usize = 4;
 
+/// Socket write strategy. Both backends emit identical authenticated records.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RecordWriteBackend {
+    /// Coalesce small records and write large prefixes/payloads separately.
+    #[default]
+    Buffered,
+    /// Submit prefix and ciphertext together when vectored writes are supported.
+    /// Unsupported writers use the buffered backend instead.
+    Vectored,
+}
+
 /// Sender side of the record layer.
 ///
 /// Default rekey/ratchet threshold: 1 GiB per direction.
@@ -44,6 +56,10 @@ pub const DEFAULT_RATCHET_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// Wraps an `AsyncWrite` and an outbound `Aead`. Each call to
 /// `send` produces exactly one framed encrypted record.
+///
+/// Canceling a send or flush, or receiving an I/O or encryption error,
+/// makes this sender unusable. Drop the transport: a partially written
+/// record must never be retried because its delivery is ambiguous.
 #[derive(Debug)]
 pub struct RecordSender<W> {
     /// v3.1: wrapped in a `BufWriter` so streaming many small
@@ -72,6 +88,11 @@ pub struct RecordSender<W> {
     /// Negotiated pipeline depth (v1.6+). See `RecordReceiver`
     /// docs for the contract. Default 1.
     pipeline_depth: u32,
+    // Set before any operation that may advance the nonce or partially
+    // write a frame, and cleared only on success. A dropped future leaves
+    // the sender poisoned: retrying an ambiguous write must never replay it.
+    poisoned: bool,
+    write_backend: RecordWriteBackend,
 }
 
 impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
@@ -103,6 +124,8 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
             // requires negotiation to unlock throughput.
             max_frame_len: MAX_FRAME_LEN_BIG,
             pipeline_depth: 1,
+            poisoned: false,
+            write_backend: RecordWriteBackend::Buffered,
         }
     }
 
@@ -149,6 +172,22 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
         self.pipeline_depth
     }
 
+    /// Select a write backend without changing framing, encryption, or buffering.
+    pub fn set_write_backend(&mut self, backend: RecordWriteBackend) {
+        self.write_backend = backend;
+    }
+
+    /// The backend this writer can actually use, including capability fallback.
+    pub fn effective_write_backend(&self) -> RecordWriteBackend {
+        if self.write_backend == RecordWriteBackend::Vectored
+            && self.writer.get_ref().is_write_vectored()
+        {
+            RecordWriteBackend::Vectored
+        } else {
+            RecordWriteBackend::Buffered
+        }
+    }
+
     /// Send a single record. The plaintext must fit within
     /// `max_frame_len() - AEAD_TAG_LEN` bytes. Auto-ratchets when
     /// the byte count crosses the threshold.
@@ -159,7 +198,7 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
     /// [`flush`] to coalesce writes (v3.1).
     pub async fn send(&mut self, plaintext: &[u8]) -> Result<()> {
         self.send_no_flush(plaintext).await?;
-        self.writer.flush().await?;
+        self.flush().await?;
         Ok(())
     }
 
@@ -172,28 +211,19 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
     /// are byte-for-byte identical to `send`; only the flush
     /// timing differs. Auto-ratchets identically.
     ///
-    /// The length prefix and ciphertext are written with a single
-    /// `write_all` (one contiguous buffer) rather than two calls,
-    /// halving the per-record write count even before any
-    /// higher-level batching.
+    /// Buffered mode writes the prefix and ciphertext separately. Vectored
+    /// mode submits them together when supported, without copying the full
+    /// ciphertext into a second combined allocation.
     pub async fn send_no_flush(&mut self, plaintext: &[u8]) -> Result<()> {
+        self.ensure_usable()?;
         if plaintext.len() > self.max_frame_len.saturating_sub(AEAD_TAG_LEN) {
             return Err(Error::FrameTooLarge(plaintext.len()));
         }
+        self.poisoned = true;
         let ct = self.aead.seal(plaintext)?;
-        let len = u32::try_from(ct.len()).map_err(|_| Error::FrameTooLarge(ct.len()))?;
-        // Two writes (length prefix, then ciphertext). The writer
-        // is a BufWriter (v3.1), so for small frames both land in
-        // the userspace buffer and coalesce into a single syscall
-        // at flush time. Large frames that exceed the buffer
-        // capacity bypass it and write directly (zero extra copy) —
-        // tokio's BufWriter passes oversized writes straight
-        // through. This is why we do NOT pre-assemble a combined
-        // [len||ct] buffer: that would force a copy of every large
-        // frame for no syscall benefit (large frames are already
-        // one write each).
-        self.writer.write_all(&len.to_be_bytes()).await?;
-        self.writer.write_all(&ct).await?;
+        // Small frames coalesce in BufWriter. Large ciphertext bypasses the
+        // buffer; the vectored backend can combine its prefix with that write.
+        self.write_frame(&ct).await?;
         self.bytes_since_ratchet = self
             .bytes_since_ratchet
             .saturating_add(plaintext.len() as u64);
@@ -204,6 +234,7 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
             self.aead.ratchet();
             self.bytes_since_ratchet = 0;
         }
+        self.poisoned = false;
         Ok(())
     }
 
@@ -222,32 +253,68 @@ impl<W: AsyncWriteExt + Unpin> RecordSender<W> {
     /// Wire output is byte-for-byte identical to [`send_no_flush`].
     /// Auto-ratchets identically.
     pub async fn send_owned_no_flush(&mut self, mut plaintext: Vec<u8>) -> Result<()> {
+        self.ensure_usable()?;
         let pt_len = plaintext.len();
         if pt_len > self.max_frame_len.saturating_sub(AEAD_TAG_LEN) {
             return Err(Error::FrameTooLarge(pt_len));
         }
+        self.poisoned = true;
         // Encrypt in place: `plaintext` becomes ciphertext||tag.
         self.aead.seal_in_place(&mut plaintext)?;
-        let len =
-            u32::try_from(plaintext.len()).map_err(|_| Error::FrameTooLarge(plaintext.len()))?;
-        self.writer.write_all(&len.to_be_bytes()).await?;
-        self.writer.write_all(&plaintext).await?;
+        self.write_frame(&plaintext).await?;
         self.bytes_since_ratchet = self.bytes_since_ratchet.saturating_add(pt_len as u64);
         if self.bytes_since_ratchet >= self.ratchet_threshold {
             self.aead.ratchet();
             self.bytes_since_ratchet = 0;
         }
+        self.poisoned = false;
         Ok(())
     }
 
     /// Flush the underlying writer. Pair with [`send_no_flush`]
     /// when streaming (v3.1).
     pub async fn flush(&mut self) -> Result<()> {
+        self.ensure_usable()?;
+        self.poisoned = true;
         self.writer.flush().await?;
+        self.poisoned = false;
         Ok(())
     }
 
-    /// Number of records sealed so far.
+    fn ensure_usable(&self) -> Result<()> {
+        if self.poisoned {
+            return Err(Error::Wire(
+                "record sender unusable after canceled or failed write",
+            ));
+        }
+        Ok(())
+    }
+
+    async fn write_frame(&mut self, ciphertext: &[u8]) -> Result<()> {
+        let len = u32::try_from(ciphertext.len())
+            .map_err(|_| Error::FrameTooLarge(ciphertext.len()))?
+            .to_be_bytes();
+        if self.effective_write_backend() == RecordWriteBackend::Buffered {
+            self.writer.write_all(&len).await?;
+            self.writer.write_all(ciphertext).await?;
+            return Ok(());
+        }
+        let mut parts = [
+            std::io::IoSlice::new(&len),
+            std::io::IoSlice::new(ciphertext),
+        ];
+        let mut remaining = &mut parts[..];
+        while !remaining.is_empty() {
+            let written = self.writer.write_vectored(remaining).await?;
+            if written == 0 {
+                return Err(std::io::Error::from(std::io::ErrorKind::WriteZero).into());
+            }
+            std::io::IoSlice::advance_slices(&mut remaining, written);
+        }
+        Ok(())
+    }
+
+    /// Number of records sealed in the current key epoch (resets on ratchet).
     pub fn records_sent(&self) -> u64 {
         self.aead.counter()
     }
@@ -298,6 +365,13 @@ pub struct RecordReceiver<R> {
     /// time. The receiver still validates sequence numbers
     /// monotonically; out-of-order arrival is impossible on TCP.
     pipeline_depth: u32,
+    // Keep partial frame progress across cancellation of recv(). Decryption
+    // and the ratchet run synchronously only after the complete frame arrives.
+    length_prefix: [u8; LENGTH_PREFIX],
+    prefix_read: usize,
+    body: Vec<u8>,
+    body_read: usize,
+    poisoned: bool,
 }
 
 impl<R: AsyncReadExt + Unpin> RecordReceiver<R> {
@@ -313,6 +387,11 @@ impl<R: AsyncReadExt + Unpin> RecordReceiver<R> {
             // RecordSender::new for full rationale.
             max_frame_len: MAX_FRAME_LEN_BIG,
             pipeline_depth: 1,
+            length_prefix: [0; LENGTH_PREFIX],
+            prefix_read: 0,
+            body: Vec::new(),
+            body_read: 0,
+            poisoned: false,
         }
     }
 
@@ -356,25 +435,58 @@ impl<R: AsyncReadExt + Unpin> RecordReceiver<R> {
     /// Receive a single record, returning the plaintext.
     /// Returns `Err(Error::Io)` with `UnexpectedEof` when the
     /// peer closes cleanly between records.
+    ///
+    /// Cancellation preserves partial prefix/body progress. Calling `recv`
+    /// again continues that frame, authenticating and advancing the sequence
+    /// exactly once. After an I/O, framing, or authentication error the
+    /// receiver is unusable and the connection must be dropped.
     pub async fn recv(&mut self) -> Result<Vec<u8>> {
-        let mut len_bytes = [0u8; LENGTH_PREFIX];
-        self.reader.read_exact(&mut len_bytes).await?;
-        let len = u32::from_be_bytes(len_bytes) as usize;
-
-        if len == 0 || len > self.max_frame_len {
-            return Err(Error::FrameTooLarge(len));
+        if self.poisoned {
+            return Err(Error::Wire("record receiver unusable after error"));
         }
-        if len < AEAD_TAG_LEN {
-            return Err(Error::Wire("record shorter than AEAD tag"));
+        let result = self.recv_frame().await;
+        if result.is_err() {
+            self.poisoned = true;
         }
+        result
+    }
 
-        let mut buf = vec![0u8; len];
-        self.reader.read_exact(&mut buf).await?;
+    async fn recv_frame(&mut self) -> Result<Vec<u8>> {
+        while self.prefix_read < LENGTH_PREFIX {
+            let n = self
+                .reader
+                .read(&mut self.length_prefix[self.prefix_read..])
+                .await?;
+            if n == 0 {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+            }
+            self.prefix_read += n;
+        }
+        if self.body.is_empty() {
+            let len = u32::from_be_bytes(self.length_prefix) as usize;
+            if len == 0 || len > self.max_frame_len {
+                return Err(Error::FrameTooLarge(len));
+            }
+            if len < AEAD_TAG_LEN {
+                return Err(Error::Wire("record shorter than AEAD tag"));
+            }
+            self.body.resize(len, 0);
+        }
+        while self.body_read < self.body.len() {
+            let n = self.reader.read(&mut self.body[self.body_read..]).await?;
+            if n == 0 {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+            }
+            self.body_read += n;
+        }
         // Decrypt in place: `buf` is truncated to the plaintext (tag
         // stripped), avoiding the second full-frame allocation + copy
         // that `open` performs. Returned plaintext bytes and ratchet
         // accounting are identical (buf.len() == old pt.len()).
-        self.aead.open_in_place(&mut buf)?;
+        self.aead.open_in_place(&mut self.body)?;
+        let buf = std::mem::take(&mut self.body);
+        self.prefix_read = 0;
+        self.body_read = 0;
         self.bytes_since_ratchet = self.bytes_since_ratchet.saturating_add(buf.len() as u64);
         if self.bytes_since_ratchet >= self.ratchet_threshold {
             self.aead.ratchet();
@@ -383,7 +495,7 @@ impl<R: AsyncReadExt + Unpin> RecordReceiver<R> {
         Ok(buf)
     }
 
-    /// Number of records opened so far.
+    /// Number of records opened in the current key epoch (resets on ratchet).
     pub fn records_received(&self) -> u64 {
         self.aead.counter()
     }
@@ -868,5 +980,236 @@ mod tests {
             w >= 1,
             "large frame should pass through to the sink, saw {w} writes"
         );
+    }
+
+    async fn cancel_when_pending(future: impl std::future::Future) {
+        let mut future = std::pin::pin!(future);
+        std::future::poll_fn(|cx| {
+            assert!(future.as_mut().poll(cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn canceled_receive_resumes_prefix_and_body_across_ratchet() {
+        let payloads = [vec![1; 32], vec![2; 32], vec![3; 4]];
+        let (send, _) = pair_codecs();
+        let mut sender = RecordSender::new(Vec::new(), send);
+        sender.set_ratchet_threshold(48);
+        for payload in &payloads {
+            sender.send(payload).await.unwrap();
+        }
+        let wire = sender.into_inner();
+
+        for split in [1, 2, 3, 4, 7, 51] {
+            let (_, recv) = pair_codecs();
+            let (mut writer, reader) = duplex(1024);
+            let mut receiver = RecordReceiver::new(reader, recv);
+            receiver.set_ratchet_threshold(48);
+            writer.write_all(&wire[..split]).await.unwrap();
+            cancel_when_pending(receiver.recv()).await;
+            assert_eq!(receiver.records_received(), 0);
+            writer.write_all(&wire[split..]).await.unwrap();
+            for (index, payload) in payloads.iter().enumerate() {
+                assert_eq!(receiver.recv().await.unwrap(), *payload, "split {split}");
+                assert_eq!(receiver.records_received(), [1, 0, 1][index]);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_authentication_permanently_poison_receiver() {
+        let (mut sealer, opener) = pair_codecs();
+        let mut bad = sealer.seal(b"must not be delivered").unwrap();
+        *bad.last_mut().unwrap() ^= 1;
+        let (mut writer, reader) = duplex(1024);
+        writer
+            .write_all(&(bad.len() as u32).to_be_bytes())
+            .await
+            .unwrap();
+        writer.write_all(&bad).await.unwrap();
+        let mut receiver = RecordReceiver::new(reader, opener);
+        assert!(matches!(receiver.recv().await, Err(Error::CryptoVerify)));
+        assert_eq!(receiver.records_received(), 0);
+        assert!(matches!(receiver.recv().await, Err(Error::Wire(_))));
+    }
+
+    #[tokio::test]
+    async fn canceled_sends_refuse_reuse_without_advancing_nonce_again() {
+        for mode in 0..3 {
+            let (sealer, _) = pair_codecs();
+            let (writer, mut reader) = duplex(8);
+            let mut sender = RecordSender::new(writer, sealer);
+            let payload = vec![0x5a; 128 * 1024];
+            match mode {
+                0 => cancel_when_pending(sender.send(&payload)).await,
+                1 => cancel_when_pending(sender.send_no_flush(&payload)).await,
+                _ => cancel_when_pending(sender.send_owned_no_flush(payload)).await,
+            }
+            assert_eq!(sender.records_sent(), 1);
+            let mut partial = [0; 8];
+            reader.read_exact(&mut partial).await.unwrap();
+            assert_eq!(
+                u32::from_be_bytes(partial[..4].try_into().unwrap()),
+                (128 * 1024 + AEAD_TAG_LEN) as u32
+            );
+            assert!(matches!(sender.send(b"retry").await, Err(Error::Wire(_))));
+            assert!(matches!(sender.flush().await, Err(Error::Wire(_))));
+            assert_eq!(sender.records_sent(), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn canceled_flush_refuses_further_writes() {
+        let (sealer, _) = pair_codecs();
+        let (writer, _reader) = duplex(8);
+        let mut sender = RecordSender::new(writer, sealer);
+        sender.send_no_flush(b"buffered plaintext").await.unwrap();
+        cancel_when_pending(sender.flush()).await;
+        assert!(matches!(
+            sender.send_no_flush(b"retry").await,
+            Err(Error::Wire(_))
+        ));
+        assert_eq!(sender.records_sent(), 1);
+    }
+
+    #[tokio::test]
+    async fn failed_write_poison_sender_but_size_rejection_does_not() {
+        let (sealer, _) = pair_codecs();
+        let (writer, reader) = duplex(8);
+        let mut sender = RecordSender::new(writer, sealer);
+        assert!(matches!(
+            sender.send(&vec![0; MAX_FRAME_LEN_BIG]).await,
+            Err(Error::FrameTooLarge(_))
+        ));
+        assert_eq!(sender.records_sent(), 0);
+        drop(reader);
+        assert!(matches!(
+            sender.send(b"first valid record").await,
+            Err(Error::Io(_))
+        ));
+        assert!(matches!(sender.send(b"retry").await, Err(Error::Wire(_))));
+        assert_eq!(sender.records_sent(), 1);
+    }
+
+    #[derive(Debug)]
+    struct PartialSink {
+        bytes: Vec<u8>,
+        max_write: usize,
+        vectored: bool,
+        vectored_calls: usize,
+    }
+
+    impl tokio::io::AsyncWrite for PartialSink {
+        fn poll_write(
+            mut self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            buf: &[u8],
+        ) -> std::task::Poll<std::io::Result<usize>> {
+            let n = buf.len().min(self.max_write);
+            self.bytes.extend_from_slice(&buf[..n]);
+            std::task::Poll::Ready(Ok(n))
+        }
+
+        fn poll_write_vectored(
+            mut self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            buffers: &[std::io::IoSlice<'_>],
+        ) -> std::task::Poll<std::io::Result<usize>> {
+            self.vectored_calls += 1;
+            let mut written = 0;
+            for buffer in buffers {
+                let n = buffer.len().min(self.max_write - written);
+                self.bytes.extend_from_slice(&buffer[..n]);
+                written += n;
+                if written == self.max_write {
+                    break;
+                }
+            }
+            std::task::Poll::Ready(Ok(written))
+        }
+
+        fn is_write_vectored(&self) -> bool {
+            self.vectored
+        }
+
+        fn poll_flush(
+            self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(
+            self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn vectored_partial_writes_preserve_wire_and_buffered_fallback() {
+        let payloads = [vec![1; 17], vec![2; 128 * 1024], vec![3; 65]];
+        let (sealer, _) = pair_codecs();
+        let mut baseline = RecordSender::new(Vec::new(), sealer);
+        baseline.set_ratchet_threshold(48);
+        for payload in &payloads {
+            baseline.send(payload).await.unwrap();
+        }
+        let expected = baseline.into_inner();
+        for supported in [false, true] {
+            // Split inside the four-byte prefix, exactly at its end, and
+            // inside ciphertext. Large records bypass BufWriter's capacity.
+            for max_write in [2, 4, 7, 128 * 1024 + 20] {
+                let (sealer, _) = pair_codecs();
+                let sink = PartialSink {
+                    bytes: Vec::new(),
+                    max_write,
+                    vectored: supported,
+                    vectored_calls: 0,
+                };
+                let mut sender = RecordSender::new(sink, sealer);
+                sender.set_write_backend(RecordWriteBackend::Vectored);
+                sender.set_ratchet_threshold(48);
+                assert_eq!(
+                    sender.effective_write_backend(),
+                    if supported {
+                        RecordWriteBackend::Vectored
+                    } else {
+                        RecordWriteBackend::Buffered
+                    }
+                );
+                for payload in &payloads {
+                    sender.send_owned_no_flush(payload.clone()).await.unwrap();
+                }
+                sender.flush().await.unwrap();
+                let sink = sender.into_inner();
+                assert_eq!(
+                    sink.bytes, expected,
+                    "supported={supported} max_write={max_write}"
+                );
+                assert_eq!(sink.vectored_calls > 0, supported);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn vectored_write_zero_poison_sender() {
+        let (sealer, _) = pair_codecs();
+        let sink = PartialSink {
+            bytes: Vec::new(),
+            max_write: 0,
+            vectored: true,
+            vectored_calls: 0,
+        };
+        let mut sender = RecordSender::new(sink, sealer);
+        sender.set_write_backend(RecordWriteBackend::Vectored);
+        assert!(
+            matches!(sender.send(&vec![0; 128 * 1024]).await, Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::WriteZero)
+        );
+        assert!(matches!(sender.send(b"retry").await, Err(Error::Wire(_))));
+        assert_eq!(sender.records_sent(), 1);
     }
 }

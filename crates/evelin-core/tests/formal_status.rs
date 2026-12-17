@@ -18,6 +18,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use sha2::{Digest, Sha256};
+
 fn repo_root() -> PathBuf {
     // CARGO_MANIFEST_DIR = <root>/crates/evelin-core
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -47,7 +49,7 @@ fn formal_status_manifest_matches_model_files() {
     // These are the real numbers as of v3.5. If a model file gains
     // or loses a lemma/query, this test fails and the manifest +
     // README must be updated in lockstep — that is the point.
-    assert_eq!(tamarin_primary, 8, "primary Tamarin lemma count changed");
+    assert_eq!(tamarin_primary, 15, "primary Tamarin lemma count changed");
     assert_eq!(proverif_primary, 10, "primary ProVerif query count changed");
 
     // v3.8: the aspirational extension/hybrid models were removed
@@ -71,7 +73,7 @@ fn formal_status_manifest_matches_model_files() {
     let manifest = fs::read_to_string(root.join("verification/VERIFICATION_STATUS.md"))
         .expect("VERIFICATION_STATUS.md must exist");
     assert!(
-        manifest.contains("8 lemmas total") || manifest.contains("Primary Tamarin: 8 lemmas"),
+        manifest.contains("Primary Tamarin: 15 lemmas"),
         "manifest must state the primary Tamarin total of {tamarin_primary} lemmas"
     );
     assert!(
@@ -97,14 +99,7 @@ fn formal_status_manifest_matches_model_files() {
 }
 
 #[test]
-fn v2_negotiation_models_exist_and_are_stated() {
-    // v4.0 Sprint 5: the opt-in v2 capability negotiation is SHIPPED
-    // (unlike the v3.8-removed aspirational models), so models that
-    // match it are legitimate. This test pins (a) that they exist,
-    // (b) their lemma/query counts, and (c) that they are documented
-    // as STATED — not silently promoted to PROVEN — until a prover
-    // ceremony runs them. It also re-asserts that the v2 models do
-    // NOT perturb the primary v1 counts.
+fn v2_negotiation_inventory_matches_the_documented_models() {
     let root = repo_root();
 
     let tam_v2 = root.join("verification/tamarin/evelin-v2-negotiation.spthy");
@@ -115,16 +110,16 @@ fn v2_negotiation_models_exist_and_are_stated() {
     // Counts in the v2 model files.
     let tam_v2_lemmas = count_lines_starting_with(&tam_v2, "lemma ");
     let pv_v2_queries = count_lines_starting_with(&pv_v2, "query ");
-    assert_eq!(tam_v2_lemmas, 4, "v2 Tamarin lemma count changed");
-    assert_eq!(pv_v2_queries, 3, "v2 ProVerif query count changed");
+    assert_eq!(tam_v2_lemmas, 6, "v2 Tamarin lemma count changed");
+    assert_eq!(pv_v2_queries, 4, "v2 ProVerif query count changed");
 
-    // The primary v1 models are untouched (still 8 / 10).
+    // The primary inventory also includes reachability controls for both sending directions.
     let tam_primary =
         count_lines_starting_with(&root.join("verification/tamarin/evelin.spthy"), "lemma ");
     let pv_primary =
         count_lines_starting_with(&root.join("verification/proverif/evelin.pv"), "query ");
     assert_eq!(
-        tam_primary, 8,
+        tam_primary, 15,
         "v2 work must not change the primary Tamarin count"
     );
     assert_eq!(
@@ -132,28 +127,97 @@ fn v2_negotiation_models_exist_and_are_stated() {
         "v2 work must not change the primary ProVerif count"
     );
 
-    // Both v2 model files must self-label as STATED / not
-    // machine-checked, so a reader can't mistake them for proofs.
-    for m in [&tam_v2, &pv_v2] {
-        let text = fs::read_to_string(m).unwrap();
-        assert!(
-            text.contains("STATED") && text.contains("NOT machine-checked"),
-            "{} must self-label STATED / NOT machine-checked",
-            m.display()
-        );
-    }
+    let tamarin = fs::read_to_string(&tam_v2).unwrap();
+    assert!(tamarin.contains("VERIFICATION_STATUS.md"));
 
-    // The manifest must mark the v2 models STATED and must NOT claim
-    // v2 is verified/proven.
     let manifest = fs::read_to_string(root.join("verification/VERIFICATION_STATUS.md")).unwrap();
     let collapsed: String = manifest.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         collapsed.contains("v2 negotiation: 4 Tamarin lemmas + 3 ProVerif queries, all STATED"),
-        "manifest must record the v2 models as all-STATED"
+        "manifest must preserve the historical v4.0 status"
     );
     assert!(
         collapsed.contains("evelin-v2-negotiation.spthy")
             && collapsed.contains("evelin-v2-negotiation.pv"),
         "manifest must reference both v2 model files"
+    );
+    assert!(manifest.contains("results-4.5.0-development.tsv"));
+}
+
+#[test]
+fn recorded_proverif_results_match_the_measured_inputs() {
+    let root = repo_root();
+    let models = root.join("verification/proverif");
+    let report = fs::read_to_string(models.join("results-4.5.0-development.tsv")).unwrap();
+    let mut lines = report.lines();
+    assert_eq!(
+        lines.next(),
+        Some("model\tmodel_sha256\trunner_sha256\tproverif\tresults_in_query_order")
+    );
+    let runner = fs::read(root.join("scripts/run-formal-models.sh")).unwrap();
+    let runner_hash = hex::encode(Sha256::digest(runner));
+    for (name, results) in [
+        (
+            "evelin.pv",
+            "true,true,true,true,true,true,true,true,true,true",
+        ),
+        ("evelin-v2-negotiation.pv", "true,true,true,true"),
+    ] {
+        let model_hash = hex::encode(Sha256::digest(fs::read(models.join(name)).unwrap()));
+        let expected = format!("{name}\t{model_hash}\t{runner_hash}\t2.05\t{results}");
+        assert_eq!(
+            lines.next(),
+            Some(expected.as_str()),
+            "refresh the evidence for {name}"
+        );
+    }
+    assert_eq!(
+        lines.next(),
+        None,
+        "unexpected rows in ProVerif result table"
+    );
+}
+
+#[test]
+fn recorded_tamarin_results_match_the_measured_inputs() {
+    let root = repo_root();
+    let models = root.join("verification/tamarin");
+    let report = fs::read_to_string(models.join("results-4.5.0-development.tsv")).unwrap();
+    let runner = fs::read(root.join("scripts/run-formal-models.sh")).unwrap();
+    let runner_hash = hex::encode(Sha256::digest(runner));
+    let mut lines = report.lines();
+    assert_eq!(
+        lines.next(),
+        Some(
+            "model\tmodel_sha256\trunner_sha256\ttamarin\tmaude\tprocess_exit\tresults_in_lemma_order"
+        )
+    );
+    for maude in ["3.2", "3.1"] {
+        for (name, exit, results) in [
+            (
+                "evelin.spthy",
+                0,
+                "verified,verified,verified,verified,verified,verified,falsified,verified,falsified,verified,verified,verified,verified,verified,verified",
+            ),
+            (
+                "evelin-v2-negotiation.spthy",
+                0,
+                "verified,verified,verified,verified,verified,verified",
+            ),
+        ] {
+            let model_hash = hex::encode(Sha256::digest(fs::read(models.join(name)).unwrap()));
+            let expected =
+                format!("{name}\t{model_hash}\t{runner_hash}\t1.10.0\t{maude}\t{exit}\t{results}");
+            assert_eq!(
+                lines.next(),
+                Some(expected.as_str()),
+                "refresh the evidence for {name}"
+            );
+        }
+    }
+    assert_eq!(
+        lines.next(),
+        None,
+        "unexpected rows in Tamarin result table"
     );
 }

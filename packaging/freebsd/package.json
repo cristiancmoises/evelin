@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "evelin",
+  "origin": "security/evelin",
+  "comment": "Authenticated remote shell, file transfer and forwarding tools",
+  "maintainer": "sac@securityops.co",
+  "www": "https://evelin.securityops.co/",
+  "abi": "FreeBSD:14:amd64",
+  "arch": "freebsd:14:x86:64",
+  "prefix": "/usr/local",
+  "licenselogic": "or",
+  "licenses": ["AGPL-3.0-or-later", "COMMERCIAL"],
+  "desc": "Upstream Evelin binary distribution for FreeBSD 14 amd64, with six Unix tools and the C API. This is not an accepted FreeBSD Ports package. Project licensing choices do not replace bundled dependency and runtime terms, which are included in the notice inventories. No identity, account, active configuration or service is created. Linux sandbox facilities are unavailable; consult the platform guide and exact BUILD-INFO validation level."
+}

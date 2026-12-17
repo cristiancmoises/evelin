@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+u evelin - "Evelin service account" /var/lib/evelin /usr/bin/nologin

@@ -2,19 +2,27 @@
 //
 // Hello.cs — .NET hello-evelin.
 //
-//   dotnet run --project examples -- /tmp/e2e/keys/client.key 127.0.0.1 22000
+// Use in a .NET 8 console project referencing Evelin.Sdk.
+// Arguments: <identity_path> <pin_list_path> [host] [port]
 
 using System.Text;
 using Evelin;
 
-string identity = args.Length > 0 ? args[0] : "/tmp/evelin/id";
-string host     = args.Length > 1 ? args[1] : "127.0.0.1";
-ushort port     = args.Length > 2 ? ushort.Parse(args[2]) : (ushort)22000;
+if (args.Length < 2)
+{
+    Console.Error.WriteLine("usage: Hello <identity_path> <pin_list_path> [host] [port]");
+    return 2;
+}
+string identity = args[0];
+string knownHosts = args[1];
+string host     = args.Length > 2 ? args[2] : "127.0.0.1";
+ushort port     = args.Length > 3 ? ushort.Parse(args[3]) : (ushort)22000;
 
 Console.WriteLine($"hello-evelin (.NET SDK), libevelin {EvelinSdk.LibevelinVersion} " +
                   $"ABI v{EvelinSdk.AbiVersion.Major}.{EvelinSdk.AbiVersion.Minor}");
 
-using var client  = new Client(identity);
+// Load independently verified pins before connecting.
+using var client  = new Client(identity, knownHostsPath: knownHosts);
 using var session = client.Connect(host, port);
 
 Console.Error.WriteLine($"peer fingerprint: {Convert.ToHexString(session.PeerFingerprint()).ToLowerInvariant()}");

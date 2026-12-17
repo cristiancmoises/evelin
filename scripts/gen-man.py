@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 """Generate Unix man pages for all evelin binaries.
 
 Strategy: invoke each binary with `--help`, parse the clap-formatted
@@ -13,14 +14,13 @@ the hand-written evelin.conf.5 (kept under man/ already).
 Usage:
     python3 scripts/gen-man.py [target/release]
 """
-import os, re, subprocess, sys, time
+import os, re, selectors, signal, subprocess, sys, tempfile, time, tomllib
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target" / "release")
+BIN_DIR = ROOT / "target" / "release"
 MAN_DIR = ROOT / "man"
-MAN_DIR.mkdir(exist_ok=True)
 
 # (binary, section, short description)
 BINS = [
@@ -32,21 +32,60 @@ BINS = [
     ("evelin-multisig-verify", "1", "verify a multi-signed evelin release artifact"),
 ]
 
-DATE = datetime.utcnow().strftime("%B %Y")
+DATE = datetime.now(timezone.utc).strftime("%B %Y")
+PRODUCER_TIMEOUT = 10.0
+VERSION_OUTPUT_LIMIT = 4096
+HELP_OUTPUT_LIMIT = 1024 * 1024
 
 # Strip ANSI escapes that clap may emit when run on a TTY-like wrapper.
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
-def run_help(bin_path: Path) -> str:
+def run_producer(bin_path: Path, argument: str, output_limit: int) -> str:
+    """Bound combined stdout/stderr, pipe lifetime and producer exit on Unix."""
+    command = [str(bin_path), argument]
+    deadline = time.monotonic() + PRODUCER_TIMEOUT
+    process = subprocess.Popen(command, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, start_new_session=True,
+                               env={**os.environ, "NO_COLOR": "1"})
+    output = bytearray()
     try:
-        out = subprocess.check_output([str(bin_path), "--help"],
-                                      stderr=subprocess.STDOUT,
-                                      env={**os.environ, "NO_COLOR": "1"})
-        return ANSI.sub("", out.decode("utf-8", "replace"))
-    except FileNotFoundError:
-        return ""
-    except subprocess.CalledProcessError as e:
-        return ANSI.sub("", e.output.decode("utf-8", "replace"))
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while selector.get_map():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError(f"{bin_path} {argument}: producer deadline exceeded")
+                for key, _ in selector.select(remaining):
+                    # One sentinel byte detects excess without an unbounded read.
+                    block = os.read(key.fileobj.fileno(), min(65536, output_limit + 1 - len(output)))
+                    if not block:
+                        selector.unregister(key.fileobj)
+                        continue
+                    output.extend(block)
+                    if len(output) > output_limit:
+                        raise ValueError(f"{bin_path} {argument}: output limit exceeded")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"{bin_path} {argument}: producer deadline exceeded")
+        try:
+            code = process.wait(timeout=remaining)
+        except subprocess.TimeoutExpired as error:
+            raise TimeoutError(f"{bin_path} {argument}: producer deadline exceeded") from error
+        if code:
+            raise subprocess.CalledProcessError(code, command, output=bytes(output))
+    finally:
+        # Descendants can retain the pipe after the producer exits. Terminate
+        # only this private process group, including on timeout or excess output.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.stdout.close()
+        process.wait(timeout=1)
+    return ANSI.sub("", output.decode("utf-8", "replace"))
+
+def run_help(bin_path: Path) -> str:
+    return run_producer(bin_path, "--help", HELP_OUTPUT_LIMIT)
 
 def parse(help_text: str):
     """Crudely parse clap --help into sections we can mdoc-render."""
@@ -110,7 +149,7 @@ def escape(s: str) -> str:
     # Hyphens at start of line become em-dashes in roff; escape them.
     return s
 
-def render_mdoc(name: str, section: str, short_desc: str, parsed) -> str:
+def render_mdoc(name: str, section: str, short_desc: str, parsed, version: str) -> str:
     out = []
     out.append(f".Dd {DATE}")
     out.append(f".Dt {name.upper()} {section}")
@@ -132,7 +171,7 @@ def render_mdoc(name: str, section: str, short_desc: str, parsed) -> str:
     desc = parsed["desc"] or short_desc
     out.append(escape(desc))
     out.append(".Pp")
-    out.append(f"{name} is part of the evelin v1.4.0 post-quantum secure communication suite.")
+    out.append(f"{name} is part of the evelin v{version} post-quantum secure communication suite.")
     out.append("It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for")
     out.append("digital signatures, both at NIST security level 5.")
 
@@ -188,17 +227,32 @@ def render_mdoc(name: str, section: str, short_desc: str, parsed) -> str:
     return "\n".join(out) + "\n"
 
 def main():
-    written = 0
+    bin_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else BIN_DIR
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    pages = []
     for binary, section, desc in BINS:
-        bp = BIN_DIR / binary
+        bp = bin_dir / binary
+        reported = run_producer(bp, "--version", VERSION_OUTPUT_LIMIT).strip()
+        if reported != f"{binary} {version}":
+            raise ValueError(f"{bp}: version mismatch: expected {binary} {version}, got {reported!r}")
         help_text = run_help(bp)
         parsed = parse(help_text)
-        page = render_mdoc(binary, section, desc, parsed)
-        out_path = MAN_DIR / f"{binary}.{section}"
-        out_path.write_text(page)
-        print(f"  wrote {out_path}")
-        written += 1
-    print(f"generated {written} man pages")
+        if not parsed["usage"]:
+            raise ValueError(f"{bp}: --help did not contain a Usage line")
+        page = render_mdoc(binary, section, desc, parsed, version)
+        pages.append((f"{binary}.{section}", page))
+
+    MAN_DIR.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".gen-man-", dir=MAN_DIR) as temporary:
+        staged = Path(temporary)
+        for filename, page in pages:
+            (staged / filename).write_text(page, encoding="utf-8")
+        # Each replacement is atomic; the six-page set is not one transaction.
+        for filename, _ in pages:
+            out_path = MAN_DIR / filename
+            (staged / filename).replace(out_path)
+            print(f"  wrote {out_path}")
+    print(f"generated {len(pages)} man pages")
 
 if __name__ == "__main__":
     main()

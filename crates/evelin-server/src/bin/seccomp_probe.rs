@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 //
-//! Test probe for the seccomp filter installed by
-//! `evelin-server::seccomp`. Runs in its own process so the
-//! filter doesn't pollute the test runner.
+//! Test probe for representative seccomp filter application.
+//! Runs in its own process so the filter does not affect the test
+//! runner. It uses a small x86_64 policy, not the server's full
+//! policy, and does not attempt a denied syscall or establish
+//! that all production threads are confined.
 //!
 //! Exit code semantics:
 //!   - 42  : seccomp installed successfully + a benign syscall worked
-//!           (read /etc/hosts, which is in our denylist-bypass
-//!           policy because we use deny-list semantics)
-//!   - 43  : seccomp installed and a denied syscall was attempted;
-//!           in Log mode, this should still succeed (audit only);
-//!           in Kill mode, the process should die with SIGSYS
-//!   - 1   : seccomp::install returned an error
-//!   - 3   : seccomp not enforced (returned false — non-Linux or
-//!           kernel without CONFIG_SECCOMP_FILTER)
+//!           (read /etc/hostname, allowed by this deny-list)
+//!   - 1   : invalid mode, filter construction/application failure,
+//!           or failure reading /etc/hostname after application
+//!   - 3   : off mode or a non-Linux platform
 //!
 //! Invoke with one argument: "off" | "log" | "kill". Defaults
 //! to "off".
@@ -21,16 +19,12 @@
 #![forbid(unsafe_code)]
 
 fn main() -> std::process::ExitCode {
-    // We're in the same crate as the evelin-server module path,
-    // so we can import the seccomp module directly.
     use std::process::ExitCode;
 
     let mode_str = std::env::args().nth(1).unwrap_or_else(|| "off".to_string());
 
-    // Re-implement the parse + install path locally because
-    // the seccomp module isn't exposed as a public API of the
-    // server crate (it's a binary, not a library). For this
-    // probe we duplicate the small surface area we need.
+    // Exercise seccompiler directly with a representative policy.
+    // The server's private module is not imported by this binary.
     #[cfg(target_os = "linux")]
     {
         use seccompiler::{SeccompAction, SeccompFilter, SeccompRule, TargetArch};
@@ -46,8 +40,8 @@ fn main() -> std::process::ExitCode {
             }
         };
 
-        // Tiny deny-list — just `mount` (165) is enough to
-        // demonstrate the filter is installed.
+        // Tiny x86_64 deny-list containing `mount` (165). Filter
+        // application is checked below; mount itself is not attempted.
         let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
         rules.insert(165, Vec::new());
 
@@ -72,7 +66,7 @@ fn main() -> std::process::ExitCode {
         }
 
         // Filter is now active. Make a benign syscall and confirm
-        // we survived. Read /etc/hosts (allowed) — if this
+        // we survived. Read /etc/hostname (allowed) — if this
         // returns Ok, the filter doesn't block normal syscalls.
         match std::fs::read_to_string("/etc/hostname") {
             Ok(_) => ExitCode::from(42),

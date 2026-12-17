@@ -38,6 +38,9 @@ use std::path::{Component, Path, PathBuf};
 use std::process;
 use std::time::{Duration, Instant};
 
+#[path = "fixed_export_peer.rs"]
+mod fixed_export_peer;
+
 const FIXED_EXPORT_SOCKET_ROOT: &str = "/run/evelin-fixed-export";
 const SELF_EXE_PATH: &str = "/proc/self/exe";
 const TERMINAL_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -265,6 +268,9 @@ impl Write for FramedSocketOutput<'_> {
 
 impl ArchiveOutput for FramedSocketOutput<'_> {
     fn checkpoint(&mut self) -> io::Result<()> {
+        // Cooperative inventory, content and confinement-rule checkpoints.
+        // A filesystem or kernel call already blocked cannot poll here.
+        fixed_export_peer::check_peer_connected(self.socket)?;
         self.deadlines
             .remaining()
             .map(drop)
@@ -836,6 +842,72 @@ mod tests {
     }
 
     #[test]
+    fn quiet_checkpoint_detects_full_peer_close_before_the_idle_deadline() {
+        let (mut socket, peer) = UnixStream::pair().expect("owned backend pair");
+        let mut deadlines = Deadlines::new(Duration::from_secs(1), Duration::from_secs(2));
+        drop(peer);
+        let mut output = FramedSocketOutput::new(&mut socket, &mut deadlines, 1024);
+        let result = output.checkpoint();
+        let (total, digest) = output.finish();
+        drop(socket);
+        assert_eq!(total, 0, "checkpoint emitted archive bytes");
+        assert_eq!(digest, <[u8; 32]>::from(Sha256::digest([])));
+        assert!(
+            matches!(result, Err(ref error) if error.kind() == io::ErrorKind::BrokenPipe),
+            "quiet checkpoint retained a disconnected peer: {result:?}"
+        );
+    }
+
+    #[test]
+    fn quiet_checkpoint_preserves_peer_half_close_and_unread_input() {
+        let (mut socket, mut peer) = UnixStream::pair().expect("owned backend pair");
+        peer.write_all(b"unread-fixture-input")
+            .expect("owned input");
+        peer.shutdown(Shutdown::Write)
+            .expect("peer write half-close");
+        let mut deadlines = Deadlines::new(Duration::from_secs(1), Duration::from_secs(2));
+        let mut output = FramedSocketOutput::new(&mut socket, &mut deadlines, 1024);
+        let checkpoint = output.checkpoint();
+        output
+            .write_all(b"archive bytes")
+            .expect("peer still reads");
+        let (total, _) = output.finish();
+        let mut input = [0u8; 20];
+        socket
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        socket
+            .read_exact(&mut input)
+            .expect("input was not consumed");
+        let mut frame = [0u8; 17];
+        peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        peer.read_exact(&mut frame).expect("read half stays live");
+        drop(socket);
+        drop(peer);
+        assert!(checkpoint.is_ok(), "half-close became disconnect");
+        assert_eq!(&input, b"unread-fixture-input");
+        assert_eq!(total, 13);
+        assert_eq!(
+            decode_fixed_export_backend_frame(&frame).expect("valid frame"),
+            FixedExportBackendFrame::Data(b"archive bytes")
+        );
+    }
+
+    #[test]
+    fn quiet_checkpoint_still_honors_the_idle_deadline() {
+        let (mut socket, peer) = UnixStream::pair().expect("owned backend pair");
+        let mut deadlines = Deadlines::new(Duration::ZERO, Duration::from_secs(1));
+        let mut output = FramedSocketOutput::new(&mut socket, &mut deadlines, 1024);
+        let result = output.checkpoint();
+        let (total, digest) = output.finish();
+        drop(socket);
+        drop(peer);
+        assert_eq!(total, 0);
+        assert_eq!(digest, <[u8; 32]>::from(Sha256::digest([])));
+        assert!(matches!(result, Err(ref error) if error.kind() == io::ErrorKind::TimedOut));
+    }
+
+    #[test]
     fn socket_identity_uses_path_peer_owner_mode_and_ancestry() {
         let root = tempfile::tempdir().expect("socket root");
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).expect("root mode");
@@ -876,6 +948,7 @@ mod tests {
     #[test]
     fn landlock_child_can_archive_only_included_content() {
         const CHILD_ROOT: &str = "EVELIN_FORGEJO_LANDLOCK_TEST_ROOT";
+        const CHILD_COMPLETE: &str = "EVELIN_FORGEJO_LANDLOCK_ASSERTIONS_COMPLETE";
         if let Some(root) = std::env::var_os(CHILD_ROOT) {
             let root = PathBuf::from(root);
             forgejo_export_sandbox::set_and_verify_non_dumpable()
@@ -924,6 +997,7 @@ mod tests {
                 evelin_session::fixed_export::forgejo_tar::ForgejoTarLimits::default(),
             )
             .expect("validate Landlock archive");
+            println!("{CHILD_COMPLETE}");
             return;
         }
 
@@ -975,17 +1049,35 @@ mod tests {
         fs::write(repository.join("config"), b"must not be readable")
             .expect("excluded repository config fixture");
 
-        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        // libtest omits the crate prefix but retains enclosing source modules.
+        // Derive the path so an implementation wrapper cannot select zero tests.
+        let (_, test_module) = module_path!()
+            .split_once("::")
+            .expect("crate and test module path");
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
             .arg("--exact")
-            .arg("tests::landlock_child_can_archive_only_included_content")
+            .arg(format!(
+                "{test_module}::landlock_child_can_archive_only_included_content"
+            ))
             .arg("--nocapture")
             .env(CHILD_ROOT, root.path())
-            .status()
+            .output()
             .expect("spawn Landlock child");
-        if status.code() == Some(77) {
+        if output.status.code() == Some(77) {
             eprintln!("Landlock unavailable or test identity is root; skipped");
             return;
         }
-        assert!(status.success(), "Landlock archive child failed");
+        assert!(
+            output.status.success(),
+            "Landlock archive child failed: {}\nstdout: {}\nstderr: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(CHILD_COMPLETE),
+            "Landlock child did not complete its confinement/archive assertions: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
     }
 }

@@ -119,7 +119,14 @@ pub async fn serve_fixed_export(
         return Err(FixedExportServerError::PolicyMismatch);
     }
 
-    let mut handle = mux.accept_inbound(open.peer_id, vec![]).await?;
+    // Admission owns a global export permit already. Bound acceptance as well
+    // as the later readiness wait, even when the normal output queue is full.
+    // Canceling accept_inbound drops its pending-channel guard, which closes
+    // the pending channel through reserved control capacity without blocking.
+    let mut handle =
+        tokio::time::timeout(spec.ready_timeout, mux.accept_inbound(open.peer_id, vec![]))
+            .await
+            .map_err(|_| FixedExportServerError::ClientGone)??;
     drop(open.reply);
     let _channel_guard = AbortChannelOnDrop {
         mux: mux.clone(),

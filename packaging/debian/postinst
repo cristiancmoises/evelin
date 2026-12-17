@@ -1,15 +1,25 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 # postinst — runs after package install/upgrade
 
 set -e
 
 case "$1" in
     configure)
-        # Create the system user if it doesn't exist.
+        # Create the system group and user if they don't exist.
+        if ! getent group evelin >/dev/null 2>&1; then
+            addgroup --system evelin
+        fi
         if ! getent passwd evelin >/dev/null 2>&1; then
-            adduser --system --group --home /var/lib/evelin \
+            adduser --system --ingroup evelin --home /var/lib/evelin \
                 --shell /usr/sbin/nologin --no-create-home \
                 --gecos "Evelin tunnel server" evelin
+        fi
+
+        # The declared service home must exist for unprivileged shell sessions.
+        # Leave all existing operator-owned state and aliases unchanged.
+        if [ ! -e /var/lib/evelin ] && [ ! -L /var/lib/evelin ]; then
+            install -d -o evelin -g evelin -m 0750 /var/lib/evelin
         fi
 
         # Ensure config dir exists with the right ownership.
@@ -20,7 +30,7 @@ case "$1" in
         fi
 
         # Stub authorized_keys if absent — operator must populate.
-        if [ ! -f /etc/evelin/authorized_keys ]; then
+        if [ ! -e /etc/evelin/authorized_keys ] && [ ! -L /etc/evelin/authorized_keys ]; then
             touch /etc/evelin/authorized_keys
             chown root:evelin /etc/evelin/authorized_keys
             chmod 640 /etc/evelin/authorized_keys
@@ -30,12 +40,12 @@ case "$1" in
         if [ ! -d /srv/uploads ]; then
             mkdir -p /srv/uploads
             chown evelin:evelin /srv/uploads
-            chmod 755 /srv/uploads
+            chmod 750 /srv/uploads
         fi
 
         # Reload systemd if present.
         if [ -d /run/systemd/system ]; then
-            systemctl daemon-reload || true
+            systemctl daemon-reload
         fi
 
         echo ""

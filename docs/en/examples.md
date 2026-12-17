@@ -42,11 +42,8 @@ A few facts that will save you time, all drawn from the repo docs:
   (invalid) without binding the network. Use it after every config edit.
 - **The server config parser is strict.** Per `evelin.conf(5)`, unknown keys
   cause startup failure — "typos in security-relevant config must not silently
-  widen policy." This matters below, because the shipped `examples/server.toml`
-  and `evelin.conf(5)` disagree on some `[ratelimit]` key names. The config crate
-  (`crates/evelin-config/src/lib.rs`) is authoritative for what the parser
-  accepts, and it matches the example file's names — the `evelin.conf(5)` names
-  are stale. Run `--check` after any edit to confirm your file parses.
+  widen policy." The config crate (`crates/evelin-config/src/lib.rs`) defines
+  the accepted schema. Run `--check` after any edit to confirm your file parses.
 - **There is no `--log-level` flag.** The client uses `-v`/`-vv`/`-vvv` for
   detail and `-q` for errors only; `RUST_LOG` overrides the filter. Client
   `log_level` is retained for compatibility but does not control console level.
@@ -75,8 +72,7 @@ log_level  = "info"
 - **`bind`** — TCP listen address, `host:port`. Optional in the config crate
   (`crates/evelin-config/src/lib.rs` defaults it to `0.0.0.0:2200`), though you
   should set it explicitly in practice. Use `127.0.0.1` for local-only,
-  `0.0.0.0` to listen on all interfaces. (`evelin.conf(5)` calls it "Required",
-  but the code supplies a default.)
+  `0.0.0.0` to listen on all interfaces.
 - **`identity_key`** — path to the server's long-term ML-DSA-87 identity key.
   Required. Its file mode must be `0600` or stricter, or the daemon refuses to
   start.
@@ -85,11 +81,48 @@ log_level  = "info"
 - **`log_format`** — `text` or `json`. The config crate
   (`crates/evelin-config/src/lib.rs`) defaults to `json`, which the example file
   recommends for production; `text` is the human-readable alternative.
-  (`evelin.conf(5)` states the default as `text`, but that is stale relative to
-  the code.)
 - **`log_level`** — one of `trace`, `debug`, `info`, `warn`, `error`. Default
   `info`. The filter follows `tracing-subscriber` syntax, so values like
   `evelin=debug,hyper=warn` also work.
+
+### `[limits]` (4.5.0 development)
+
+```toml
+[limits]
+max_connections         = 64
+max_concurrent_channels = 64
+```
+
+`max_connections` caps simultaneous server connections, including handshakes.
+`max_concurrent_channels` sets a per-connection mux quota, shared by both
+directions: pending opens, established channels and workers draining an orderly
+Close retain their slots. Both defaults are `64`. Both values must be nonzero
+and no greater than Tokio's architecture-dependent `Semaphore::MAX_PERMITS`;
+startup and `--check` reject values outside that range.
+
+The same `max_concurrent_channels` value sets a separate per-connection budget
+shared by inbound handlers and accepted reverse-forward jobs. A reverse control
+handler uses one slot; each accepted job retains another through its pending
+channel open and established bridge. Admission happens before spawning these
+tasks. A full budget rejects another inbound handler or drops a newly accepted
+reverse socket. A full mux quota rejects a peer open with `OPEN_FAIL` reason
+code `4`; a local open returns `WouldBlock`. Code `4` also covers rate-limit
+and inbound-open-queue refusals, so it does not uniquely identify concurrency
+exhaustion. These are resource/rate refusals, not authentication failures.
+
+These quotas are local, not negotiated. Raising the server value does not raise
+the default client's 64-channel quota.
+
+These limits bound the owned channels and jobs, not total process memory or
+throughput. An SDK caller can retain already delivered buffers. The legacy
+`max_handshake_failures_per_min` and `channel_window_bytes` fields still parse
+with defaults `1000` and `16777216` (16 MiB), but the server does not use them.
+They do not configure banning, flow control or queue sizes. Configure the
+handshake-failure threshold under `[ratelimit]` below.
+
+An older server rejects the new `max_concurrent_channels` key. Keep the previous
+configuration with the previous binary and restore both when rolling back;
+see [upgrade and rollback](../../INSTALL.md#upgrade-and-rollback).
 
 ### `[ratelimit]`
 
@@ -102,24 +135,21 @@ max_tracked_ips                   = 65536
 handshake_timeout_seconds         = 10
 ```
 
-Per-IP connection throttling and handshake-failure banning. The example
-comments claim these values are the defaults, but the config crate
-(`crates/evelin-config/src/lib.rs`) sets looser defaults —
+Per-IP connection throttling and handshake-failure banning. The example selects
+tighter thresholds than the parser defaults:
 `per_ip_connect_per_sec = 50`, `per_ip_handshake_failures_per_min = 100`,
 `ban_duration_seconds = 60`, `handshake_timeout_seconds = 30`, and
 `max_tracked_ips = 65536`. Omitting the section gives those looser values, not
 the tighter ones shown here.
 
-> **Naming discrepancy — the example file is correct.** The example uses
-> `per_ip_connect_per_sec`, `per_ip_handshake_failures_per_min`,
-> `ban_duration_seconds`, `max_tracked_ips`, and `handshake_timeout_seconds`.
-> The config crate (`crates/evelin-config/src/lib.rs`, `RateLimitCfg` with
-> `deny_unknown_fields`) accepts exactly these five keys, so the example file
-> parses. `evelin.conf(5)` instead documents `per_ip_cps` and
-> `per_ip_max_failures_per_min` and omits `max_tracked_ips` and
-> `handshake_timeout_seconds` — those man-page names are stale and are **not**
-> accepted by the parser. Run `evelin-server --config … --check` after any edit
-> to confirm your file parses.
+`max_tracked_ips` is the pruning target. The implementation may temporarily
+retain up to 1,024 additional entries so ordinary traffic does not trigger a
+full-table pass on every connection. Crossing that bounded slack forces another
+oldest-entry eviction pass even within the one-second prune interval.
+
+The example and `evelin.conf(5)` use the five names accepted by the strict
+`RateLimitCfg` parser. Run `evelin-server --config … --check` after any edit
+to confirm the whole file parses.
 
 To disable rate limiting, the example notes you set the connect-per-sec and the
 failures-per-min layers to `0` (both `0` disables it entirely).
@@ -169,7 +199,8 @@ channels of each kind. All four values here are the `evelin.conf(5)` defaults.
 
 - **`exec_per_sec`** — exec channel-opens per second. Default `10`.
 - **`filecopy_per_sec`** — filecopy channel-opens per second. Default `5`.
-- **`forward_per_sec`** — forward channel-opens per second. Default `20`.
+- **`forward_per_sec`** — combined direct- and reverse-forward channel-opens
+  per second. Default `20`.
 - **`burst_multiplier`** — bucket capacity is `rate * burst_multiplier`.
   Default `3`. Setting a rate to `0` disables that bucket.
 
@@ -191,8 +222,7 @@ An append-only audit log, independent of journald.
 - **`max_bytes`** — rotate the active file once it exceeds this size. The
   example uses `52428800` (50 MiB), which is exactly the config-crate default
   (`crates/evelin-config/src/lib.rs`, `default_audit_max_bytes` = 50 MiB).
-  (`evelin.conf(5)` gives the default as `1 MiB`, but that is stale relative to
-  the code.) On rotation the active file becomes `<path>.1`, older files shift
+  On rotation the active file becomes `<path>.1`, older files shift
   up, and the oldest is deleted.
 - **`keep_rotated`** — number of rotated files to retain. `7` here, which is
   also the documented default.
@@ -378,13 +408,14 @@ Open an interactive session **(README)**:
 evelin-client --config ~/.config/evelin/client.toml shell
 ```
 
-> **Interactive shell needs a build feature.** The `README.md` deployment notes
-> state that `[shell]` requires the `pty-shell` Cargo feature at build time, and
-> the shipped musl tarball is built without it. The config field is accepted by
-> the parser either way, but a server compiled without `pty-shell` refuses
-> `pty-req` at runtime. Use a build with the feature (rebuild with
-> `cargo build --release --features pty-shell -p evelin-server`, or the
-> `pty-shell` published binary) if you need PTY shells.
+> **Interactive shell requires PTY support and configuration.** `evelin-server`
+> enables the `pty-shell` Cargo feature by default. A build made with
+> `--no-default-features` that does not re-enable `pty-shell` refuses `pty-req`,
+> even when `[shell]` is enabled. Enable the feature explicitly when rebuilding:
+> `cargo build --locked --release -p evelin-server --features pty-shell`.
+> The server configuration must also enable shell sessions. Verify an actual
+> authenticated PTY session with the exact installed binary; a build-feature
+> declaration alone does not validate a release artifact.
 
 ### Copy files (both directions)
 
@@ -400,6 +431,26 @@ The download direction uses the same `remote:` prefix on the *source*:
 ```sh
 evelin-client --config ~/.config/evelin/client.toml cp remote:/tmp/report.txt ./
 ```
+
+The 4.5.0 client opens the regular source file before announcing its size.
+A log can grow or rotate during an upload. The client finishes at the
+announced length on the original open file. If it reaches EOF early, the
+transfer fails and the previous destination stays in place. Use a snapshot
+or an idle file when changes within that byte range also matter.
+
+To resume an interrupted upload in the 4.5.0 candidate, use the same local
+regular file and remote filename. Choose the number of leading bytes already
+saved in the server's partial file. For example, if the first MiB is present
+for `report.bin`:
+
+```sh
+evelin-client --config ~/.config/evelin/client.toml cp --resume --resume-from-bytes 1048576 ./report.bin remote:/srv/reports/report.bin
+```
+
+The server compares the first 1,048,576 bytes of `.report.bin.evelin.partial`
+with the client's prefix digest before replacing the remaining bytes. A short
+or mismatched prefix leaves both the partial file and the previous destination
+intact. Check the offset and source before retrying.
 
 On a TTY, `cp` shows an scp-style progress bar on **stderr** — percentage,
 transferred/total, rate, and ETA — then a one-line summary
@@ -586,15 +637,10 @@ Deliberately left out or explicitly attributed for lack of man-page grounding:
   README-sourced, since the man page does not describe them.
 - The mechanism by which `evelin-client` consumes the `evelin-agent` socket is
   not documented in the man pages, so it is not asserted.
-- Several `evelin.conf(5)` directives are stale relative to the shipping config
-  crate (`crates/evelin-config/src/lib.rs`), and the walkthroughs above are
-  corrected to the code: the `[ratelimit]` key names and defaults, the
-  `[forward]` key (`allow`, not `allow_dst`), the `[filecopy]` schema
-  (`roots` + `allow_upload` + `allow_download` + `max_file_size`, not
-  `enabled` + `chroot`), the `[exec] allow` matching (exact `argv0`, not glob),
-  and the `log_format` and audit `max_bytes` defaults. Confirm your file parses
-  with `evelin-server --check`.
-```
+- The config crate (`crates/evelin-config/src/lib.rs`) defines the accepted
+  configuration schema. This cookbook and `evelin.conf(5)` describe the current
+  development source; an older binary may reject newer keys. Confirm the file
+  with that binary's `evelin-server --check` before starting or rolling back.
 
 ## Receive a server-defined export (Linux, v4.4.0)
 

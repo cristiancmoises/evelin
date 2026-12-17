@@ -6,12 +6,20 @@
  *
  * Quick start:
  *   open Evelin
- *   let c = Client.create ~identity:"/home/me/.evelin/id" () in
- *   let s = Client.connect c ~host:"localhost" ~port:22000 in
+ *   let c = Client.create ~identity:"/home/me/.evelin/id"
+ *                         ~known_hosts:"/home/me/.evelin/server-pins" () in
+ *   let s = Client.connect c ~host:"localhost" ~port:22000 () in
  *   let stdout, exit_code = Session.run s "echo Quantum-secured!" in
  *   print_string stdout;
  *   Session.close s;
  *   Client.close c
+ *
+ * known_hosts is required for a successful connection: one independently
+ * verified 64-hex server fingerprint per non-comment UTF-8 line, not CLI entries.
+ * Blank lines and # comments are allowed; empty or malformed lists fail closed.
+ * timeout_ms covers DNS, dialing and the entire handshake; zero disables it.
+ * Session.run drains output but discards bytes beyond capacity without a
+ * truncation indicator. The connection deadline does not time out commands.
  *)
 
 open Ctypes

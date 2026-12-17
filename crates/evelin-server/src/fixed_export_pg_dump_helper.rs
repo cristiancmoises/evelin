@@ -51,6 +51,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[path = "fixed_export_peer.rs"]
+mod fixed_export_peer;
+
 const PG_DUMP_PATH: &str = "/usr/bin/pg_dump";
 const PG_SOCKET_DIRECTORY: &str = "/var/run/postgresql";
 const FIXED_EXPORT_SOCKET_ROOT: &str = "/run/evelin-fixed-export";
@@ -59,6 +62,9 @@ const PG_OPTIONS: &str = "-c default_transaction_read_only=on -c temp_file_limit
 const PG_CUSTOM_MAGIC: &[u8; 5] = b"PGDMP";
 const OUTPUT_CHUNK_LEN: usize = 64 * 1024;
 const OUTPUT_QUEUE_DEPTH: usize = 2;
+// Cooperative peer checks during quiet output. This does not impose a hard
+// deadline on blocked writes, process reaping, or supervisor shutdown.
+const PEER_CHECK_INTERVAL: Duration = Duration::from_millis(50);
 const TERMINATE_GRACE: Duration = Duration::from_secs(2);
 const TERMINAL_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -874,6 +880,9 @@ fn run_backend(cli: &Cli, definition_sha256: [u8; 32], runtime: &RuntimeBinding)
         return RunResult::PeerDisconnected;
     }
 
+    if fixed_export_peer::check_peer_connected(&socket).is_err() {
+        return RunResult::PeerDisconnected;
+    }
     if runtime.verify_unchanged().is_err() {
         return if write_terminal(&mut socket, RunResult::HelperIoFailure, 0, empty_sha256()) {
             RunResult::HelperIoFailure
@@ -915,8 +924,11 @@ fn run_backend(cli: &Cli, definition_sha256: [u8; 32], runtime: &RuntimeBinding)
     );
 
     if result == RunResult::Success {
-        result = wait_for_producer(&mut child, &deadlines);
-        if matches!(result, RunResult::HelperIoFailure | RunResult::Cancelled) {
+        result = wait_for_producer(&mut child, &socket, &deadlines);
+        if matches!(
+            result,
+            RunResult::HelperIoFailure | RunResult::Cancelled | RunResult::PeerDisconnected
+        ) {
             child.terminate_and_reap();
         }
     } else {
@@ -1102,10 +1114,13 @@ fn stream_output(
     let mut preamble = Vec::new();
     let mut preamble_validated = false;
     loop {
+        if fixed_export_peer::check_peer_connected(socket).is_err() {
+            return RunResult::PeerDisconnected;
+        }
         let Some(remaining) = deadlines.remaining() else {
             return RunResult::Cancelled;
         };
-        match receiver.recv_timeout(remaining) {
+        match receiver.recv_timeout(remaining.min(PEER_CHECK_INTERVAL)) {
             Ok(OutputEvent::Data(data)) => {
                 let data = if preamble_validated {
                     data
@@ -1144,13 +1159,20 @@ fn stream_output(
             Ok(OutputEvent::ReadFailure) | Err(RecvTimeoutError::Disconnected) => {
                 return RunResult::HelperIoFailure;
             }
-            Err(RecvTimeoutError::Timeout) => return RunResult::Cancelled,
+            Err(RecvTimeoutError::Timeout) => {}
         }
     }
 }
 
-fn wait_for_producer(child: &mut SupervisedChild, deadlines: &Deadlines) -> RunResult {
+fn wait_for_producer(
+    child: &mut SupervisedChild,
+    socket: &UnixStream,
+    deadlines: &Deadlines,
+) -> RunResult {
     loop {
+        if fixed_export_peer::check_peer_connected(socket).is_err() {
+            return RunResult::PeerDisconnected;
+        }
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return RunResult::Success,
             Ok(Some(_)) => return RunResult::ProducerFailed,
@@ -1740,6 +1762,150 @@ mod tests {
             ),
             RunResult::Cancelled
         );
+    }
+
+    #[test]
+    fn quiet_output_detects_full_peer_close_before_the_idle_deadline() {
+        let (mut socket, peer) = UnixStream::pair().expect("owned backend pair");
+        let (_events, receiver) = mpsc::sync_channel(1);
+        let mut deadlines = Deadlines::new(Duration::from_millis(500), Duration::from_secs(1));
+        let mut total = 0;
+        let mut digest = Sha256::new();
+        drop(peer);
+        let result = stream_output(
+            &receiver,
+            &mut socket,
+            &mut deadlines,
+            1024,
+            &mut total,
+            &mut digest,
+        );
+        drop(receiver);
+        drop(socket);
+        assert_eq!(total, 0, "quiet producer emitted data");
+        assert_eq!(<[u8; 32]>::from(digest.finalize()), empty_sha256());
+        assert_eq!(result, RunResult::PeerDisconnected);
+    }
+
+    #[test]
+    fn quiet_output_preserves_peer_half_close_and_unread_input() {
+        let (mut socket, mut peer) = UnixStream::pair().expect("owned backend pair");
+        peer.write_all(b"unread-fixture-input")
+            .expect("owned input");
+        peer.shutdown(Shutdown::Write)
+            .expect("peer write half-close");
+        let (_events, receiver) = mpsc::sync_channel(1);
+        let mut deadlines = Deadlines::new(Duration::from_millis(20), Duration::from_secs(1));
+        let mut total = 0;
+        let mut digest = Sha256::new();
+        let result = stream_output(
+            &receiver,
+            &mut socket,
+            &mut deadlines,
+            1024,
+            &mut total,
+            &mut digest,
+        );
+        let mut input = [0u8; 20];
+        socket
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        socket
+            .read_exact(&mut input)
+            .expect("input was not consumed");
+        socket
+            .write_all(b"read-side-live")
+            .expect("peer still reads");
+        let mut delivered = [0u8; 14];
+        peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        peer.read_exact(&mut delivered)
+            .expect("read half stays live");
+        drop(receiver);
+        drop(socket);
+        drop(peer);
+        assert_eq!(&input, b"unread-fixture-input");
+        assert_eq!(&delivered, b"read-side-live");
+        assert_eq!(total, 0);
+        assert_eq!(result, RunResult::Cancelled, "half-close became disconnect");
+    }
+
+    const QUIET_CHILD_FLAG: &str = "EVELIN_TEST_QUIET_PRODUCER_CHILD";
+
+    #[test]
+    fn quiet_owned_producer_child_fixture() {
+        if std::env::var_os(QUIET_CHILD_FLAG).is_none() {
+            return;
+        }
+        // This runs only in a separately selected libtest child. Redirecting
+        // its stdout makes the parent's pipe reach real EOF while the child
+        // remains alive, without changing the parent test process's stdio.
+        let null = File::options().write(true).open("/dev/null").unwrap();
+        std::io::stdout().write_all(b"quiet-child-ready\n").unwrap();
+        std::io::stdout().flush().unwrap();
+        rustix::stdio::dup2_stdout(&null).expect("close owned stdout pipe");
+        thread::sleep(Duration::from_secs(3));
+    }
+
+    #[test]
+    fn quiet_producer_wait_detects_full_peer_close_after_stdout_eof() {
+        let (_, test_module) = module_path!().split_once("::").expect("test module");
+        let mut command = Command::new(std::env::current_exe().expect("owned test executable"));
+        command
+            .args([
+                "--exact",
+                &format!("{test_module}::quiet_owned_producer_child_fixture"),
+                "--nocapture",
+            ])
+            .env_clear()
+            .env(QUIET_CHILD_FLAG, "1")
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0);
+        // The controller supplies this single non-secret toolchain setting.
+        if let Some(libraries) = std::env::var_os("LD_LIBRARY_PATH") {
+            command.env("LD_LIBRARY_PATH", libraries);
+        }
+        let child = command
+            .spawn()
+            .expect("spawn bounded owned producer fixture");
+        let mut child = SupervisedChild {
+            process_group: child.id(),
+            child,
+            reaped: false,
+        };
+        let mut pipe_output = Vec::new();
+        child
+            .take_stdout()
+            .expect("owned child stdout")
+            .take(4096)
+            .read_to_end(&mut pipe_output)
+            .expect("real stdout EOF");
+        assert!(
+            pipe_output.len() < 4096,
+            "output cap masqueraded as pipe EOF"
+        );
+        assert!(
+            pipe_output
+                .windows(b"quiet-child-ready\n".len())
+                .any(|part| part == b"quiet-child-ready\n")
+        );
+        assert!(
+            matches!(child.try_wait(), Ok(None)),
+            "child ended with stdout"
+        );
+        let (socket, peer) = UnixStream::pair().expect("owned backend pair");
+        drop(peer);
+        let deadlines = Deadlines::new(Duration::from_millis(500), Duration::from_secs(1));
+        let result = wait_for_producer(&mut child, &socket, &deadlines);
+        // Preserve cleanup before the expected RED assertion. This test does
+        // not start pg_dump, access a database, or claim service supervision.
+        child.terminate_and_reap();
+        let cleanup = child.try_wait();
+        drop(socket);
+        assert!(matches!(cleanup, Ok(Some(_))), "owned child was not reaped");
+        assert_eq!(result, RunResult::PeerDisconnected);
     }
 
     #[test]

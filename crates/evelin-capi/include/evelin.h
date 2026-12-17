@@ -15,9 +15,10 @@
  * v2 with a soname bump.
  *
  * Threading: handles are Send (movable across threads) but not
- * Sync (one thread at a time). Internal state is protected by
- * a per-handle mutex. evln_cancel() is thread-safe and may be
- * invoked concurrently with any other call on the same handle.
+ * Sync: the caller must serialize ordinary operations on each handle.
+ * evln_cancel() is the exception: it may run concurrently with session
+ * operations or operations on derived channels. Never free a handle
+ * while an operation or cancellation call using it is running.
  *
  * Memory ownership: the caller never owns memory returned from
  * libevelin via opaque handles -- libevelin owns it, free with
@@ -134,18 +135,25 @@ evln_status_t evln_client_load_identity(evln_client_t* c, const char* path);
 evln_status_t evln_client_load_identity_bytes(
     evln_client_t* c, const uint8_t* bytes, size_t len);
 
-/* Configure the path of the known-hosts file (analogous to
- * SSH known_hosts). Optional; if unset, host pinning is
- * "trust on first use" disabled and the connection will fail
- * if no pin is found. */
+/* Load the required server fingerprint allow-list from a UTF-8 file.
+ * Each non-comment line must contain exactly one 64-hex fingerprint;
+ * blank lines, full-line # comments and inline # comments are allowed.
+ * This is not the CLI client's address-to-fingerprint known_hosts format.
+ * Verify fingerprints through an independent trusted channel before use.
+ * Empty or malformed lists return EVLN_E_VERIFY and leave the previous
+ * valid list unchanged. Unreadable files return EVLN_E_IO. */
 evln_status_t evln_client_known_hosts(evln_client_t* c, const char* path);
 
 /* ------------------------------------------------------------------
  *  Connect & session lifecycle
  * ------------------------------------------------------------------ */
 
-/* Connect to host:port and complete a post-quantum handshake.
- * timeout_ms == 0 means "no timeout".  *out is set on success.
+/* Connect to host:port and complete an authenticated handshake.
+ * Load an identity and a valid fingerprint allow-list before calling.
+ * Missing pins return EVLN_E_VERIFY before dialing; a peer outside the
+ * allow-list fails authentication. There is no automatic first-use trust.
+ * timeout_ms bounds name resolution, dialing and the entire handshake;
+ * 0 disables this deadline. *out is set on success.
  * Returns EVLN_OK, or one of: EVLN_E_IO, EVLN_E_TIMEOUT,
  * EVLN_E_AUTH, EVLN_E_PROTO, EVLN_E_CANCELLED, EVLN_E_VERIFY. */
 evln_status_t evln_connect(
@@ -155,11 +163,20 @@ evln_status_t evln_connect(
     uint32_t    timeout_ms,
     evln_session_t** out);
 
-/* Disconnect cleanly and free the session handle. NULL-safe. */
+/* Disconnect and free the session handle. NULL-safe. Requests task
+ * teardown without waiting; all session and derived-channel operations and
+ * cancellation calls must have returned before freeing. Channel allocations remain
+ * valid for evln_channel_free(), but their I/O returns EVLN_E_CANCELLED.
+ * Each channel must still be freed once, after its operations return. */
 void evln_session_free(evln_session_t* s);
 
-/* Cancel any in-flight operation on this session from another
- * thread. Thread-safe. The cancelled call returns EVLN_E_CANCELLED. */
+/* Terminal, sticky cancellation of this session and all derived channels.
+ * Thread-safe and NULL-safe. Pending I/O and subsequent run/open/read/write/
+ * close calls return EVLN_E_CANCELLED when cancellation wins. A call already
+ * completed may succeed; bytes already queued or transmitted are not rolled
+ * back. There is no reset or automatic replay: connect a new session for I/O.
+ * Fingerprint queries and matching frees remain valid. The session must stay
+ * allocated until all operations and evln_cancel() calls have returned. */
 void evln_cancel(evln_session_t* s);
 
 /* Returns the session's peer-identity fingerprint (32 bytes).
@@ -181,22 +198,30 @@ evln_status_t evln_session_open_exec(
  * On clean close returns EVLN_OK with *written = 0 -- callers
  * loop until that condition. Returns EVLN_E_AGAIN if the
  * channel was set non-blocking and no data is ready (reserved;
- * v1.4 always blocks). */
+ * v1.4 always blocks). After a successful evln_channel_close(), returns
+ * EVLN_OK with *written = 0; stdout discarded by close cannot be recovered.
+ * Session cancellation takes precedence and returns EVLN_E_CANCELLED. */
 evln_status_t evln_channel_read(
     evln_channel_t* ch, uint8_t* buf, size_t cap, size_t* written);
 
 /* Write up to `len` bytes; *written reports how many were
- * actually queued. Short writes are normal under back-pressure. */
+ * actually queued. Short writes are normal under back-pressure.
+ * Cancellation does not roll back bytes already queued or transmitted;
+ * an error leaves *written unchanged and does not permit automatic replay. */
 evln_status_t evln_channel_write(
     evln_channel_t* ch, const uint8_t* buf, size_t len, size_t* written);
 
-/* Close the channel and wait for the remote-side exit code.
- * If the channel was already closed, returns EVLN_OK with the
- * cached exit code. */
+/* Terminal close: discard any unread stdout and drain until the remote
+ * channel closes, collecting its exit code. A cached exit code does not
+ * bypass this wait. Read to EOF before close if complete stdout is needed.
+ * Does not retain newly drained stdout. A repeated close returns EVLN_OK
+ * with the cached exit code after teardown; the handle must still be freed.
+ * Session cancellation returns EVLN_E_CANCELLED. */
 evln_status_t evln_channel_close(evln_channel_t* ch, int32_t* exit_code_out);
 
 /* Free a channel handle. NULL-safe. If the channel is still
- * open, this drops it without waiting for an exit code. */
+ * open, this drops it without waiting for an exit code. All operations on
+ * the channel must have returned; its pointer is invalid after this call. */
 void evln_channel_free(evln_channel_t* ch);
 
 /* ------------------------------------------------------------------
@@ -206,8 +231,11 @@ void evln_channel_free(evln_channel_t* ch);
 /* Run `cmd` on the remote, collect stdout into a caller-supplied
  * buffer up to `cap`, return how much was actually captured in
  * *written, and the remote exit code in *exit_code_out.
- * Output beyond `cap` is silently truncated; *written may equal
- * cap with more data still on the wire. */
+ * Output beyond `cap` is silently discarded while the channel is drained
+ * to completion and its exit status is collected. At most `cap` output
+ * bytes are retained internally. *written == cap does not prove the
+ * complete output fit; this ABI does not report whether truncation occurred.
+ * The connection deadline does not impose a command execution timeout. */
 evln_status_t evln_session_run(
     evln_session_t* s,
     const char* cmd,

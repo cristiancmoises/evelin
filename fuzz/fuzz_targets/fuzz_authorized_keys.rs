@@ -2,8 +2,8 @@
 //! Fuzz target: authorized-keys parser must never panic on
 //! arbitrary file contents.
 #![no_main]
-use libfuzzer_sys::fuzz_target;
 use evelin_keys::AuthorizedKeys;
+use libfuzzer_sys::fuzz_target;
 use std::io::Write;
 
 fuzz_target!(|data: &[u8]| {

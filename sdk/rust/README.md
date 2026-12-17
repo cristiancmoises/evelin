@@ -4,8 +4,8 @@
 
 The native Rust SDK uses Evelin's protocol crates directly, with async/await;
 it does not load the `libevelin` C ABI. Its package version is independently
-maintained at **1.4.0**. The source in the Evelin 4.4.0 release uses the current
-handshake API and requires explicit server identity pins.
+maintained at **1.4.0**. The current source uses the handshake API and requires
+explicit server identity pins.
 
 ## Run the example
 
@@ -41,6 +41,23 @@ reads one 64-hex fingerprint per line, with optional `#` comments; this is a
 pin-list format, not the CLI client's address-to-fingerprint `known_hosts`
 format. Invalid lines are ignored, and a file that yields no valid pins still
 causes the connection to fail closed.
+
+This native parser still ignores invalid lines. The C ABI's
+`evln_client_known_hosts` instead rejects an entire malformed list; its stricter
+parser and full-handshake deadline must not be assumed for this separate SDK.
+
+## Session and channel ownership
+
+Dropping a `Session` aborts its inbound-rejector task and releases that task's
+connection reference. A streaming `Channel` returned by `Session::open_exec`
+owns its connection reference independently and remains usable after the
+`Session` is dropped. Drop any remaining channels to release the application's
+last transport owner.
+
+After the last application owner is released, an idle transport shuts down
+through the existing multiplexer lifetime path. Keep the Tokio runtime running
+so task cleanup can execute. This does not provide a bounded teardown deadline
+for a record send or flush already blocked on transport I/O.
 
 The API and additional examples are documented in
 [`src/lib.rs`](src/lib.rs). Generate the SDK documentation with:

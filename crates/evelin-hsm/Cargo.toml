@@ -10,13 +10,14 @@ description = "PKCS#11 HSM backend for Evelin release-signing keys"
 
 [dependencies]
 evelin-core.workspace = true
-cryptoki = "0.10"
+cryptoki = "0.10.1"
 thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+cryptoki-sys = "0.4"
 hex = "0.4"
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "3", default-features = false }
 
 [lints]
 workspace = true

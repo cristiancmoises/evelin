@@ -22,6 +22,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(unix)]
+use evelin_crypto::sig::SigSecretKey;
 use evelin_crypto::sig::generate_keypair_os;
 
 fn locate_binary() -> Option<PathBuf> {
@@ -163,4 +165,311 @@ fn multisig_verify_end_to_end() {
     );
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+fn private_wrapper_fixture() -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = tempfile::Builder::new()
+        .prefix("evelin-multisig-wrapper-")
+        .tempdir()
+        .unwrap();
+    std::fs::set_permissions(fixture.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    for name in ["keys", "signatures", "bin"] {
+        let path = fixture.path().join(name);
+        std::fs::create_dir(&path).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    fixture
+}
+
+#[cfg(unix)]
+fn write_private_fixture(path: &Path, bytes: &[u8]) {
+    use std::os::unix::fs::PermissionsExt;
+
+    std::fs::write(path, bytes).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+#[cfg(unix)]
+fn write_signer_slot(root: &Path, slot: u32, signer: &SigSecretKey, message: &[u8]) -> String {
+    let public_key = signer.public_key();
+    let signature = signer.sign(message).unwrap();
+    write_private_fixture(
+        &root.join("keys").join(format!("{slot}.pk")),
+        public_key.to_bytes().as_ref(),
+    );
+    write_private_fixture(
+        &root.join("signatures").join(format!("{slot}.sig")),
+        signature.0.as_ref(),
+    );
+    hex::encode(public_key.fingerprint())
+}
+
+#[cfg(unix)]
+fn write_all_signers_policy(root: &Path, signers: &[(&str, &str)]) {
+    let required = signers.len();
+    let mut policy =
+        format!("[policy]\nm = {required}\nn = {required}\nmin_jurisdictions = {required}\n");
+    for (index, (fingerprint, jurisdiction)) in signers.iter().enumerate() {
+        policy.push_str(&format!(
+            "\n[[signers]]\nslot = {}\njurisdiction = \"{jurisdiction}\"\nstatus = \"active\"\nfingerprint = \"{fingerprint}\"\n",
+            index + 1
+        ));
+    }
+    write_private_fixture(&root.join("signers.toml"), policy.as_bytes());
+}
+
+#[cfg(unix)]
+fn run_release_wrapper(
+    root: &Path,
+    bin: &Path,
+    tag: &str,
+    mutation: Option<(&Path, u32)>,
+) -> std::process::Output {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    // The helper controls only mutation timing. Every crypto decision is made
+    // by the actual built verifier with its original arguments untouched.
+    let helper = root.join("bin/evelin-multisig-verify");
+    write_private_fixture(
+        &helper,
+        br#"#!/bin/sh
+set -eu
+umask 077
+if [ -n "${EVELIN_TEST_REPLACEMENT_MANIFEST:-}" ]; then
+    calls=0
+    if [ -f "$EVELIN_TEST_CALLS_FILE" ]; then
+        IFS= read -r calls < "$EVELIN_TEST_CALLS_FILE"
+    fi
+    calls=$((calls + 1))
+    printf '%s\n' "$calls" > "$EVELIN_TEST_CALLS_FILE"
+    if [ "$calls" -eq "$EVELIN_TEST_MUTATION_CALL" ]; then
+        cp "$EVELIN_TEST_REPLACEMENT_MANIFEST" "$EVELIN_TEST_ORIGINAL_MANIFEST"
+    fi
+fi
+exec "$EVELIN_TEST_REAL_VERIFIER" "$@"
+"#,
+    );
+    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let original_path = std::env::var_os("PATH").expect("test tool PATH");
+    let path = std::env::join_paths(
+        std::iter::once(root.join("bin")).chain(std::env::split_paths(&original_path)),
+    )
+    .unwrap();
+    let wrapper = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/multisig-verify.sh");
+    // This Unix wrapper fixture requires Bash 4 or newer, just like the
+    // production script; the bounded wait uses Rust rather than GNU timeout.
+    let mut command = Command::new("bash");
+    command
+        .arg(wrapper)
+        .arg("--tag")
+        .arg(tag)
+        .arg("--signers")
+        .arg(root.join("signers.toml"))
+        .arg("--signatures")
+        .arg(root.join("signatures"))
+        .arg("--keys")
+        .arg(root.join("keys"))
+        .env_clear()
+        .env("PATH", path)
+        .env("HOME", root)
+        .env("TMPDIR", root)
+        .env("LC_ALL", "C")
+        .env("EVELIN_TEST_REAL_VERIFIER", bin);
+    if let Some(libraries) = std::env::var_os("LD_LIBRARY_PATH") {
+        command.env("LD_LIBRARY_PATH", libraries);
+    }
+    if let Some((replacement, call)) = mutation {
+        command
+            .env("EVELIN_TEST_REPLACEMENT_MANIFEST", replacement)
+            .env(
+                "EVELIN_TEST_ORIGINAL_MANIFEST",
+                root.join("signatures/MANIFEST"),
+            )
+            .env("EVELIN_TEST_MUTATION_CALL", call.to_string())
+            .env("EVELIN_TEST_CALLS_FILE", root.join("verifier-calls"));
+    }
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn release verification wrapper");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut timed_out = false;
+    loop {
+        if child.try_wait().expect("poll release wrapper").is_some() {
+            break;
+        }
+        if Instant::now() >= deadline {
+            child.kill().expect("kill timed-out release wrapper");
+            timed_out = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Only this bounded fixture's finite verifier descendants inherit the
+    // pipes. Its diagnostics are smaller than the pipe buffer.
+    let output = child.wait_with_output().expect("reap release wrapper");
+    assert!(
+        !timed_out,
+        "release wrapper exceeded 10 seconds: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+}
+
+#[test]
+#[cfg(unix)]
+fn multisig_wrapper_rejects_one_signer_in_two_fingerprint_case_variants() {
+    let bin = locate_binary().expect("built evelin-multisig-verify is required");
+    let fixture = private_wrapper_fixture();
+    let root = fixture.path();
+    let manifest = b"# Evelin v-case release manifest (SHA256SUMS format)\n0000000000000000000000000000000000000000000000000000000000000000  dummy-artifact\n";
+    write_private_fixture(&root.join("signatures/MANIFEST"), manifest);
+    let signer = SigSecretKey::from_seed(&[0x51; 32]);
+    let fingerprint = write_signer_slot(root, 1, &signer, manifest);
+    write_signer_slot(root, 2, &signer, manifest);
+    let uppercase = fingerprint.to_ascii_uppercase();
+    assert_ne!(fingerprint, uppercase, "fixture must have case-varying hex");
+    write_all_signers_policy(root, &[(&fingerprint, "BR"), (&uppercase, "US")]);
+
+    for (slot, expected) in [(1, &fingerprint), (2, &uppercase)] {
+        assert_eq!(
+            run(
+                &bin,
+                &root.join("keys").join(format!("{slot}.pk")),
+                &root.join("signatures/MANIFEST"),
+                &root.join("signatures").join(format!("{slot}.sig")),
+                Some(expected),
+            ),
+            0,
+            "both files must contain the same valid actual signer"
+        );
+    }
+    let output = run_release_wrapper(root, &bin, "v-case", None);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "one signer satisfied two votes: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("fingerprint appears in more than one slot")
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn multisig_wrapper_rejects_manifest_replaced_after_tag_check() {
+    let bin = locate_binary().expect("built evelin-multisig-verify is required");
+    let fixture = private_wrapper_fixture();
+    let root = fixture.path();
+    let requested = b"# Evelin v-requested release manifest (SHA256SUMS format)\n0000000000000000000000000000000000000000000000000000000000000000  dummy-artifact\n";
+    let signed_other = b"# Evelin v-other release manifest (SHA256SUMS format)\n0000000000000000000000000000000000000000000000000000000000000000  dummy-artifact\n";
+    write_private_fixture(&root.join("signatures/MANIFEST"), requested);
+    let replacement = root.join("replacement-MANIFEST");
+    write_private_fixture(&replacement, signed_other);
+    let signer = SigSecretKey::from_seed(&[0x52; 32]);
+    let fingerprint = write_signer_slot(root, 1, &signer, signed_other);
+    write_all_signers_policy(root, &[(&fingerprint, "BR")]);
+    assert_eq!(
+        run(
+            &bin,
+            &root.join("keys/1.pk"),
+            &replacement,
+            &root.join("signatures/1.sig"),
+            Some(&fingerprint),
+        ),
+        0,
+        "the replacement really is signed by the expected signer"
+    );
+
+    let output = run_release_wrapper(root, &bin, "v-requested", Some((&replacement, 1)));
+    assert_eq!(
+        std::fs::read(root.join("signatures/MANIFEST")).unwrap(),
+        signed_other
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("verifier-calls")).unwrap(),
+        "1\n"
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "a different signed tag was accepted as requested: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains("CRYPTO FAIL"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("signature verification failed"));
+}
+
+#[test]
+#[cfg(unix)]
+fn multisig_wrapper_rejects_signatures_on_different_manifests_with_the_same_tag() {
+    let bin = locate_binary().expect("built evelin-multisig-verify is required");
+    let fixture = private_wrapper_fixture();
+    let root = fixture.path();
+    let first = b"# Evelin v-mixed release manifest (SHA256SUMS format)\n0000000000000000000000000000000000000000000000000000000000000000  first-dummy-artifact\n";
+    let second = b"# Evelin v-mixed release manifest (SHA256SUMS format)\n1111111111111111111111111111111111111111111111111111111111111111  second-dummy-artifact\n";
+    write_private_fixture(&root.join("signatures/MANIFEST"), first);
+    let replacement = root.join("replacement-MANIFEST");
+    write_private_fixture(&replacement, second);
+    let fingerprint1 = write_signer_slot(root, 1, &SigSecretKey::from_seed(&[0x53; 32]), first);
+    let signer2 = SigSecretKey::from_seed(&[0x54; 32]);
+    let fingerprint2 = write_signer_slot(root, 2, &signer2, first);
+    assert_ne!(fingerprint1, fingerprint2);
+    write_all_signers_policy(root, &[(&fingerprint1, "BR"), (&fingerprint2, "US")]);
+    let positive = run_release_wrapper(root, &bin, "v-mixed", None);
+    assert_eq!(
+        positive.status.code(),
+        Some(0),
+        "two distinct actual signers on one manifest must verify: {}{}",
+        String::from_utf8_lossy(&positive.stdout),
+        String::from_utf8_lossy(&positive.stderr)
+    );
+    assert!(String::from_utf8_lossy(&positive.stdout).contains("OK: 2-of-2-of-2 signatures"));
+    assert_eq!(write_signer_slot(root, 2, &signer2, second), fingerprint2);
+    for (slot, message, expected) in [
+        (1, root.join("signatures/MANIFEST"), &fingerprint1),
+        (2, replacement.clone(), &fingerprint2),
+    ] {
+        assert_eq!(
+            run(
+                &bin,
+                &root.join("keys").join(format!("{slot}.pk")),
+                &message,
+                &root.join("signatures").join(format!("{slot}.sig")),
+                Some(expected),
+            ),
+            0,
+            "each different manifest must have its own valid actual signer"
+        );
+    }
+
+    let output = run_release_wrapper(root, &bin, "v-mixed", Some((&replacement, 2)));
+    assert_eq!(
+        std::fs::read(root.join("signatures/MANIFEST")).unwrap(),
+        second
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("verifier-calls")).unwrap(),
+        "2\n"
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "no single manifest had both signatures: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains("CRYPTO FAIL"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("signature verification failed"));
 }

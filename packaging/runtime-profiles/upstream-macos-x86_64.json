@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "profile": "upstream-rust1.93.0-macos-x86_64",
+  "status": "NOT_BUILT",
+  "target": "x86_64-apple-darwin",
+  "compiler": {
+    "version": "1.93.0",
+    "commit": "254b59607d4417e9dffbc307138ae5c86280fe4c"
+  },
+  "reason": "Requires actual authorized native Apple runner compiler/SDK/runtime provenance and notices; no inherited Linux-hosted SDK or fabricated successful profile.",
+  "sources": [],
+  "files": []
+}

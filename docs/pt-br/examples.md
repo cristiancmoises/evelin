@@ -51,13 +51,9 @@ repositório:
 - **O parser da configuração do servidor é estrito.** Conforme
   `evelin.conf(5)`, chaves desconhecidas causam falha na inicialização —
   "erros de digitação em configurações relevantes para a segurança não podem
-  ampliar a política silenciosamente." Isso importa abaixo, porque o
-  `examples/server.toml` distribuído e o `evelin.conf(5)` discordam em alguns
-  nomes de chave de `[ratelimit]`. O crate de configuração
-  (`crates/evelin-config/src/lib.rs`) é a autoridade sobre o que o parser
-  aceita, e ele corresponde aos nomes do arquivo de exemplo — os nomes do
-  `evelin.conf(5)` estão desatualizados. Execute `--check` após qualquer edição
-  para confirmar que seu arquivo passa no parse.
+  ampliar a política silenciosamente." O crate de configuração
+  (`crates/evelin-config/src/lib.rs`) define o schema aceito. Execute `--check`
+  após qualquer edição para confirmar que seu arquivo passa no parse.
 - **Não existe flag `--log-level`.** O cliente usa `-v`/`-vv`/`-vvv` para
   detalhes e `-q` para somente erros; `RUST_LOG` substitui o filtro. O
   `log_level` do cliente é mantido por compatibilidade, mas não controla o
@@ -87,8 +83,7 @@ log_level  = "info"
   configuração (`crates/evelin-config/src/lib.rs` usa `0.0.0.0:2200` como
   padrão), embora na prática você deva defini-lo explicitamente. Use
   `127.0.0.1` para escuta apenas local, `0.0.0.0` para escutar em todas as
-  interfaces. (O `evelin.conf(5)` o chama de "Obrigatório", mas o código
-  fornece um padrão.)
+  interfaces.
 - **`identity_key`** — caminho para a chave de identidade ML-DSA-87 de longo
   prazo do servidor. Obrigatório. Seu modo de arquivo deve ser `0600` ou mais
   restrito, ou o daemon se recusa a iniciar.
@@ -99,11 +94,51 @@ log_level  = "info"
 - **`log_format`** — `text` ou `json`. O crate de configuração
   (`crates/evelin-config/src/lib.rs`) usa `json` como padrão, que o arquivo de
   exemplo recomenda para produção; `text` é a alternativa legível por humanos.
-  (O `evelin.conf(5)` afirma que o padrão é `text`, mas isso está desatualizado
-  em relação ao código.)
 - **`log_level`** — um de `trace`, `debug`, `info`, `warn`, `error`. Padrão
   `info`. O filtro segue a sintaxe do `tracing-subscriber`, então valores como
   `evelin=debug,hyper=warn` também funcionam.
+
+### `[limits]` (desenvolvimento da 4.5.0)
+
+```toml
+[limits]
+max_connections         = 64
+max_concurrent_channels = 64
+```
+
+`max_connections` limita conexões simultâneas do servidor, incluindo handshakes.
+`max_concurrent_channels` define uma cota do mux por conexão, compartilhada pelas
+duas direções: aberturas pendentes, canais estabelecidos e workers que drenam um
+Close ordenado mantêm seus slots. Ambos os padrões são `64`. Os dois valores
+devem ser diferentes de zero e não ultrapassar `Semaphore::MAX_PERMITS` do Tokio,
+cujo máximo depende da arquitetura; a inicialização e `--check` rejeitam valores
+fora desse intervalo.
+
+O mesmo `max_concurrent_channels` define um orçamento separado por conexão,
+compartilhado por handlers de entrada e jobs reversos aceitos. Um handler de
+controle reverso usa um slot; cada job aceito mantém outro durante a abertura
+pendente do canal e toda a ponte estabelecida. A admissão ocorre antes de criar
+essas tarefas. Um orçamento cheio rejeita outro handler de entrada ou descarta
+um socket reverso recém-aceito. Uma cota cheia do mux rejeita uma abertura do par
+com `OPEN_FAIL` e código de motivo `4`; uma abertura local retorna `WouldBlock`.
+O código `4` também cobre recusas por taxa ou pela fila de aberturas de entrada,
+portanto não identifica exclusivamente o esgotamento da cota concorrente.
+Essas são recusas de recurso/taxa, não falhas de autenticação.
+
+As cotas são locais, sem negociação. Aumentar o valor no servidor não aumenta
+a cota padrão de 64 canais do cliente.
+
+Esses limites restringem canais e jobs próprios, sem prometer um limite de
+memória total ou taxa de transferência. Um chamador do SDK pode reter buffers já
+entregues. Os campos legados `max_handshake_failures_per_min` e
+`channel_window_bytes` continuam aceitos, com padrões `1000` e `16777216`
+(16 MiB), mas o servidor não os utiliza. Eles não configuram banimento, controle
+de fluxo ou tamanhos de fila. Configure o limiar de falhas de handshake em
+`[ratelimit]`, abaixo.
+
+Um servidor anterior rejeita a nova chave `max_concurrent_channels`. Guarde a
+configuração anterior junto com o binário anterior e restaure ambos ao reverter;
+veja [atualização e reversão](../../INSTALL.pt-BR.md#atualizar-e-reverter).
 
 ### `[ratelimit]`
 
@@ -116,25 +151,22 @@ max_tracked_ips                   = 65536
 handshake_timeout_seconds         = 10
 ```
 
-Limitação de conexões por IP e banimento por falha de handshake. Os comentários
-do exemplo afirmam que esses valores são os padrões, mas o crate de configuração
-(`crates/evelin-config/src/lib.rs`) define padrões mais frouxos —
+Limitação de conexões por IP e banimento por falha de handshake. O exemplo
+seleciona limiares mais restritos que os padrões do parser:
 `per_ip_connect_per_sec = 50`, `per_ip_handshake_failures_per_min = 100`,
 `ban_duration_seconds = 60`, `handshake_timeout_seconds = 30` e
 `max_tracked_ips = 65536`. Omitir a seção dá esses valores mais frouxos, não os
 mais restritos mostrados aqui.
 
-> **Discrepância de nomenclatura — o arquivo de exemplo está correto.** O
-> exemplo usa `per_ip_connect_per_sec`, `per_ip_handshake_failures_per_min`,
-> `ban_duration_seconds`, `max_tracked_ips` e `handshake_timeout_seconds`.
-> O crate de configuração (`crates/evelin-config/src/lib.rs`, `RateLimitCfg` com
-> `deny_unknown_fields`) aceita exatamente essas cinco chaves, então o arquivo
-> de exemplo passa no parse. O `evelin.conf(5)`, em vez disso, documenta
-> `per_ip_cps` e `per_ip_max_failures_per_min` e omite `max_tracked_ips` e
-> `handshake_timeout_seconds` — esses nomes da página de manual estão
-> desatualizados e **não** são aceitos pelo parser. Execute
-> `evelin-server --config … --check` após qualquer edição para confirmar que
-> seu arquivo passa no parse.
+`max_tracked_ips` é o alvo da remoção. A implementação pode manter
+temporariamente até 1.024 entradas adicionais para que tráfego comum não cause
+uma passagem pela tabela inteira a cada conexão. Ultrapassar essa folga limitada
+força outra passagem de remoção das entradas mais antigas mesmo dentro do
+intervalo de um segundo.
+
+O exemplo e `evelin.conf(5)` usam os cinco nomes aceitos pelo parser estrito
+`RateLimitCfg`. Execute `evelin-server --config … --check` após qualquer
+edição para confirmar que o arquivo inteiro passa no parse.
 
 Para desabilitar a limitação de taxa, o exemplo observa que você define as
 camadas de conexões-por-segundo e de falhas-por-minuto como `0` (ambas em `0`
@@ -188,7 +220,8 @@ canais de cada tipo. Todos os quatro valores aqui são os padrões do
 
 - **`exec_per_sec`** — aberturas de canal exec por segundo. Padrão `10`.
 - **`filecopy_per_sec`** — aberturas de canal filecopy por segundo. Padrão `5`.
-- **`forward_per_sec`** — aberturas de canal forward por segundo. Padrão `20`.
+- **`forward_per_sec`** — total de aberturas de canais de encaminhamento direto
+  e reverso por segundo. Padrão `20`.
 - **`burst_multiplier`** — a capacidade do bucket é `rate * burst_multiplier`.
   Padrão `3`. Definir uma taxa como `0` desabilita aquele bucket.
 
@@ -210,8 +243,7 @@ Um log de auditoria somente-anexação, independente do journald.
 - **`max_bytes`** — rotaciona o arquivo ativo assim que ele excede esse tamanho.
   O exemplo usa `52428800` (50 MiB), que é exatamente o padrão do crate de
   configuração (`crates/evelin-config/src/lib.rs`, `default_audit_max_bytes` =
-  50 MiB). (O `evelin.conf(5)` dá o padrão como `1 MiB`, mas isso está
-  desatualizado em relação ao código.) Na rotação, o arquivo ativo se torna
+  50 MiB). Na rotação, o arquivo ativo se torna
   `<path>.1`, os arquivos mais antigos sobem, e o mais antigo é deletado.
 - **`keep_rotated`** — número de arquivos rotacionados a reter. `7` aqui, que é
   também o padrão documentado.
@@ -403,14 +435,14 @@ Abrir uma sessão interativa **(README)**:
 evelin-client --config ~/.config/evelin/client.toml shell
 ```
 
-> **O shell interativo precisa de uma feature de build.** As notas de implantação
-> do `README.md` afirmam que `[shell]` requer a feature Cargo `pty-shell` no
-> momento do build, e o tarball musl distribuído é construído sem ela. O campo
-> de configuração é aceito pelo parser de qualquer forma, mas um servidor
-> compilado sem `pty-shell` recusa `pty-req` em tempo de execução. Use um build
-> com a feature (reconstrua com
-> `cargo build --release --features pty-shell -p evelin-server`, ou o binário
-> `pty-shell` publicado) se você precisar de shells com PTY.
+> **O shell interativo exige suporte a PTY e configuração.** `evelin-server`
+> habilita a feature Cargo `pty-shell` por padrão. Um build feito com
+> `--no-default-features` que não reabilita `pty-shell` recusa `pty-req`,
+> mesmo com `[shell]` habilitado. Habilite a feature explicitamente ao recompilar:
+> `cargo build --locked --release -p evelin-server --features pty-shell`.
+> A configuração do servidor também precisa habilitar sessões de shell. Verifique
+> uma sessão PTY autenticada real com o binário exato instalado; a declaração
+> de uma feature de build, sozinha, não valida um artefato de lançamento.
 
 ### Copiar arquivos (ambas as direções)
 
@@ -426,6 +458,28 @@ A direção de download usa o mesmo prefixo `remote:` na *origem*:
 ```sh
 evelin-client --config ~/.config/evelin/client.toml cp remote:/tmp/report.txt ./
 ```
+
+O cliente 4.5.0 abre o arquivo regular de origem antes de anunciar o tamanho.
+Se um log crescer ou mudar de nome durante a cópia, o cliente lê o arquivo
+original até o tamanho anunciado. Se encontrar o fim do arquivo antes disso,
+a cópia falha e o destino anterior é preservado. Use um snapshot ou um
+arquivo sem gravações em andamento quando o conteúdo desse intervalo
+também precisar permanecer estável.
+
+Para retomar um upload interrompido na candidata 4.5.0, use o mesmo arquivo
+regular de origem e o mesmo nome no servidor. Informe quantos bytes iniciais
+já foram gravados no arquivo parcial. Por exemplo, se o primeiro MiB de
+`report.bin` já estiver no servidor:
+
+```sh
+evelin-client --config ~/.config/evelin/client.toml cp --resume --resume-from-bytes 1048576 ./report.bin remote:/srv/reports/report.bin
+```
+
+O servidor confere o resumo dos primeiros 1.048.576 bytes de
+`.report.bin.evelin.partial` antes de substituir o restante. Se o prefixo for
+curto demais ou o resumo divergir, tanto o arquivo parcial quanto o destino
+anterior ficam intactos. Confira o deslocamento e a origem antes de tentar
+novamente.
 
 Em um TTY, o `cp` mostra uma barra de progresso estilo scp no **stderr** —
 porcentagem, transferido/total, taxa e ETA — seguida de um resumo de uma
@@ -622,14 +676,11 @@ fundamentação na página de manual:
   descreve.
 - O mecanismo pelo qual o `evelin-client` consome o socket do `evelin-agent` não
   está documentado nas páginas de manual, então não é afirmado.
-- Várias diretivas do `evelin.conf(5)` estão desatualizadas em relação ao crate
-  de configuração distribuído (`crates/evelin-config/src/lib.rs`), e os passos a
-  passo acima estão corrigidos conforme o código: os nomes e padrões de chave de
-  `[ratelimit]`, a chave de `[forward]` (`allow`, não `allow_dst`), o schema de
-  `[filecopy]` (`roots` + `allow_upload` + `allow_download` + `max_file_size`,
-  não `enabled` + `chroot`), a correspondência de `[exec] allow` (exata por
-  `argv0`, não glob), e os padrões de `log_format` e de `max_bytes` da
-  auditoria. Confirme que seu arquivo passa no parse com `evelin-server --check`.
+- O crate de configuração (`crates/evelin-config/src/lib.rs`) define o schema
+  aceito. Este livro de receitas e `evelin.conf(5)` descrevem o código de
+  desenvolvimento atual; um binário anterior pode rejeitar chaves novas.
+  Confira o arquivo com `evelin-server --check` daquele binário antes de iniciar
+  ou reverter.
 
 ## Receber uma exportação definida pelo servidor (Linux, v4.4.0)
 

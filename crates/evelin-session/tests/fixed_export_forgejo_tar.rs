@@ -401,3 +401,108 @@ fn rejects_missing_required_roots_and_empty_archive() {
         Err(ForgejoTarError::EmptyArchive)
     ));
 }
+
+#[test]
+fn rejects_deep_paths_that_amplify_retained_namespace_bytes() {
+    let bytes = baseline(|archive| {
+        for index in 0..17 {
+            let mut path = format!("data/attachments/branch-{index:02}/").into_bytes();
+            for _ in 0..2024 {
+                path.extend_from_slice(b"a/");
+            }
+            path.extend_from_slice(b"file");
+            assert!(path.len() <= 4096);
+            let payload = pax_record(b"path", &path);
+            append_member(archive, b"PaxHeaders/item", b'x', 0o600, b"", &payload);
+            append_member(
+                archive,
+                b"data/attachments/placeholder",
+                b'0',
+                0o600,
+                b"",
+                b"x",
+            );
+        }
+    });
+    assert!(bytes.len() <= 100 * 1024);
+    assert!(matches!(validate(&bytes), Err(ForgejoTarError::ByteLimit)));
+}
+
+#[test]
+fn accepts_shared_deep_ancestry_without_recounting_existing_keys() {
+    let bytes = baseline(|archive| {
+        let mut parent = b"data/attachments/shared/".to_vec();
+        for _ in 0..2024 {
+            parent.extend_from_slice(b"a/");
+        }
+        for index in 0..17 {
+            let mut path = parent.clone();
+            path.extend_from_slice(format!("file-{index:02}").as_bytes());
+            let payload = pax_record(b"path", &path);
+            append_member(archive, b"PaxHeaders/item", b'x', 0o600, b"", &payload);
+            append_member(
+                archive,
+                b"data/attachments/placeholder",
+                b'0',
+                0o600,
+                b"",
+                b"x",
+            );
+        }
+    });
+    assert!(validate(&bytes).is_ok());
+}
+
+#[test]
+fn rejects_ancestor_type_collisions_in_both_archive_orders() {
+    for kind in *b"05" {
+        for child_first in [false, true] {
+            let bytes = baseline(|archive| {
+                for is_child in [child_first, !child_first] {
+                    if is_child {
+                        append_member(
+                            archive,
+                            b"data/attachments/future-parent/child",
+                            kind,
+                            0o600,
+                            b"",
+                            b"",
+                        );
+                    } else {
+                        append_member(
+                            archive,
+                            b"data/attachments/future-parent",
+                            b'0',
+                            0o600,
+                            b"",
+                            b"parent",
+                        );
+                    }
+                }
+            });
+            assert!(matches!(
+                validate(&bytes),
+                Err(ForgejoTarError::PathTypeCollision)
+            ));
+        }
+    }
+    let parent_directory = baseline(|archive| {
+        append_member(
+            archive,
+            b"data/attachments/future-parent/child",
+            b'0',
+            0o600,
+            b"",
+            b"child",
+        );
+        append_member(
+            archive,
+            b"data/attachments/future-parent",
+            b'5',
+            0o700,
+            b"",
+            b"",
+        );
+    });
+    assert!(validate(&parent_directory).is_ok());
+}

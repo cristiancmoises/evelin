@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+# RPM passes zero only on final removal. Upgrades preserve service state.
+set -eu
+if [ "${1:-1}" -eq 0 ] && [ -d /run/systemd/system ]; then
+    prior_state=$(systemctl show --property=ActiveState --value evelin-server.service)
+    systemctl stop evelin-server.service
+    # A stop job can return zero even when an operator's ExecStop command fails.
+    # Preserve the installed package if cleanup of a running service failed.
+    if [ "$prior_state" != inactive ] && [ "$prior_state" != failed ]; then
+        stop_result=$(systemctl show --property=Result --value evelin-server.service)
+        if [ "$stop_result" != success ]; then
+            echo "evelin-server: service stop Result=$stop_result; refusing package removal" >&2
+            exit 1
+        fi
+    fi
+    systemctl disable evelin-server.service
+fi
+exit 0

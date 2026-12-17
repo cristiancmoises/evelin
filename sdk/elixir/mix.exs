@@ -42,7 +42,7 @@ defmodule Evelin.MixProject do
         "Repository" => "https://forgejo.securityops.co/evelin/evelin",
         "Homepage" => "https://securityops.co/evelin"
       },
-      files: ~w(lib mix.exs README.md native/evelin_nif/Cargo.toml native/evelin_nif/src)
+      files: ~w(lib mix.exs native/evelin_nif/Cargo.toml native/evelin_nif/Cargo.lock native/evelin_nif/src)
     ]
   end
 end

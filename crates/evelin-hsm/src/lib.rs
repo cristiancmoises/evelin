@@ -56,6 +56,32 @@ fn ed25519_mech() -> Mechanism<'static> {
     Mechanism::Eddsa(EddsaParams::new(EddsaSignatureScheme::Ed25519))
 }
 
+fn ed25519_key_templates(label: &str) -> (Vec<Attribute>, Vec<Attribute>) {
+    // Curve OID for Ed25519: 1.3.101.112 -> DER:
+    //   06 03 2B 65 70
+    let ec_params = vec![0x06, 0x03, 0x2B, 0x65, 0x70];
+
+    let public = vec![
+        Attribute::Class(ObjectClass::PUBLIC_KEY),
+        Attribute::KeyType(KeyType::EC_EDWARDS),
+        Attribute::EcParams(ec_params),
+        Attribute::Token(true),
+        Attribute::Verify(true),
+        Attribute::Label(label.as_bytes().to_vec()),
+    ];
+    let private = vec![
+        Attribute::Class(ObjectClass::PRIVATE_KEY),
+        Attribute::KeyType(KeyType::EC_EDWARDS),
+        Attribute::Token(true),
+        Attribute::Private(true),
+        Attribute::Sign(true),
+        Attribute::Sensitive(true),
+        Attribute::Extractable(false),
+        Attribute::Label(label.as_bytes().to_vec()),
+    ];
+    (public, private)
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum HsmError {
     #[error("PKCS#11 error: {0}")]
@@ -108,27 +134,7 @@ impl HsmHandle {
         &self,
         label: &str,
     ) -> Result<(Vec<u8>, ObjectHandle, ObjectHandle), HsmError> {
-        // Curve OID for Ed25519: 1.3.101.112 -> DER:
-        //   06 03 2B 65 70
-        let ec_params = vec![0x06, 0x03, 0x2B, 0x65, 0x70];
-
-        let pub_template = vec![
-            Attribute::Class(ObjectClass::PUBLIC_KEY),
-            Attribute::KeyType(KeyType::EC_EDWARDS),
-            Attribute::EcParams(ec_params.clone()),
-            Attribute::Token(true),
-            Attribute::Verify(true),
-            Attribute::Label(label.as_bytes().to_vec()),
-        ];
-        let priv_template = vec![
-            Attribute::Class(ObjectClass::PRIVATE_KEY),
-            Attribute::KeyType(KeyType::EC_EDWARDS),
-            Attribute::Token(true),
-            Attribute::Sign(true),
-            Attribute::Sensitive(true),
-            Attribute::Extractable(false),
-            Attribute::Label(label.as_bytes().to_vec()),
-        ];
+        let (pub_template, priv_template) = ed25519_key_templates(label);
 
         let (pubh, privh) = self.session.generate_key_pair(
             &Mechanism::EccEdwardsKeyPairGen,
@@ -215,5 +221,15 @@ mod tests {
         assert_eq!(strip_der_octet_string(&wrapped), raw);
         // Already raw — pass-through.
         assert_eq!(strip_der_octet_string(&raw), raw);
+    }
+
+    #[test]
+    fn private_key_template_requires_authenticated_access() {
+        let (_, private) = ed25519_key_templates("release-signing");
+
+        assert!(
+            private.contains(&Attribute::Private(true)),
+            "the template must set CKA_PRIVATE instead of relying on a token default"
+        );
     }
 }

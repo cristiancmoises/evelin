@@ -1,183 +1,252 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial -->
+# Installing and upgrading Evelin
 
-# Installing Evelin v0.1.0 on a self-hosted Forgejo instance
+[Português brasileiro](INSTALL.pt-BR.md)
 
-This document walks through deploying Evelin from a fresh git push to
-your Forgejo instance through to a running server that authorized
-clients can connect to.
+The source tree describes **4.5.0 development (UNRELEASED)**. The published
+stable release is **4.4.0**. Development package builds and test results do not
+make a release public or establish acceptance into a distribution.
 
-## Prerequisites
+## Install the stable release
 
-- A self-hosted Forgejo instance (any 9.x or later) with Forgejo
-  Actions enabled.
-- One Forgejo Actions runner with Docker support. The CI matrix
-  builds Linux + macOS + Windows binaries; if you only need Linux,
-  one ubuntu-latest-equivalent runner is sufficient.
-- A target host on which to run the Evelin server. This document
-  assumes Linux/x86_64 with Docker installed.
-- Out-of-band access to whatever client machines will connect (SSH,
-  ansible, signed email — anything you trust enough to ship a
-  fingerprint over).
+Choose an archive for your platform from the
+[v4.4.0 release](https://github.com/cristiancmoises/evelin/releases/tag/v4.4.0).
+Read the [platform matrix](docs/PLATFORM_BUILDS.md) for component availability
+and the difference between cross-compilation and runtime validation.
+For Linux x86-64, download the musl archive and its checksum manifest:
 
-## Step 1 — push the repository
-
-```bash
-# From the unpacked sprint package directory:
-cd evelin
-git init
-git add .
-git commit -m "evelin v0.1.0 initial import"
-
-# Add your Forgejo remote and push:
-git remote add origin https://forgejo.your-instance/you/evelin.git
-git push -u origin main
+```sh
+curl -fLO https://github.com/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-linux-x86_64-musl.tar.gz
+curl -fLO https://github.com/cristiancmoises/evelin/releases/download/v4.4.0/SHA256SUMS-v4.4.0
+sha256sum --check --ignore-missing SHA256SUMS-v4.4.0
 ```
 
-Forgejo will pick up `.forgejo/workflows/ci.yml` automatically and
-run fmt + clippy + test + build on the first push. The first run
-takes ~5 minutes (mostly compiling RustCrypto crates); subsequent
-runs are cached and run in ~1 minute.
+Continue only if the downloaded archive is reported `OK`. A checksum detects
+byte changes against the downloaded manifest; it does not independently
+authenticate the publisher. Verify any release signature against an
+independently trusted signing key when that release supplies one. Do not
+assume a historical release has signatures or attestations it does not list.
+For a release that supplies a multisignature bundle, verify the entire download
+directory against its signed manifest. [Signed release verification](packaging/README.md#verify-the-signed-release-files).
 
-## Step 2 — cut a release
+Inspect and extract the archive into a new directory, then inspect `bin/`:
 
-```bash
-git tag -a v0.1.0 -m "evelin v0.1.0"
-git push origin v0.1.0
+```sh
+tar -tzf evelin-v4.4.0-linux-x86_64-musl.tar.gz
+mkdir evelin-4.4.0-unpacked
+tar -xzf evelin-v4.4.0-linux-x86_64-musl.tar.gz -C evelin-4.4.0-unpacked
+find evelin-4.4.0-unpacked -maxdepth 3 -type f
 ```
 
-This triggers `.forgejo/workflows/release.yml`, which:
+Install the commands you need in a directory on your `PATH`, such as
+`~/.local/bin`; install manual pages and documentation from the same archive
+when desired. Run `evelin-client --version` and `evelin-server --version` from
+the chosen installation path. A user-level installation does not create a
+system service. Avoid overwriting files owned by your package manager.
 
-- builds the binaries for five targets (linux x86_64+aarch64 musl,
-  macos x86_64+aarch64, windows x86_64);
-- packages each as a tarball/zip with a sibling `.sha256` manifest;
-- builds and pushes the Docker image
-  `forgejo.your-instance/you/evelin:0.1.0` and `:latest`;
-- creates a Forgejo release entry with all archives attached and a
-  combined `SHA256SUMS` file.
+GNU Guix users can install the stable binary package from this checkout with
+an explicit local archive:
 
-You will need to set one repository secret beforehand for the Docker
-push: `FORGEJO_TOKEN` with `write:packages` scope.
-
-## Step 3 — generate the server identity
-
-On the target host:
-
-```bash
-mkdir -p ./config
-docker compose --profile init run --rm keygen
-# → "wrote identity to /etc/evelin/server.key"
-# → "fingerprint: 7f494dead0d59a99..."
+```sh
+EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.4.0-linux-x86_64-musl.tar.gz \
+  guix package -f packaging/guix/evelin.scm
 ```
 
-**Note the fingerprint.** This is the value that goes into every
-client's `server_fingerprint` field. There is no automated way for a
-client to discover it; ship it through a channel you trust.
+The `evelin-bin` recipe checks the archive against the same pinned SHA-256
+before unpacking either a local file or a download. See the development
+[source package and Shepherd service](packaging/guix/README.md).
 
-## Step 4 — configure authorized clients
+## Build the development source
 
-Generate a client identity (on the client machine):
+Use a reviewed source revision and the Rust toolchain pinned in
+`rust-toolchain.toml` (1.93.0). A C compiler/linker and the platform's build
+prerequisites are also required. From the source root:
 
-```bash
-docker run --rm -v "$HOME/.config/evelin:/keys" \
-    forgejo.your-instance/you/evelin:0.1.0 \
-    --entrypoint /usr/local/bin/evelin-keygen \
-    --out /keys/id.evelin
-# → "fingerprint: 57a616ad35e8..."
+```sh
+cargo build --locked --release --workspace
+cargo test --locked --workspace
 ```
 
-On the server, add the client's fingerprint to the authorized list:
+Commands are produced in `target/release/`. Cargo may download the locked
+crate sources during an ordinary developer build. Distribution builds must
+resolve their declared source inputs first and compile offline; see the
+[native packaging overview](packaging/README.md),
+[GNU Guix](packaging/guix/README.md), and [Arch Linux](packaging/arch/README.md).
+These local recipes do not imply official repository acceptance.
 
-```bash
-# ./config/authorized_keys
-cat > ./config/authorized_keys <<'EOF'
-# evelin-authorized-keys v1
-57a616ad35e8779f7a5d7fc374858131d812f3387b3cf48c8182d156fb6ced62 alice@laptop
-EOF
+The Linux diagnostic command, `evelin-linux`, probes stock TCP/AsyncWrite
+capabilities and reports implementation status. It does not probe sandbox
+enforcement or kernel offload availability.
+Its output does not load modules, enable kernel features, alter global
+configuration, or prove that a feature is used by Evelin's transport. See
+[Linux integration](docs/en/linux-integration.md).
+
+## Provision an identity and service
+
+Follow [getting started](docs/en/getting-started.md) for the configuration
+format, authorized client fingerprints and independently verified server pin.
+Each server and client needs its own identity. Never put private identities
+into a package, container image, source archive, or the world-readable Guix
+store. Generate a missing identity once with `evelin-keygen`; preserve it
+across upgrades. Restrict private key permissions to `0600` or stricter.
+
+Native packages provide examples and optional service definitions. Installation
+does not enable a service or pre-generate its identity. Create the active
+configuration, authorized-keys file and private state with ownership suitable
+for the service account; inspect the packaged service before starting it.
+
+```sh
+evelin-server --config /etc/evelin/server.toml --check
 ```
 
-Each line is `<fingerprint hex> <comment>`. Comments are advisory
-and not used for matching.
+`--check` validates configuration without binding a listener or creating a key.
+The normal server's explicit `--init` creates a key only when it is absent.
+The optional Guix Shepherd service performs that first-use initialization when
+an operator starts it, unless `initialize-identity?` is disabled. Fixed-export
+instances reject `--init` and require separately provisioned identities.
 
-## Step 5 — configure and start the server
+Start only the service you have configured, using the service manager for your
+system. The supplied unprivileged service is not a root-shell configuration.
+Any change to its user, shell policy or sandbox settings needs operator review.
+No installation step should automatically install kernel modules, DKMS,
+global network settings, or a privilege-relaxing systemd override.
 
-```bash
-# ./config/server.toml
-cat > ./config/server.toml <<'EOF'
-bind            = "0.0.0.0:2200"
-identity_key    = "/etc/evelin/server.key"
-authorized_keys = "/etc/evelin/authorized_keys"
-log_format      = "json"
-log_level       = "info"
-EOF
+For fixed PostgreSQL/Forgejo exports, use the dedicated
+[fixed-export guide](docs/en/fixed-export.md). The strict helper executable
+path check rejects a writable ancestor such as a typical mode-1775
+`/gnu/store`; that optional operation fails closed on such Guix layouts.
+Do not change store permissions or weaken the check to enable it.
 
-docker compose up -d evelin
-docker compose logs -f evelin
-# → {"timestamp":"...","level":"INFO","fields":{"message":"evelin server listening","bind":"0.0.0.0:2200","server_fingerprint":"..."}}
+## Optional structured audit log
+
+The 4.5.0 development server changes audit-path validation for Linux instances
+with shell disabled. If `[audit_log].path` is configured, its parent must already
+be a dedicated root/service-owned directory with no group/other write access;
+mode `0700` is recommended. Only the active log and its positive-number rotations
+may be present. Keep configuration, identity, authorized-keys and console-log
+files outside it. Logs must be regular, singly linked files with suitable
+ownership and permissions; symlinks and hardlinks are rejected.
+
+Before upgrading such an audited server, move its logs from any shared directory
+to a dedicated location, update `audit_log.path`, and run `--check` as the actual
+service account. For an existing service account named `evelin`, an administrator
+can prepare the new directory with:
+
+```sh
+install -d -m 0700 -o evelin -g evelin /var/log/evelin
 ```
 
-If the log shows `authorized-keys file ... is empty or missing — no
-clients will be accepted`, you forgot step 4.
+Set `path = "/var/log/evelin/audit.log"` under `[audit_log]`. The supplied systemd
+unit has `ProtectSystem=strict`; a reviewed local drop-in must also permit this
+path with `ReadWritePaths=/var/log/evelin`. Shepherd's console `log-file` is
+separate and must remain outside this directory. See the [getting-started
+guide](docs/en/getting-started.md#optional-structured-audit-log) and
+`evelin.conf(5)` for ancestor and protected-path requirements.
 
-## Step 6 — connect a client
+An unsafe audit path now prevents startup and fails `--check` before `--init`
+creates an identity. Fixed-export instances reject a nonempty audit path and
+must use tracing output. Shell-enabled and non-Linux audit behavior is unchanged.
 
-```bash
-# ~/.config/evelin/client.toml
-cat > ~/.config/evelin/client.toml <<'EOF'
-server_addr        = "your-server.example.com:2200"
-identity_key       = "/home/alice/.config/evelin/id.evelin"
-server_fingerprint = "7f494dead0d59a99..."   # from Step 3
-log_format         = "text"
-log_level          = "info"
-EOF
+## Upgrade and rollback
 
-echo "hello server" | evelin-client --config ~/.config/evelin/client.toml
-# → "hello server"   (v0.1 server echoes; this confirms the tunnel)
-```
+1. Read the target release notes and confirm that every required platform
+   artifact is published and verified. Development snapshots are not stable
+   upgrades.
+2. Record the installed version, package generation or exact executable paths.
+   Back up the current configuration and previous binaries/package artifacts.
+   Keep any private key backup protected and outside public artifact directories.
+3. Install through the same package manager, or stage a manual installation
+   in a separate versioned directory. Preserve the server identity, client
+   identities, authorized keys and pinned host fingerprints.
+4. Validate the intended configuration with the new server's `--check`.
+   Restart only the intended service, retain an independent recovery session,
+   and test authentication plus the features that deployment actually uses.
+5. If validation fails, restore the previous package/generation or executable
+   paths and compatible configuration, then restart that service. Verify the
+   original fingerprint and connectivity. A rollback is not a key rotation.
 
-If the client logs `authorization denied`, the server didn't have
-your fingerprint in `authorized_keys`. If the client logs
-`cryptographic verification failed`, the `server_fingerprint` in
-your config doesn't match the server's actual identity — verify it
-matches step 3's output exactly, byte for byte.
+**Upgrading the upstream Debian amd64 server package from 4.4.0-1.** On
+systemd hosts, the installed package's `prerm` calls `systemctl stop
+evelin-server.service` before dpkg unpacks the replacement. Inspect the
+installed script with `dpkg-query --control-show evelin-server prerm`.
+If Evelin carries your management session, schedule an interruption. Before
+the upgrade, test and arm a host-local rollback timer that can restore the old
+package, configuration and service. Run the upgrade and explicit service start
+from an independent console or host-local job. Cancel the timer only after a
+fresh pinned connection passes the checks above. Downgrade in place because
+purging 4.4.0-1 can delete the service account while its files retain their
+numeric owner. Record the numeric UID and GID in the private backup.
 
-## Operational notes
+**Upstream x86_64 RPMs on Fedora 44.** Back up
+`/etc/evelin/server.example.toml` if you have edited it. When upgrading from
+4.4.0-1 to the 4.5.0-1 development packages, RPM kept the edited example in
+place and wrote the new example alongside it as `.rpmnew`. When downgrading
+to 4.4.0-1, RPM restored the packaged example and saved the edits as
+`.rpmsave`. Compare both files with your backup before restarting. If the
+service uses this example directly, restore the intended contents, owner,
+group and permissions, then run the previous server's `--check` on that file.
+The package test used a Fedora container without a running systemd instance.
 
-- **Logs are structured.** Use `log_format = "json"` in production
-  and feed the stream to your log aggregator. Key fields:
-  `peer`, `client_fingerprint`, `server_fingerprint`, `error`.
-- **Restart cleanly.** `docker compose restart evelin`. v0.1 does
-  not implement graceful reload (SIGHUP is ignored); restart drops
-  in-flight connections.
-- **Backups.** Back up `/etc/evelin/server.key` to a *separate*
-  encrypted store. Losing it means re-keying every client; rotating
-  it without distributing the new fingerprint locks every client out.
-- **Monitoring.** v0.1 does not expose Prometheus metrics. The log
-  stream is the monitoring surface. A simple liveness check is
-  `nc -z server.host 2200`; a real authentication check requires a
-  client connection.
-- **Network.** Put the Evelin port behind whatever access controls
-  you would put SSH behind: nftables/iptables, a service mesh, or
-  a Tailscale-style overlay. v0.1 has no built-in rate limiting.
+The 4.5.0 development server adds `[limits].max_concurrent_channels` (default
+64) and rejects zero or out-of-range connection/channel limits. Previous
+servers reject the new key as unknown. If it is added during an upgrade,
+restore the saved compatible configuration along with the old binary on
+rollback, and run the old binary's `--check` before restarting. Increasing this
+server-side quota does not negotiate a larger client quota. See the
+[configuration examples](docs/en/examples.md#limits-450-development).
 
-## Upgrading
+### Handshake and record compatibility
 
-Tag a new version, let the release workflow build it, then on the
-target host:
+An offline test built the 4.4.0 and 4.5.0 development handshake and record
+libraries using each version’s own `Cargo.lock`. All four client/server pairings
+passed with protocol v1 and with v2. Each peer verified the expected identity
+and received four authenticated records from the other peer across key
+ratchets. The peers communicated through anonymous pipes. Check the PTY
+results below when planning a client or server upgrade.
 
-```bash
-docker compose pull
-docker compose up -d evelin
-```
+### PTY compatibility evidence for 4.5.0 development
 
-Identity keys are preserved across the volume, so clients continue
-to work without reconfiguration. If the server identity changed
-(intentional rotation), every client's `server_fingerprint` must be
-updated.
+A bounded, isolated check exercised one fixed PTY program that verified all three
+terminal file descriptors, read one positive input line and returned an
+acknowledgment. The 4.5.0 development client with a 4.4.0 server passed and the
+client exited successfully. With a 4.4.0 client and 4.5.0 server, the terminal
+started and acknowledged the input, but the client did not exit within the
+22-second bound while its input remained open. The 4.4.0 client/server control
+using the same probe also reached the terminal and acknowledged input, but its
+client did not exit within that bound. Both pairs therefore failed this tested
+PTY lifecycle condition. A 4.5.0 development client/server pair passed.
 
-## Uninstalling
+These isolated results do not establish the cause of either older-client outcome
+or general compatibility. The tested 4.4.0 ELF files matched members of the
+archived Debian packages, and the complete package digests matched the historical
+release checksum table. The release signatures were not verified. Preserve a
+separately verified, known-good client for rollback access and test the exact
+client/server versions and PTY behavior in preproduction before a production
+upgrade.
 
-```bash
-docker compose down
-docker volume rm evelin-state    # destroys the server identity
-rm -rf ./config
-```
+The Linux CLI test in the source tree (`scripts/tests/cli-compatibility.py`)
+also ran an interactive shell on x86-64 with both protocol v1 and v2. After the shell
+received `exit`, the 4.5.0 development client exited with either server while
+local terminal input stayed open. The 4.4.0 client displayed the expected
+output and remained running at the 20-second deadline with either server.
+For this upgrade, stage the new management client alongside the recovery
+client first. Use it to open and exit a fresh shell against the existing
+server before testing the new server on a canary.
+
+Removing binaries does not require deleting operator identities, allowlists or
+backups. Retain them unless the operator separately requests their destruction.
+
+## Release workflow
+
+The repository's Forgejo `release-artifacts` workflow is manually dispatched
+with a source ref. It builds artifacts for review; pushing a tag does not
+implicitly publish a release or a Docker image. Hosted runner images are not
+fully pinned, and workflow output alone is not the immutable release gate.
+
+A release requires a reviewed immutable source candidate, the intended tag,
+all platform assets, checksums, source and dependency/license evidence, and
+applicable verification/signing receipts. Publish only the verified asset set,
+then update download links and deployments. Follow the repository's
+[contribution requirements](CONTRIBUTING.md) and each distribution's current
+submission rules. Required human review, account ownership and DCO attestations
+must be supplied by the responsible human; a local package or fork push is
+not a submitted or accepted distribution package.

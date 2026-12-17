@@ -4,6 +4,7 @@
 //
 // Prerequisites (CI provisions these):
 //   - libsofthsm2 installed at one of the standard paths
+//     or selected explicitly with SOFTHSM2_MODULE
 //   - $HOME/.config/softhsm2/softhsm2.conf points at a writable
 //     token directory
 //   - a token labeled "evelin-test" initialized with PIN 1234
@@ -23,6 +24,10 @@
 
 #![forbid(unsafe_code)]
 
+use cryptoki::context::{CInitializeArgs, Pkcs11};
+use cryptoki::object::{Attribute, AttributeType, ObjectClass};
+use cryptoki::session::UserType;
+use cryptoki::types::AuthPin;
 use evelin_hsm::HsmHandle;
 use std::path::PathBuf;
 
@@ -30,6 +35,11 @@ const PIN: &str = "1234";
 const TOKEN_LABEL: &str = "evelin-test";
 
 fn module_path() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("SOFTHSM2_MODULE") {
+        let path = PathBuf::from(path);
+        assert!(path.is_file(), "explicit SoftHSM2 module must exist");
+        return Some(path);
+    }
     for p in [
         "/usr/lib/softhsm/libsofthsm2.so",
         "/usr/lib/x86_64-linux-gnu/softhsm/libsofthsm2.so",
@@ -119,8 +129,76 @@ fn softhsm2_full_lifecycle() {
         );
     }
 
+    // End the creator's logged-in session before examining the persisted key
+    // through a fresh native context. Inspect policy flags, never private bytes.
+    drop(hsm);
+    let ctx = Pkcs11::new(&module).expect("reload module");
+    ctx.initialize(CInitializeArgs::OsThreads)
+        .expect("initialize fresh context");
+    let slot = ctx
+        .get_slots_with_token()
+        .expect("list token slots")
+        .into_iter()
+        .find(|slot| {
+            ctx.get_token_info(*slot)
+                .expect("token info")
+                .label()
+                .trim_end()
+                == TOKEN_LABEL
+        })
+        .expect("find disposable token");
+    let authenticated = ctx
+        .open_rw_session(slot)
+        .expect("open authenticated session");
+    authenticated
+        .login(UserType::User, Some(&AuthPin::new(PIN.into())))
+        .expect("login to inspect key policy");
+    let selector = [
+        Attribute::Class(ObjectClass::PRIVATE_KEY),
+        Attribute::Label(label.as_bytes().to_vec()),
+    ];
+    let keys = authenticated
+        .find_objects(&selector)
+        .expect("find generated key");
+    assert_eq!(keys.len(), 1, "generated private key must be unique");
+    let policy = authenticated
+        .get_attributes(
+            keys[0],
+            &[
+                AttributeType::Private,
+                AttributeType::Sensitive,
+                AttributeType::Extractable,
+            ],
+        )
+        .expect("read Boolean key policy");
+    assert!(
+        policy.contains(&Attribute::Private(true)),
+        "key must require login"
+    );
+    assert!(
+        policy.contains(&Attribute::Sensitive(true)),
+        "key must be sensitive"
+    );
+    assert!(
+        policy.contains(&Attribute::Extractable(false)),
+        "key must be non-extractable"
+    );
+    authenticated.logout().expect("logout");
+    drop(authenticated);
+    let anonymous = ctx
+        .open_ro_session(slot)
+        .expect("open fresh anonymous session");
+    assert!(
+        anonymous
+            .find_objects(&selector)
+            .expect("anonymous lookup")
+            .is_empty(),
+        "anonymous session must not obtain a handle to the private key"
+    );
+
     eprintln!(
         "SoftHSM2 e2e: keygen + 3 sign/verify cycles + tamper-detection + \
-         dalek cross-verification all passed"
+         dalek cross-verification + private/sensitive/non-extractable flags + \
+         fresh anonymous lookup denial all passed"
     );
 }

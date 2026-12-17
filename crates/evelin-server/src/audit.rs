@@ -41,9 +41,12 @@ use parking_lot::Mutex;
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tracing::warn;
+
+const AUDIT_QUEUE_CAPACITY: usize = 1024;
 
 /// One audit event. Each variant maps to a distinct `kind=` value.
 #[derive(Debug, Clone)]
@@ -118,7 +121,8 @@ struct Inner {
     /// sync `state` lock. The async path is enabled in production
     /// via [`AuditLog::start_async_writer`]; tests keep the sync
     /// path so `drop(log)` immediately reflects all writes.
-    async_tx: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<String>>,
+    async_tx: std::sync::OnceLock<tokio::sync::mpsc::Sender<String>>,
+    async_dropped: AtomicU64,
 }
 
 #[derive(Debug)]
@@ -161,6 +165,7 @@ impl AuditLog {
                     bytes_written,
                 }),
                 async_tx: std::sync::OnceLock::new(),
+                async_dropped: AtomicU64::new(0),
             }),
         })
     }
@@ -185,18 +190,28 @@ impl AuditLog {
     ///
     /// In v1.5 with [`AuditLog::start_async_writer`] enabled, this
     /// function never blocks on the file system: it formats the
-    /// line and sends it on an unbounded mpsc channel that a
-    /// dedicated writer task drains. Without `start_async_writer`,
-    /// it falls back to the v1.4 sync path (suitable for tests).
+    /// line and tries a bounded mpsc send to the dedicated writer.
+    /// Overflowed events are counted and the writer emits a summary
+    /// record after it next makes progress. Without
+    /// `start_async_writer`, it falls back to the synchronous path.
     pub fn record(&self, event: AuditEvent<'_>) {
         let Some(inner) = &self.inner else { return };
         let line = format_line(&event, inner.honeypot, now_unix());
 
         // Async fast path.
         if let Some(tx) = inner.async_tx.get() {
-            // try_send-equivalent on unbounded — only fails on closed.
-            if tx.send(line).is_err() {
-                warn!("audit log async writer task is gone; line dropped");
+            match tx.try_send(line) {
+                Ok(()) => {}
+                Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
+                    let _ = inner.async_dropped.fetch_update(
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        |count| Some(count.saturating_add(1)),
+                    );
+                }
+                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
+                    warn!("audit log async writer task is gone; line dropped");
+                }
             }
             return;
         }
@@ -261,7 +276,7 @@ impl AuditLog {
         if inner.async_tx.get().is_some() {
             return self; // already started
         }
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(AUDIT_QUEUE_CAPACITY);
         // Try to install. If a concurrent thread beat us to it, drop
         // ours and use theirs.
         if inner.async_tx.set(tx).is_err() {
@@ -275,6 +290,17 @@ impl AuditLog {
             while let Some(line) = rx.recv().await {
                 if let Some(inner) = &me.inner {
                     Self::write_sync(inner, &line);
+                    let dropped = inner.async_dropped.swap(0, Ordering::AcqRel);
+                    if dropped > 0 {
+                        let message = format!("audit queue overflow: {dropped} events dropped");
+                        let overflow = format_line(
+                            &AuditEvent::Info { message: &message },
+                            inner.honeypot,
+                            now_unix(),
+                        );
+                        Self::write_sync(inner, &overflow);
+                        warn!(dropped, "audit log queue overflow; events dropped");
+                    }
                 }
             }
         });
@@ -461,6 +487,197 @@ fn numbered(path: &Path, n: u32) -> PathBuf {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    // Run confinement in an isolated subprocess: Landlock cannot be undone on
+    // a shared test-runner thread, and Tokio workers have different scope.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn landlock_rotation_child() {
+        use landlock::{
+            ABI, Access, AccessFs, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus,
+            path_beneath_rules,
+        };
+        let Some(mode) = std::env::var_os("EVELIN_TEST_AUDIT_RULE") else {
+            return;
+        };
+        let directory = PathBuf::from(std::env::var_os("EVELIN_TEST_AUDIT_DIRECTORY").unwrap());
+        let path = directory.join("audit/audit.log");
+        let outside = directory.join("private");
+        let executable = std::env::current_exe().unwrap();
+        if mode == "append-only" {
+            let status = Ruleset::default()
+                .handle_access(AccessFs::from_all(ABI::V1))
+                .unwrap()
+                .create()
+                .unwrap()
+                .add_rules(path_beneath_rules(
+                    [path.parent().unwrap()],
+                    AccessFs::WriteFile,
+                ))
+                .unwrap()
+                .restrict_self()
+                .unwrap();
+            if status.ruleset != RulesetStatus::FullyEnforced {
+                std::process::exit(77);
+            }
+            OpenOptions::new()
+                .append(true)
+                .open(&path)
+                .unwrap()
+                .write_all(b"append\n")
+                .unwrap();
+            assert_eq!(
+                rotate(&path, 2).unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
+            assert_eq!(
+                std::fs::write(numbered(&path, 1), "create")
+                    .unwrap_err()
+                    .kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
+            return;
+        }
+        let policy = crate::sandbox::SandboxPolicy {
+            log_paths: if mode == "complete" {
+                vec![path.parent().unwrap().to_owned()]
+            } else {
+                vec![]
+            },
+            ..Default::default()
+        };
+        if crate::sandbox::install(&policy).unwrap()
+            != crate::sandbox::SandboxEnforcement::FullyEnforced
+        {
+            std::process::exit(77);
+        }
+        if mode == "missing" {
+            assert_eq!(
+                AuditLog::open(path, 64, 2, false).unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
+            return;
+        }
+        assert_eq!(mode, "complete");
+        let audit = AuditLog::open(path.clone(), 64, 2, false).unwrap();
+        for _ in 0..6 {
+            audit.record(AuditEvent::Info {
+                message: "forced rotation event",
+            });
+        }
+        // Check rename directly too: the writer deliberately logs rotation
+        // failures instead of returning them to a connection handler.
+        rotate(&path, 2).unwrap();
+        drop(audit);
+        let audit = AuditLog::open(path.clone(), 64, 2, false).unwrap();
+        audit.record(AuditEvent::Info {
+            message: "after rotation",
+        });
+        drop(audit);
+        assert_eq!(
+            std::fs::read(&path).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            std::fs::read_dir(path.parent().unwrap())
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            std::fs::write(&outside, "changed").unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            std::fs::create_dir(path.parent().unwrap().join("new-directory"))
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            std::process::Command::new(executable)
+                .arg("--list")
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn landlock_audit_rotation_requires_exact_directory_rights() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+        // Isolated builders can supply a private fixture root when /dev/shm
+        // is absent. It must stay outside the ordinary /tmp write allowance
+        // so every confinement assertion below still exercises the audit rule.
+        let fixture_root = std::env::var_os("EVELIN_TEST_AUDIT_ROOT")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| "/dev/shm".into());
+        let fixture_root = fixture_root.canonicalize().unwrap();
+        assert!(!fixture_root.starts_with("/tmp"));
+        for mode in ["missing", "append-only", "complete"] {
+            let directory = tempfile::tempdir_in(&fixture_root).unwrap();
+            let audit_directory = directory.path().join("audit");
+            std::fs::create_dir(&audit_directory).unwrap();
+            let path = audit_directory.join("audit.log");
+            std::fs::write(&path, "original\n").unwrap();
+            std::fs::write(directory.path().join("private"), "unchanged").unwrap();
+            let diagnostics = directory.path().join("child.log");
+            let output = File::create(&diagnostics).unwrap();
+            let mut child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "audit::tests::landlock_rotation_child",
+                    "--nocapture",
+                ])
+                .env("EVELIN_TEST_AUDIT_RULE", mode)
+                .env("EVELIN_TEST_AUDIT_DIRECTORY", directory.path())
+                .stdin(Stdio::null())
+                .stdout(output.try_clone().unwrap())
+                .stderr(output)
+                .spawn()
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let status = loop {
+                if let Some(status) = child.try_wait().unwrap() {
+                    break status;
+                }
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!("audit Landlock child {mode} exceeded its deadline");
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            if status.code() == Some(77) {
+                eprintln!(
+                    "SKIP: audit rotation confinement requires fully enforced Landlock ABI v1"
+                );
+                return;
+            }
+            assert!(
+                status.success(),
+                "audit rule {mode}: {}",
+                std::fs::read_to_string(&diagnostics).unwrap()
+            );
+            assert_eq!(
+                std::fs::read_to_string(directory.path().join("private")).unwrap(),
+                "unchanged"
+            );
+            if mode == "complete" {
+                assert!(
+                    std::fs::read_to_string(&path)
+                        .unwrap()
+                        .contains("after rotation")
+                );
+                assert!(numbered(&path, 1).is_file());
+                assert!(numbered(&path, 2).is_file());
+            }
+        }
+    }
 
     fn read_lines(p: &Path) -> Vec<String> {
         std::fs::read_to_string(p)
@@ -687,6 +904,34 @@ mod tests {
         for l in lines.iter().take(20) {
             assert!(l.starts_with("ts="), "malformed line: {l:?}");
             assert!(l.contains(" kind="), "missing kind: {l:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn async_writer_bounds_queue_and_reports_dropped_events() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("bounded.log");
+        let log =
+            std::sync::Arc::new(AuditLog::open(path.clone(), 10 * 1024 * 1024, 1, false).unwrap())
+                .start_async_writer();
+
+        // A current-thread runtime cannot poll the spawned writer until this
+        // test yields, so this burst deterministically exceeds the queue.
+        for _ in 0..(1024 + 32) {
+            log.record(AuditEvent::Info { message: "burst" });
+        }
+
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            let contents = std::fs::read_to_string(&path).unwrap();
+            if contents.contains("audit queue overflow: 32 events dropped") {
+                break;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "bounded writer did not report its dropped-event count"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     }
 }

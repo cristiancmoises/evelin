@@ -1,0 +1,1337 @@
+{
+  "schema_version": 1,
+  "status": "PRELIMINARY_DEVELOPMENT_COMPARISON",
+  "date": "2026-10-02",
+  "source": {
+    "baseline": {
+      "commit": "6d0883bd5884f931e5b1dba232c8cea353fb1cc7",
+      "version": "4.4.0",
+      "dirty": false,
+      "inventory_sha256": "5387987f6120681d07806307c08c4d650c2f853cad25ccedc05753c77cc1e380"
+    },
+    "candidate": {
+      "base_commit": "6d0883bd5884f931e5b1dba232c8cea353fb1cc7",
+      "version": "4.5.0 development",
+      "dirty": true,
+      "inventory_sha256": "e510439252c295969fca0348cadfc50e7068782727549cf703d825524bcb5db5",
+      "final_release_commit": null
+    }
+  },
+  "builds": [
+    {
+      "cargo_lock_sha256": "a3e03ebd4de52c15452c83e638390a6119a40e04160f7c04e0e59e2d33b3cb7b",
+      "default_features": true,
+      "features": [
+        "evelin-server/pty-shell",
+        "evelin-session/pty-shell"
+      ],
+      "profile": "release",
+      "target": "x86_64-unknown-linux-gnu",
+      "binary_outputs": {
+        "evelin-client": {
+          "sha256": "30ff03eb9451ab430b5b15d41d907eaa91c7916c28b4c8de2906c7e5716fe44d",
+          "bytes": 2961088
+        },
+        "evelin-keygen": {
+          "sha256": "8af358136d948c52aee13445448ba40f3bc38428aef32fd108bbed18f3f2f567",
+          "bytes": 783224
+        },
+        "evelin-server": {
+          "sha256": "d52063e9e7664038524e5dbadd092e61efdb56ba7dfad42c3aac75e7120d9c7a",
+          "bytes": 3215256
+        }
+      }
+    },
+    {
+      "cargo_lock_sha256": "2be287e58b33a8cc048b6a720bda6ea734be37987e861673f6bcdf584c28d215",
+      "default_features": true,
+      "features": [
+        "evelin-server/pty-shell",
+        "evelin-session/pty-shell"
+      ],
+      "profile": "release",
+      "target": "x86_64-unknown-linux-gnu",
+      "binary_outputs": {
+        "evelin-client": {
+          "sha256": "2b4ffa2de920b3ab507bc41f62aa8931366ed2dd414287170c905143f714f087",
+          "bytes": 2977472
+        },
+        "evelin-keygen": {
+          "sha256": "d18aa49961c8547e808f2a6706c7921b209ebba4272c82a54be71ef7c3aca39b",
+          "bytes": 783224
+        },
+        "evelin-server": {
+          "sha256": "c4a4d2c6d6f00d465f61b790c882c66266cc8402f04b678fcabb73818da94e6b",
+          "bytes": 3235760
+        }
+      }
+    }
+  ],
+  "raw_log_sha256": "131a3ee4d6078cedd4763bee8e93123d7fbad4fe24903460eeaecc384a9375bd",
+  "environment": {
+    "rust": "1.93.0",
+    "target": "x86_64-unknown-linux-gnu",
+    "kernel_release": "7.2.8",
+    "cpu_models": [
+      "model name\t: 13th Gen Intel(R) Core(TM) i7-13700HX",
+      "vendor_id\t: GenuineIntel"
+    ],
+    "cpu_affinity": [
+      0,
+      1,
+      2
+    ],
+    "exclusive_cpus": false,
+    "client_workers": 2,
+    "server_workers": 2,
+    "server_blocking_threads": 4,
+    "server_pipeline_concurrency": 1,
+    "wire_protocol": "v1",
+    "transport": "isolated IPv4 loopback",
+    "storage": "bounded disposable tmpfs",
+    "memory_limit_per_process_bytes": 2147483648,
+    "aggregate_cgroup_resource_ceiling": false
+  },
+  "method": {
+    "order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "blocks": 2,
+    "copy_group_samples_per_cell_per_version": 12,
+    "exec_samples_per_version": 40,
+    "payload_bytes": [
+      65536,
+      2097275
+    ],
+    "concurrency": [
+      1,
+      2
+    ],
+    "warmups_in_distributions": false,
+    "timing": "Popen through wait4 completion, includes executable startup, key load, authenticated post-quantum handshake, transfer and receive durability; hashing and collection excluded",
+    "correctness": "Each copy exit0, exact quiet stdout/stderr, destination length/SHA256, removal; fixed marker authenticated exec; trust/config preserved; owned children reaped"
+  },
+  "distributions": [
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 5.061603357211683,
+        "empirical_p95": 10.397379527642888,
+        "mad": 1.3118162577204444,
+        "max": 10.397379527642888,
+        "median": 5.208781962158106,
+        "min": 3.2963648216165584,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 11669242,
+        "empirical_p95": 18960280,
+        "mad": 3814881.5,
+        "max": 18960280,
+        "median": 12008554.0,
+        "min": 6011130,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.005417,
+        "empirical_p95": 0.010099,
+        "mad": 0.0018169999999999998,
+        "max": 0.010099,
+        "median": 0.005450999999999999,
+        "min": 0.0,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.002742,
+        "empirical_p95": 0.009394999999999999,
+        "mad": 0.0013815,
+        "max": 0.009394999999999999,
+        "median": 0.002947,
+        "min": 0.0,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 1,
+      "direction": "upload",
+      "payload_bytes": 65536,
+      "version": "baseline",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28972,
+        "mad": 0.0,
+        "max": 28972,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 3.893228125228143,
+        "empirical_p95": 9.994877825012237,
+        "mad": 0.34007041185232545,
+        "max": 9.994877825012237,
+        "median": 3.9889526232666577,
+        "min": 3.3310692721704247,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 15301087,
+        "empirical_p95": 18762744,
+        "mad": 1344852.5,
+        "max": 18762744,
+        "median": 15677301.5,
+        "min": 6253203,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.005998,
+        "empirical_p95": 0.009463,
+        "mad": 0.0015500000000000002,
+        "max": 0.009463,
+        "median": 0.006162,
+        "min": 0.0,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.0056289999999999995,
+        "empirical_p95": 0.013935999999999999,
+        "mad": 0.002166,
+        "max": 0.013935999999999999,
+        "median": 0.0057795,
+        "min": 3.7999999999999995e-05,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 1,
+      "direction": "upload",
+      "payload_bytes": 65536,
+      "version": "candidate",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28872,
+        "mad": 0.0,
+        "max": 28872,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 10.623946954377882,
+        "empirical_p95": 18.747844935224695,
+        "mad": 3.6422842186091895,
+        "max": 18.747844935224695,
+        "median": 10.71013728960888,
+        "min": 6.352657031837382,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 11578011,
+        "empirical_p95": 19676806,
+        "mad": 4331783.0,
+        "max": 19676806,
+        "median": 11671941.5,
+        "min": 6667433,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.0037199999999999998,
+        "empirical_p95": 0.009335999999999999,
+        "mad": 0.003462,
+        "max": 0.011916999999999999,
+        "median": 0.0040514999999999995,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.00441,
+        "empirical_p95": 0.0077729999999999995,
+        "mad": 0.0018080000000000001,
+        "max": 0.009467,
+        "median": 0.0044399999999999995,
+        "min": 2.6e-05,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 2,
+      "direction": "upload",
+      "payload_bytes": 65536,
+      "version": "baseline",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28972,
+        "mad": 0.0,
+        "max": 28972,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 7.066050386479039,
+        "empirical_p95": 11.952072761924176,
+        "mad": 1.090412013068664,
+        "max": 11.952072761924176,
+        "median": 7.2359009887727606,
+        "min": 5.808179077777326,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 16878773,
+        "empirical_p95": 21521375,
+        "mad": 3059271.5,
+        "max": 21521375,
+        "median": 17284497.5,
+        "min": 10458437,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.006114,
+        "empirical_p95": 0.010461,
+        "mad": 0.0031000000000000003,
+        "max": 0.011786,
+        "median": 0.006153499999999999,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.003136,
+        "empirical_p95": 0.011241,
+        "mad": 0.0031814999999999994,
+        "max": 0.011493999999999999,
+        "median": 0.0035034999999999997,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 2,
+      "direction": "upload",
+      "payload_bytes": 65536,
+      "version": "candidate",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28872,
+        "mad": 0.0,
+        "max": 28872,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 5.999005796767313,
+        "empirical_p95": 9.951690513570922,
+        "mad": 2.2035417855153225,
+        "max": 9.951690513570922,
+        "median": 6.084533549767394,
+        "min": 3.7274791672680334,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 10129559,
+        "empirical_p95": 16767364,
+        "mad": 3867546.0,
+        "max": 16767364,
+        "median": 10273976.0,
+        "min": 6280340,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.003848,
+        "empirical_p95": 0.009452,
+        "mad": 0.0042120000000000005,
+        "max": 0.009452,
+        "median": 0.0042120000000000005,
+        "min": 0.0,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.004445,
+        "empirical_p95": 0.008466999999999999,
+        "mad": 0.0009614999999999997,
+        "max": 0.008466999999999999,
+        "median": 0.004484999999999999,
+        "min": 0.0,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 1,
+      "direction": "download",
+      "payload_bytes": 65536,
+      "version": "baseline",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 29164,
+        "mad": 0.0,
+        "max": 29164,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 4.021319815178854,
+        "empirical_p95": 5.5294922324789635,
+        "mad": 0.43254159118612434,
+        "max": 5.5294922324789635,
+        "median": 4.0217186067568615,
+        "min": 3.312189727315104,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 15539079,
+        "empirical_p95": 18869692,
+        "mad": 1874485.0,
+        "max": 18869692,
+        "median": 15540620.0,
+        "min": 11303027,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.007618,
+        "empirical_p95": 0.010513,
+        "mad": 0.0013815,
+        "max": 0.010513,
+        "median": 0.007717,
+        "min": 0.003283,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.003908,
+        "empirical_p95": 0.009849,
+        "mad": 0.000609,
+        "max": 0.009849,
+        "median": 0.0040160000000000005,
+        "min": 0.0028499999999999997,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 1,
+      "direction": "download",
+      "payload_bytes": 65536,
+      "version": "candidate",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28872,
+        "mad": 0.0,
+        "max": 28872,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 11.330357044930485,
+        "empirical_p95": 19.39889196632911,
+        "mad": 1.8149526702638648,
+        "max": 19.39889196632911,
+        "median": 11.34564010677597,
+        "min": 6.382090770894276,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 11002627,
+        "empirical_p95": 19586058,
+        "mad": 1640701.0,
+        "max": 19586058,
+        "median": 11017468.0,
+        "min": 6443667,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.004722,
+        "empirical_p95": 0.008485999999999999,
+        "mad": 0.002764,
+        "max": 0.009602,
+        "median": 0.004821,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.004066,
+        "empirical_p95": 0.007218,
+        "mad": 0.0018065000000000002,
+        "max": 0.011811,
+        "median": 0.004087,
+        "min": 9.999999999999999e-05,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 2,
+      "direction": "download",
+      "payload_bytes": 65536,
+      "version": "baseline",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 29164,
+        "mad": 0.0,
+        "max": 29164,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 7.2924830601452495,
+        "empirical_p95": 11.61956466975617,
+        "mad": 0.7376004690246205,
+        "max": 11.61956466975617,
+        "median": 7.496743718728872,
+        "min": 6.1210508816027165,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 16231649,
+        "empirical_p95": 20421330,
+        "mad": 1824128.5,
+        "max": 20421330,
+        "median": 16686293.5,
+        "min": 10757718,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.005320999999999999,
+        "empirical_p95": 0.009753,
+        "mad": 0.0020975,
+        "max": 0.011096,
+        "median": 0.005464999999999999,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.005320999999999999,
+        "empirical_p95": 0.008783,
+        "mad": 0.0018070000000000004,
+        "max": 0.009554,
+        "median": 0.005464999999999999,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 2,
+      "direction": "download",
+      "payload_bytes": 65536,
+      "version": "candidate",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28872,
+        "mad": 0.0,
+        "max": 28872,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 75.87095706209521,
+        "empirical_p95": 112.91785210892309,
+        "mad": 8.578433639978314,
+        "max": 112.91785210892309,
+        "median": 77.45532049613945,
+        "min": 58.332180181763434,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 25305229,
+        "empirical_p95": 34288403,
+        "mad": 2991101.0,
+        "max": 34288403,
+        "median": 25833661.5,
+        "min": 17713030,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.011238,
+        "empirical_p95": 0.020413999999999998,
+        "mad": 0.004556499999999999,
+        "max": 0.020413999999999998,
+        "median": 0.012553499999999999,
+        "min": 0.0043749999999999995,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.010402,
+        "empirical_p95": 0.021875,
+        "mad": 0.004132,
+        "max": 0.021875,
+        "median": 0.011007,
+        "min": 0.0045969999999999995,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 1,
+      "direction": "upload",
+      "payload_bytes": 2097275,
+      "version": "baseline",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 29164,
+        "mad": 0.0,
+        "max": 29164,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 77.0194431089554,
+        "empirical_p95": 101.54069844739254,
+        "mad": 5.674982217195662,
+        "max": 101.54069844739254,
+        "median": 79.06459694883893,
+        "min": 64.13183262768678,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 24659394,
+        "empirical_p95": 31187590,
+        "mad": 1865842.5,
+        "max": 31187590,
+        "median": 25314193.0,
+        "min": 19697691,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.012379,
+        "empirical_p95": 0.018459,
+        "mad": 0.0035214999999999995,
+        "max": 0.018459,
+        "median": 0.012815,
+        "min": 0.0070739999999999996,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.009835,
+        "empirical_p95": 0.015905,
+        "mad": 0.0015260000000000004,
+        "max": 0.015905,
+        "median": 0.0098865,
+        "min": 0.004614,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 1,
+      "direction": "upload",
+      "payload_bytes": 2097275,
+      "version": "candidate",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28872,
+        "mad": 0.0,
+        "max": 28872,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 151.7087146532063,
+        "empirical_p95": 207.21108240160737,
+        "mad": 16.858128230839156,
+        "max": 207.21108240160737,
+        "median": 163.46615007330297,
+        "min": 124.96369951459873,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 22829316,
+        "empirical_p95": 32011173,
+        "mad": 2687260.5,
+        "max": 32011173,
+        "median": 24598589.5,
+        "min": 19305119,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.008983,
+        "empirical_p95": 0.017039,
+        "mad": 0.003431,
+        "max": 0.017636,
+        "median": 0.009032499999999999,
+        "min": 0.003777,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.007344,
+        "empirical_p95": 0.012393,
+        "mad": 0.0029915,
+        "max": 0.013623,
+        "median": 0.0075295,
+        "min": 9.7e-05,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 2,
+      "direction": "upload",
+      "payload_bytes": 2097275,
+      "version": "baseline",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 29356,
+        "mad": 0.0,
+        "max": 29356,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 148.90790105820912,
+        "empirical_p95": 259.9240730859622,
+        "mad": 12.797375708775633,
+        "max": 259.9240730859622,
+        "median": 149.33222999382957,
+        "min": 130.22905667251902,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 26711582,
+        "empirical_p95": 30716913,
+        "mad": 2314879.0,
+        "max": 30716913,
+        "median": 26787699.5,
+        "min": 15390012,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.00845,
+        "empirical_p95": 0.015217,
+        "mad": 0.0033005,
+        "max": 0.016607999999999998,
+        "median": 0.009028,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.007065,
+        "empirical_p95": 0.012808,
+        "mad": 0.0021694999999999996,
+        "max": 0.01747,
+        "median": 0.007395,
+        "min": 3.7999999999999995e-05,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 2,
+      "direction": "upload",
+      "payload_bytes": 2097275,
+      "version": "candidate",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28872,
+        "mad": 0.0,
+        "max": 28872,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 80.04335622042544,
+        "empirical_p95": 159.28694776092064,
+        "mad": 10.234034196030578,
+        "max": 159.28694776092064,
+        "median": 80.50991538694166,
+        "min": 61.093083658739324,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 24699980,
+        "empirical_p95": 32738850,
+        "mad": 2885183.0,
+        "max": 32738850,
+        "median": 24843952.0,
+        "min": 12556693,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.009407,
+        "empirical_p95": 0.016538,
+        "mad": 0.0045105,
+        "max": 0.016538,
+        "median": 0.010164,
+        "min": 0.0030499999999999998,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.006442,
+        "empirical_p95": 0.018137,
+        "mad": 0.0023955,
+        "max": 0.018137,
+        "median": 0.006861,
+        "min": 9.499999999999999e-05,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 1,
+      "direction": "download",
+      "payload_bytes": 2097275,
+      "version": "baseline",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 29356,
+        "mad": 0.0,
+        "max": 29356,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 79.108853922753,
+        "empirical_p95": 173.09087221960257,
+        "mad": 15.366258850801898,
+        "max": 173.09087221960257,
+        "median": 83.58239448237305,
+        "min": 66.56318590599606,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 22714168,
+        "empirical_p95": 30048401,
+        "mad": 4804942.0,
+        "max": 30048401,
+        "median": 23998635.5,
+        "min": 11555302,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.0061519999999999995,
+        "empirical_p95": 0.018699,
+        "mad": 0.00444,
+        "max": 0.018699,
+        "median": 0.008060999999999999,
+        "min": 0.0,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.006499,
+        "empirical_p95": 0.014626,
+        "mad": 0.0024920000000000003,
+        "max": 0.014626,
+        "median": 0.00682,
+        "min": 9.3e-05,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 1,
+      "direction": "download",
+      "payload_bytes": 2097275,
+      "version": "candidate",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28872,
+        "mad": 0.0,
+        "max": 28872,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 149.50590649670968,
+        "empirical_p95": 234.576439543834,
+        "mad": 14.115909947288102,
+        "max": 234.576439543834,
+        "median": 154.92173800137545,
+        "min": 140.63297806306366,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 24948829,
+        "empirical_p95": 28444499,
+        "mad": 2557027.0,
+        "max": 28444499,
+        "median": 25852597.0,
+        "min": 17053011,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.008372,
+        "empirical_p95": 0.012669,
+        "mad": 0.0023235,
+        "max": 0.013914999999999999,
+        "median": 0.0085755,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.004638,
+        "empirical_p95": 0.011427999999999999,
+        "mad": 0.0037289999999999997,
+        "max": 0.01201,
+        "median": 0.0050725,
+        "min": 2.9e-05,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 2,
+      "direction": "download",
+      "payload_bytes": 2097275,
+      "version": "baseline",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 29356,
+        "mad": 0.0,
+        "max": 29356,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "batch_mib_per_second": {
+        "empirical_p50": 165.33292580668896,
+        "empirical_p95": 276.5835365618075,
+        "mad": 32.75354304562258,
+        "max": 276.5835365618075,
+        "median": 179.936851231666,
+        "min": 138.1109628842975,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "batch_wall_ns": {
+        "empirical_p50": 20562448,
+        "empirical_p95": 28963918,
+        "mad": 4138343.0,
+        "max": 28963918,
+        "median": 22378737.5,
+        "min": 14463025,
+        "samples": 12,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_system_seconds": {
+        "empirical_p50": 0.006621999999999999,
+        "empirical_p95": 0.012799,
+        "mad": 0.0023734999999999997,
+        "max": 0.015106999999999999,
+        "median": 0.006810999999999999,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "client_user_seconds": {
+        "empirical_p50": 0.006547,
+        "empirical_p95": 0.012849,
+        "mad": 0.0025259999999999996,
+        "max": 0.015057999999999998,
+        "median": 0.006559,
+        "min": 0.0,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "concurrency": 2,
+      "direction": "download",
+      "payload_bytes": 2097275,
+      "version": "candidate",
+      "workload": "copy",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28872,
+        "mad": 0.0,
+        "max": 28872,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 24,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "system_seconds": {
+        "empirical_p50": 0.004379,
+        "empirical_p95": 0.009309,
+        "mad": 0.0042245,
+        "max": 0.012588,
+        "median": 0.004632,
+        "min": 0.0,
+        "samples": 40,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "user_seconds": {
+        "empirical_p50": 0.004379,
+        "empirical_p95": 0.011181,
+        "mad": 0.0012354999999999996,
+        "max": 0.012052,
+        "median": 0.0043875,
+        "min": 3.7999999999999995e-05,
+        "samples": 40,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "version": "baseline",
+      "wall_ns": {
+        "empirical_p50": 15623444,
+        "empirical_p95": 19335682,
+        "mad": 3036106.0,
+        "max": 20941803,
+        "median": 15684222.0,
+        "min": 6205026,
+        "samples": 40,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "workload": "exec",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 29548,
+        "mad": 0.0,
+        "max": 29548,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 40,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    },
+    {
+      "system_seconds": {
+        "empirical_p50": 0.004253,
+        "empirical_p95": 0.010995999999999999,
+        "mad": 0.0037679999999999996,
+        "max": 0.011167,
+        "median": 0.004559,
+        "min": 0.0,
+        "samples": 40,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "user_seconds": {
+        "empirical_p50": 0.004281,
+        "empirical_p95": 0.011384,
+        "mad": 0.002646,
+        "max": 0.013805,
+        "median": 0.0043215,
+        "min": 0.0,
+        "samples": 40,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "version": "candidate",
+      "wall_ns": {
+        "empirical_p50": 14831745,
+        "empirical_p95": 17763515,
+        "mad": 2330747.5,
+        "max": 19076241,
+        "median": 14971535.5,
+        "min": 5762135,
+        "samples": 40,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      },
+      "workload": "exec",
+      "wait4_fork_exec_peak_rss_kib": {
+        "empirical_p50": 28872,
+        "empirical_p95": 28972,
+        "mad": 0.0,
+        "max": 28972,
+        "median": 28872.0,
+        "min": 28872,
+        "samples": 40,
+        "tail_scope": "nearest-rank empirical samples; no stable p99 or confidence interval"
+      }
+    }
+  ],
+  "memory_diagnostic": {
+    "raw_log_sha256": "18fe11c1c03d6e63c15bf9735ac9235396dceabb443a34c8bf4920a8f44df125",
+    "measured_clients": [
+      {
+        "version": "baseline",
+        "measured_clients": 28,
+        "sampled_clients": 28,
+        "max_observed_VmRSS_KiB": {
+          "min": 7348,
+          "median": 8062.0,
+          "max": 14308
+        },
+        "max_observed_VmHWM_KiB": {
+          "min": 7348,
+          "median": 8062.0,
+          "max": 14308
+        },
+        "wait4_ru_maxrss_KiB": [
+          30352
+        ]
+      },
+      {
+        "version": "candidate",
+        "measured_clients": 28,
+        "sampled_clients": 28,
+        "max_observed_VmRSS_KiB": {
+          "min": 7388,
+          "median": 8320.0,
+          "max": 14248
+        },
+        "max_observed_VmHWM_KiB": {
+          "min": 7388,
+          "median": 8320.0,
+          "max": 14248
+        },
+        "wait4_ru_maxrss_KiB": [
+          30352
+        ]
+      }
+    ],
+    "sample_interval_seconds": 0.002,
+    "timing_compared": false,
+    "limit": "Separate reduced diagnostic; sample by owned PID birth/executable; can miss final HWM peak. wait4 RSS includes launcher/fork lifetime and is not steady-state resident memory."
+  },
+  "limitations": [
+    "Mixed small/large payload outcomes and overlapping empirical ranges; no general speed or percentage-improvement claim.",
+    "Both versions rebuilt with the same toolchain; dependency changes are part of the full-version comparison, not causal attribution to one backend change.",
+    "Independent concurrent connections do not measure channel fairness within one mux.",
+    "No WAN/disk/NIC, final immutable candidate, hardware-counter, allocation, memory-copy count or aggregate-RSS result. Syscall counts come from a separate instrumented diagnostic.",
+    "No kernel bottleneck, kernel implementation, independent certification or deployment qualification is established."
+  ],
+  "server_lifetime_resources": [
+    {
+      "version": "baseline",
+      "resources": {
+        "block_input_ops": 0,
+        "block_output_ops": 0,
+        "involuntary_context_switches": 258,
+        "major_faults": 0,
+        "minor_faults": 23919,
+        "peak_rss_kib": 28872,
+        "system_seconds": 0.06700099999999999,
+        "user_seconds": 0.27674699999999997,
+        "voluntary_context_switches": 1365
+      },
+      "scope": "Whole owned server lifetime, includes setup/warmup/cleanup; launcher fork/exec floor can affect wait4 peak RSS."
+    },
+    {
+      "version": "candidate",
+      "resources": {
+        "block_input_ops": 0,
+        "block_output_ops": 0,
+        "involuntary_context_switches": 230,
+        "major_faults": 0,
+        "minor_faults": 25119,
+        "peak_rss_kib": 28872,
+        "system_seconds": 0.105331,
+        "user_seconds": 0.309853,
+        "voluntary_context_switches": 1351
+      },
+      "scope": "Whole owned server lifetime, includes setup/warmup/cleanup; launcher fork/exec floor can affect wait4 peak RSS."
+    },
+    {
+      "version": "candidate",
+      "resources": {
+        "block_input_ops": 0,
+        "block_output_ops": 0,
+        "involuntary_context_switches": 262,
+        "major_faults": 0,
+        "minor_faults": 23172,
+        "peak_rss_kib": 28872,
+        "system_seconds": 0.100244,
+        "user_seconds": 0.280516,
+        "voluntary_context_switches": 1400
+      },
+      "scope": "Whole owned server lifetime, includes setup/warmup/cleanup; launcher fork/exec floor can affect wait4 peak RSS."
+    },
+    {
+      "version": "baseline",
+      "resources": {
+        "block_input_ops": 0,
+        "block_output_ops": 0,
+        "involuntary_context_switches": 236,
+        "major_faults": 0,
+        "minor_faults": 22375,
+        "peak_rss_kib": 28872,
+        "system_seconds": 0.116062,
+        "user_seconds": 0.271557,
+        "voluntary_context_switches": 1401
+      },
+      "scope": "Whole owned server lifetime, includes setup/warmup/cleanup; launcher fork/exec floor can affect wait4 peak RSS."
+    },
+    {
+      "version": "baseline",
+      "resources": {
+        "block_input_ops": 0,
+        "block_output_ops": 0,
+        "involuntary_context_switches": 234,
+        "major_faults": 0,
+        "minor_faults": 20048,
+        "peak_rss_kib": 28872,
+        "system_seconds": 0.09587799999999999,
+        "user_seconds": 0.278034,
+        "voluntary_context_switches": 1426
+      },
+      "scope": "Whole owned server lifetime, includes setup/warmup/cleanup; launcher fork/exec floor can affect wait4 peak RSS."
+    },
+    {
+      "version": "candidate",
+      "resources": {
+        "block_input_ops": 0,
+        "block_output_ops": 8,
+        "involuntary_context_switches": 210,
+        "major_faults": 0,
+        "minor_faults": 23220,
+        "peak_rss_kib": 28872,
+        "system_seconds": 0.09129999999999999,
+        "user_seconds": 0.224024,
+        "voluntary_context_switches": 1369
+      },
+      "scope": "Whole owned server lifetime, includes setup/warmup/cleanup; launcher fork/exec floor can affect wait4 peak RSS."
+    },
+    {
+      "version": "candidate",
+      "resources": {
+        "block_input_ops": 0,
+        "block_output_ops": 0,
+        "involuntary_context_switches": 265,
+        "major_faults": 0,
+        "minor_faults": 23911,
+        "peak_rss_kib": 28872,
+        "system_seconds": 0.13111399999999998,
+        "user_seconds": 0.29123499999999997,
+        "voluntary_context_switches": 1370
+      },
+      "scope": "Whole owned server lifetime, includes setup/warmup/cleanup; launcher fork/exec floor can affect wait4 peak RSS."
+    },
+    {
+      "version": "baseline",
+      "resources": {
+        "block_input_ops": 0,
+        "block_output_ops": 0,
+        "involuntary_context_switches": 241,
+        "major_faults": 0,
+        "minor_faults": 20372,
+        "peak_rss_kib": 28972,
+        "system_seconds": 0.059810999999999996,
+        "user_seconds": 0.276401,
+        "voluntary_context_switches": 1411
+      },
+      "scope": "Whole owned server lifetime, includes setup/warmup/cleanup; launcher fork/exec floor can affect wait4 peak RSS."
+    }
+  ],
+  "syscall_diagnostic": {
+    "raw_log_sha256": "3558ba86ac07145535a70ae2430e6f7647929b5ac4ba3498d30a28b2001b6fb8",
+    "tool": "Guix strace7.0",
+    "privilege_changes": false,
+    "observations": {
+      "baseline": {
+        "clients": 28,
+        "median_calls": {
+          "read": 13.0,
+          "write": 5.0,
+          "writev": 0.0,
+          "recvfrom": 12.0,
+          "sendto": 4.0,
+          "futex": 49.0,
+          "mmap": 30.5,
+          "clone3": 3.0,
+          "fsync": 0.0,
+          "rename": 0.0
+        },
+        "total_calls": 9268
+      },
+      "candidate": {
+        "clients": 28,
+        "median_calls": {
+          "read": 13.0,
+          "write": 5.0,
+          "writev": 0.0,
+          "recvfrom": 12.5,
+          "sendto": 4.0,
+          "futex": 46.5,
+          "mmap": 31.0,
+          "clone3": 4.0,
+          "fsync": 0.0,
+          "rename": 0.0
+        },
+        "total_calls": 9295
+      }
+    },
+    "timing_compared": false,
+    "limitations": [
+      "Two measuredgroups/copycell/version andfourmarkerexecs; client startup+handshake+operation,threads/children included.",
+      "Counts are instrumented and scheduling-dependent, not transport-only. All reused fixture timing/CPU/RSS distributions are excluded from comparison.",
+      "Stock rootless capabilities/seccomp unchanged; no raw syscallargs/buffers/session material logged; no kernelAPI or allocation/copy/performance claim."
+    ]
+  }
+}

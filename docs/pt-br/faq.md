@@ -1,322 +1,195 @@
-> Tradução para pt-BR de `docs/en/faq.md`. Em caso de divergência, a versão em inglês prevalece.
-
 # Perguntas frequentes
 
-As respostas refletem o Evelin v4.4.0 (2026-09-06). Toda resposta abaixo se
-baseia em um arquivo deste repositório — a fonte é indicada ao final de cada
-resposta. Quando a resposta honesta é "não" ou "ainda não", é isso que você vai
-ler.
+Estas respostas descrevem a **4.5.0 em desenvolvimento (NÃO LANÇADA)** em
+2026-09-06. O download estável publicado continua sendo a **4.4.0**. Consulte a
+[política de segurança](SECURITY.md) para os limites das garantias.
 
 ## Geral
 
 ### O que é o Evelin?
 
-Um túnel seguro pós-quântico escrito em Rust. O handshake usa ML-KEM-1024
-(FIPS 203) para encapsulamento de chaves e ML-DSA-87 (FIPS 204) para assinaturas
-— ambos na categoria de segurança 5 do NIST — e a camada de registro é
-ChaCha20-Poly1305 com um KDF HKDF-SHA-512. O formato da toolchain é
-deliberadamente inspirado no OpenSSH (`evelin-server` ≈ `sshd`, `evelin-client` ≈
-`ssh`, `evelin-keygen` ≈ `ssh-keygen`, `evelin-agent` ≈ `ssh-agent`), de modo
-que operadores não precisam reaprender nada. (Fonte: `README.md`.)
+Um túnel de acesso remoto autenticado escrito em Rust. O transporte usa
+encapsulamento ML-KEM-1024, assinaturas ML-DSA-87, registros ChaCha20-Poly1305
+e derivação de chaves HKDF-SHA-512. O workspace contém 21 crates, incluindo o
+comando de diagnóstico Linux. Veja [arquitetura](architecture.md).
 
-### Por que não simplesmente usar o OpenSSH?
+### É compatível com SSH? Devo substituir o OpenSSH?
 
-Para a maioria dos usuários, você deveria — o próprio documento de comparação do
-projeto diz isso. O OpenSSH é o padrão certo para acesso remoto de propósito
-geral: ~30 anos de implantação, múltiplas implementações interoperáveis, um
-ecossistema de ferramentas enorme e (desde a 10.0) troca de chaves híbrida
-pós-quântica por padrão. O Evelin é para o caso mais restrito em que você
-especificamente deseja *autenticação* pós-quântica (não apenas troca de chaves
-PQ — o OpenSSH não fornece nenhuma assinatura PQ até a 10.2), uma implementação
-com segurança de memória e uma base de código pequena o bastante para de fato
-ser lida — e você aceita as concessões de maturidade de um transporte jovem, de
-implementação única, sem nenhuma auditoria externa concluída. (Fonte:
-`COMPARISON.md`.)
+O Evelin usa protocolo e identidades próprios. Clientes SSH, chaves SSH e SFTP
+não são intercambiáveis com o Evelin. Nomes de comandos semelhantes não indicam
+interoperabilidade ou igual maturidade operacional. Avalie os recursos e as
+garantias necessários e preserve um caminho independente de recuperação.
+O projeto não possui medição atual comparável que comprove ser mais rápido que
+o OpenSSH. Veja a [comparação](../../COMPARISON.md).
 
-### O Evelin é compatível no nível de fio (wire-compatible) com o SSH?
+### Por que autenticação pós-quântica?
 
-Não, e nunca será — isso é uma decisão de design, não uma lacuna do roadmap.
-Apenas o formato da toolchain voltada ao usuário é emprestado do OpenSSH; o
-protocolo de fio é próprio do Evelin. (Fonte: `README.md`.)
+O ML-DSA autentica os pares com assinaturas pós-quânticas, além de usar ML-KEM
+para estabelecer chaves. O Evelin usa ML-KEM puro, sem uma alternativa clássica
+híbrida. Uma quebra desse esquema de estabelecimento de chaves representa,
+portanto, um risco relevante; escolher algoritmos não comprova a segurança da
+implementação. Veja o [modelo de ameaças](../THREAT-MODEL.md).
 
-### Por que pós-quântico agora, se os computadores quânticos ainda não conseguem quebrar nada?
-
-Por causa do "colher agora, decifrar depois" (harvest now, decrypt later): um
-adversário que grava seu tráfego hoje pode decifrá-lo daqui a anos, assim que um
-computador quântico suficientemente grande existir. A troca de chaves clássica
-gravada hoje é quebrável retroativamente; o acordo de chaves ML-KEM-1024 não é —
-um futuro computador quântico executando o algoritmo de Shor não consegue
-recuperar as chaves de sessão a partir de uma transcrição gravada. Se você grava
-tráfego hoje e precisa que ele permaneça confidencial daqui a dez ou vinte anos,
-os padrões clássicos do SSH não bastam. Esse caso é exatamente para o que o
-Evelin serve. (Fontes: `README.md`, `docs/THREAT-MODEL.md` §1.1 e §1.6.)
-
-### Por que pós-quântico puro em vez de um híbrido, como o OpenSSH usa?
-
-A KEX híbrida do OpenSSH mantém um respaldo (backstop) X25519: se o ML-KEM cair
-por criptanálise, as sessões ainda se apoiam em um problema difícil clássico. O
-ML-KEM-1024 puro do Evelin não tem respaldo clássico. Essa é uma posição de
-design deliberada (e em uma categoria mais alta do que o ML-KEM-768 do OpenSSH),
-mas o próprio documento de comparação do projeto chama isso pelo que é: uma
-concessão real de ponto único de falha, não uma vitória absoluta. (Fonte:
-`COMPARISON.md`.)
-
-## Protocolo
-
-### Por que o handshake tem ~17,6 KB — tão maior que o do SSH?
-
-O handshake tem 3 mensagens totalizando 17.662 bytes (1,5 RTT): HelloClient
-4.200 B, HelloServer 8.827 B, Finish 4.635 B. O grosso é material de chave
-pós-quântica — só uma assinatura ML-DSA-87 tem 4.627 bytes e uma chave pública
-tem 2.592 bytes. Um handshake padrão do OpenSSH 10.2 fica na ordem de 3–4 KB
-(estimado a partir dos tamanhos de objeto dos algoritmos, não capturado em
-pacotes), de modo que o do Evelin é cerca de 4–5× maior no fio. Esse é o preço
-das assinaturas PQ na categoria 5; em qualquer enlace onde 17 KB importam (alta
-latência, restrito), o SSH vence essa dimensão sem discussão. (Fonte:
-`COMPARISON.md`.)
+## Protocolo e confiança
 
 ### O que são os protocolos v1 e v2?
 
-O v1 é o protocolo de fio original. O v2, que atingiu GA na v4.0.0, adiciona
-negociação de capacidades opt-in, vinculada à transcrição e resistente a
-downgrade: o bloco de capacidades vive no corpo do handshake assinado, de modo
-que remover, alterar ou injetá-lo — ou reescrever a versão — quebra a assinatura
-ML-DSA-87 e aborta o handshake. O v2 atualmente negocia o tamanho do frame de
-registro (a camada de registro o limita ao intervalo [16 KiB, 1 MiB]; o v1 é
-fixo em 16 KiB); uma capacidade `REKEY` é negociada, mas reservada para uma
-futura rechaveação (rekey) assimétrica ML-KEM. O v2 é estritamente opt-in:
-defina `max_protocol_version = 2` em ambas as pontas. Com o padrão (`1`, ou não
-definido), as implantações são idênticas byte a byte ao v1 no fio. Atualize os
-servidores primeiro — um servidor com suporte a v2 ainda aceita clientes v1, mas
-um cliente v2 contra um servidor somente v1 é rejeitado. Nenhum formato de
-chave, identidade ou ticket mudou. (Fontes: `CHANGELOG.md` v4.0.0, `README.md`,
-`SECURITY.md`.)
+O padrão é v1. Defina `max_protocol_version = 2` nos dois pares para habilitar
+negociação de capacidades vinculada ao transcript. A v2 negocia frames entre
+16 KiB e 1 MiB; o padrão de compilação da v1 distribuída é 1 MiB.
+`max_frame_kib` ajusta a oferta v2 e deve ser potência de dois nesse intervalo.
+Atualize o servidor primeiro: um servidor v2 aceita clientes v1, enquanto um
+cliente v2 exige servidor v2. `REKEY` é reservado; negociar seu bit não executa
+rekey assimétrico. Veja [extensões](extensions.md).
 
-### O Evelin tem sigilo futuro (forward secrecy)?
+### O que ratcheting e retomada oferecem?
 
-A camada de registro executa um ratchet de chaves HKDF unidirecional sempre
-ativo: quando uma direção ultrapassa 1 GiB desde o último ratchet, uma nova
-chave ChaCha20-Poly1305 é derivada e os bytes da chave antiga são zerados, de
-modo que um comprometimento de chave no meio da sessão não expõe o tráfego
-anterior ao último ponto de ratchet. A ressalva declarada: este é um ratchet
-simétrico unidirecional, não uma rechaveação ML-KEM completa — o PFS vale para
-frente a partir de cada ponto de ratchet, não para trás. A capacidade `REKEY` do
-v2 está reservada para uma futura rechaveação assimétrica ML-KEM. (Fontes:
-`docs/THREAT-MODEL.md` §3.5, `CHANGELOG.md` v4.0.0.)
+A camada de registros deriva e substitui chaves direcionais com um ratchet
+HKDF unidirecional após seu limite de bytes. Isso não adiciona entropia nova de
+ML-KEM nem recupera a segurança após o comprometimento de uma chave direcional
+atual. Primitivas de tickets e retomada também existem na árvore; sua existência
+não comprova um fluxo completo de reconexão em produção. O fluxo de conexão
+distribuído continua realizando seu handshake autenticado. Dados de aplicação
+0-RTT não estão habilitados. Veja [arquitetura](architecture.md) e a
+[avaliação de 0-RTT](../THREAT_MODEL_0RTT.md).
 
-### Qual é a história de retomada de sessão / 0-RTT?
+### Existe confiança automática no primeiro uso?
 
-O Evelin tem tickets de retomada de sessão: uma reconexão a quente apresenta um
-ticket e pula o encapsulamento ML-KEM, mas o handshake retomado ainda exige uma
-troca de confirmação do servidor antes que o cliente possa enviar bytes de
-aplicação. Os tickets são selados com XChaCha20-Poly1305 sob um keyring rotativo
-do lado do servidor (keyring de N gerações desde a v1.9, padrão de 4 gerações
-com rotação de 24 horas), e o `max_age_secs` padrão do ticket é 172800 (48
-horas, reduzido de 7 dias na v1.8).
+Não. Verifique a fingerprint do servidor independentemente e fixe-a na
+configuração do cliente ou no known-hosts antes de conectar. `evelin-keyscan`
+apenas informa a identidade observada na rede; não autentica essa observação.
+O servidor autoriza fingerprints de clientes por `authorized_keys`. A fingerprint
+é o SHA-256 da chave pública ML-DSA-87 codificada, com 64 caracteres hexadecimais.
+Veja [primeiros passos](getting-started.md).
 
-Dados de aplicação em 0-RTT verdadeiro — enviar bytes da aplicação no primeiro
-voo (first flight) — foram explicitamente avaliados e rejeitados. O
-`docs/THREAT_MODEL_0RTT.md` enumera oito ameaças (replay dentro da janela,
-replay entre reinícios, perda de sigilo futuro, reutilização de ticket entre
-modos, vazamento de identidade de protocolo, amplificação, DoS por tempestade de
-replays e efeitos colaterais antes da confirmação de identidade) e audita cada
-protocolo de aplicação embutido contra elas: zero dos cinco se qualificam em uma
-configuração padrão. A decisão foi NO-GO; o próprio modelo de ameaças foi
-publicado em vez do recurso. (Fontes: `docs/THREAT_MODEL_0RTT.md`,
-`CHANGELOG.md` v1.8.0, v1.9.0.)
+### O exec interpreta argumentos entre aspas? O stderr é separado?
 
-### Existe confiança no primeiro uso (trust-on-first-use), como o prompt de chave de host do SSH?
+O servidor separa por espaços em branco e compara o `argv[0]` resultante com
+uma lista exata de executáveis autorizados. Não interpreta aspas, escapes,
+pipelines nem substituições de shell. O stdout e o stderr remotos compartilham
+o canal e saem pelo stdout do cliente. Os logs próprios do cliente usam stderr.
+Por exemplo, aspas dentro da string de comando remoto não preservam um argumento
+que contém espaços. Veja `crates/evelin-session/src/exec.rs`.
 
-Não. Não há confiança automática no primeiro uso: o cliente se recusa a conectar
-a menos que a impressão digital de identidade do servidor corresponda ao que
-está fixado (pinned) em `client.toml` ou `known_hosts`, e espera-se que você
-obtenha a impressão digital do servidor por um canal externo (telefone, papel,
-e-mail assinado) e a adicione com o subcomando `trust` do cliente. Do lado do
-servidor, os clientes são verificados contra `authorized_keys`. As impressões
-digitais são SHA-256 da chave pública ML-DSA-87 codificada, representado como
-64 caracteres hexadecimais. (Fontes: `docs/THREAT-MODEL.md` §1.3, `README.md`.)
+### O que acontece quando uma sessão é cancelada?
 
-## Postura de segurança
+Na 4.5.0, cancelar send/flush de registros inutiliza o remetente; novos envios
+e flushes falham, e o transporte deve ser descartado. Essa proteção não fecha
+o socket por si só nem retoma um registro parcialmente escrito. Fechar o shell
+remoto interrompe o encaminhamento assíncrono da entrada e restaura o terminal;
+o CLI pode sair mesmo se sua thread dedicada de leitura de stdin continuar
+bloqueada. O mux encerra canais pendentes. No Linux, a limpeza
+PTY do servidor usa pidfds para os membros daquela sessão PTY, incluindo jobs
+em grupos de processos separados. Ela não promete terminar descendentes
+arbitrários que criem outra sessão deliberadamente. A limpeza do encaminhamento
+de agente também revoga conexões encaminhadas já estabelecidas.
 
-### O Evelin foi auditado por terceiros?
+## Segurança
 
-Não. O Evelin é autopublicado; não houve nenhuma auditoria criptográfica paga de
-terceiros. O autor recebe bem a revisão da comunidade e pretende encomendar uma
-auditoria paga depois de acumular experiência operacional. O próprio documento
-de comparação do projeto é direto sobre o que isso significa: um transporte
-jovem, de implementação única, sem nenhuma auditoria externa concluída carrega
-um risco que nenhuma lista de recursos compensa — as mitigações (base de código
-pequena e auditável, segurança de memória, lemas centrais verificados por
-máquina, artefatos reprodutíveis) reduzem esse risco, mas não o eliminam.
-(Fontes: `SECURITY.md`, `COMPARISON.md`, `docs/THREAT-MODEL.md` §6.)
+### A implementação completa foi auditada ou certificada por terceiros?
+
+As evidências verificadas no repositório não estabelecem auditoria independente
+concluída ou certificação da implementação atual completa. Revisões internas,
+testes, padrões dos primitivos e diagnósticos são evidências distintas e de
+escopo mais restrito. Consulte [SECURITY.md](SECURITY.md).
 
 ### O Evelin é formalmente verificado?
 
-Parcialmente, e o projeto se recusa a arredondar isso para cima. Para o handshake
-primário, 5 lemas Tamarin e 8 consultas ProVerif foram verificados por máquina
-na cerimônia de prova v0.1 (sigilo central, autenticação mútua, sigilo futuro
-perfeito). Lemas adicionais — incluindo os modelos de negociação v2 adicionados
-na v4.0.0 — estão DECLARADOS, mas não verificados por máquina. Nas próprias
-palavras do README: **não** "totalmente verificado formalmente". O status por
-lema fica em `verification/VERIFICATION_STATUS.md`. (Fontes: `README.md`,
-`COMPARISON.md`, `CHANGELOG.md` v4.0.0.)
+O repositório inclui modelos formais e documentos de status. Uma asserção de
+modelo não prova todo o código de produção, e afirmações históricas exigem as
+versões de ferramentas, entradas e recibos de verificação correspondentes.
+Não deduza resultados atuais verificados por máquina a partir de uma contagem
+de lemas ou de notas antigas. Veja o
+[status de verificação](../../verification/VERIFICATION_STATUS.pt-BR.md).
 
-### Contra o que o Evelin *não* protege?
+### Contra o que o Evelin não protege?
 
-O modelo de ameaças é explícito sobre suas lacunas:
+Endpoints comprometidos podem expor texto claro e chaves de assinatura. O
+protocolo não oculta tamanhos ou horários do tráfego com preenchimento ou tráfego
+de cobertura. Limites de taxa não eliminam negação de serviço. Segurança de
+memória e bibliotecas criptográficas não comprovam resistência a canais laterais
+no programa completo. Plataforma e configuração afetam o sandbox. Veja o
+[modelo de ameaças](../THREAT-MODEL.md) e [integração Linux](linux-integration.md).
 
-- **Análise de tráfego.** Os registros revelam o comprimento e o tempo do texto
-  plano; não há preenchimento (padding) nem tráfego de cobertura. Se isso está
-  no seu modelo de ameaças, execute o Evelin dentro de uma sobreposição
-  (overlay) que resista a isso.
-- **Comprometimento de endpoint.** Um laptop com keylogger derrota tudo.
-- **Um atacante root que permaneça residente** pode assinar handshakes com a
-  identidade do servidor até você rotacionar a chave (chaves protegidas por
-  frase-senha protegem apenas a cópia em repouso).
-- **Negação de serviço** por um atacante determinado; existe `[limits]
-  max_connections` e limites por frame, mas o listener pode ser saturado.
-- **Canais laterais de hardware** — as primitivas vêm de implementações de
-  biblioteca em tempo constante, mas o próprio Evelin não foi auditado contra
-  vazamento por canal lateral.
+### Como reportar uma vulnerabilidade?
 
-(Fonte: `docs/THREAT-MODEL.md` §2.)
+Siga [SECURITY.md](SECURITY.md); o contato do projeto é `sac@securityops.co`.
+Não use documentação antiga como garantia de prazos de resposta, recompensas,
+janelas de divulgação ou fingerprint de uma chave de assinatura.
 
-### Como reporto uma vulnerabilidade?
+## Plataformas e instalação
 
-Envie e-mail para `sac@securityops.co` com o prefixo de assunto `[SECURITY]`. Não
-abra issues públicas — não há rastreador público de issues; o repositório
-primário é uma instância privada do Forgejo com mirrors públicos somente
-leitura. E-mail em texto plano é aceitável para o contato inicial; uma chave PGP
-temporária para detalhes de exploit será fornecida em até 72 horas (uma
-impressão digital de chave está publicada em
-`https://securityops.co/.well-known/pgp/security.asc`). A janela de divulgação
-padrão é de 90 dias a partir do reconhecimento. Não há recompensa monetária; os
-reportadores são creditados no CHANGELOG com a permissão deles. (Fonte:
-`SECURITY.md`.)
+### Quais plataformas possuem artefatos publicados?
 
-## Desempenho e plataformas
+A estável 4.4.0 fornece artefatos Linux, Android, FreeBSD, macOS e Windows com
+conjuntos de comandos e limites de validação diferentes. Compilar para outra
+plataforma não comprova execução testada nem sandbox equivalente. Exportações
+fixas são específicas do Linux. Veja a [matriz de plataformas](PLATFORM_BUILDS.md)
+para disponibilidade exata e status dos builds da 4.5.0 em desenvolvimento.
 
-### O desempenho é comparável ao do OpenSSH?
+### O Evelin já foi aceito nos repositórios das distribuições?
 
-Desconhecido, e o projeto se recusa a chutar. O OpenSSH não foi avaliado no mesmo
-hardware, então nenhuma afirmação comparativa de vazão ou latência é feita — o
-documento de comparação chama supor que o Evelin é mais rápido de "exatamente o
-tipo de afirmação que este projeto recusa". O que foi medido para o próprio
-Evelin (container de 1 core, loopback; métodos em `docs/BENCHMARKS.md`): teto
-AEAD de 1,13 GiB/s ao selar (seal) / 924 MiB/s ao abrir (open) em blocos de
-1 MiB; cópia de arquivo em massa de ~50–75 MiB/s em núcleo único; e, para os
-binários v4.1.1 em execução, uma mediana de conexão completa + handshake + exec
-+ encerramento de 11,7 ms sobre loopback. (Fonte: `COMPARISON.md`.)
+As receitas nativas do projeto são trabalho local de desenvolvimento. Compilar
+um pacote, publicar um canal do projeto ou enviar um fork não comprova aceitação
+oficial. Consulte os status e requisitos de revisão humana na
+[documentação de empacotamento](../../packaging/README.pt-BR.md). A receita Guix
+`evelin-bin` instala o arquivo estável pré-compilado; a nova [receita de fonte e
+serviço Shepherd](../../packaging/guix/README.pt-BR.md) é separada.
 
-### Quais plataformas são suportadas?
+### O pacote Guix de fonte suporta todas as operações de exportação fixa?
 
-Somente Linux, no lançamento atual. O lançamento v4.0.0 empacotou 3× `.deb`
-Debian (musl-static amd64), 3× RPM (x86_64), um `.deb` Termux aarch64, tarballs
-aarch64 e x86_64-musl, e um tarball de fonte. macOS, Windows e os BSDs não são
-suportados: a base de código depende de primitivas específicas do Linux
-(Landlock, seccomp-bpf, `openat2` com `RESOLVE_BENEATH`, IPC de agente por socket
-de domínio Unix), e o projeto optou por não distribuir binários multiplataforma
-que careçam dessas defesas. A v1.9 introduziu o crate de abstração
-`evelin-platform` como a fronteira de portabilidade — sua implementação Linux
-está completa, o backend Windows é um esqueleto que compila com testes de tempo
-de execução pendentes, e os backends macOS/FreeBSD/OpenBSD são stubs que retornam
-`Unimplemented`. O caminho documentado para usuários de Windows hoje é o WSL2 com
-uma distro Debian/Ubuntu/Fedora. (Fontes: `CHANGELOG.md` v4.0.0 e v1.9.0,
-`crates/evelin-platform/`, `docs/PLATFORM_BUILDS.md`.)
+Não. A fixação estrita do executável produtor rejeita ancestrais graváveis,
+incluindo um `/gnu/store` típico com modo 1775. Essa operação opcional falha de
+forma fechada nesse ambiente; não altere as permissões do store nem enfraqueça
+a verificação. Cliente, servidor e serviço Shepherd comuns são separados dessa
+limitação. Veja [empacotamento GNU Guix](../../packaging/guix/README.pt-BR.md).
 
-### Como faço a migração a partir do OpenSSH?
+### O evelin-linux habilita aceleração do kernel?
 
-Incrementalmente, lado a lado — nada no Evelin conflita com um `sshd` residente,
-e o documento de comparação chama rodar os dois (o Evelin na sua própria porta ao
-lado do sshd) de uma postura de migração razoável. A toolchain mapeia um para um
-(`evelin-server`/`sshd`, `evelin-client`/`ssh`, `evelin-keygen`/`ssh-keygen`,
-`evelin-agent`/`ssh-agent`, `evelin-keyscan`/`ssh-keyscan`), de modo que o fluxo
-de trabalho é preservado. Você não pode reutilizar chaves do OpenSSH: as
-identidades do Evelin são pares de chaves ML-DSA-87, então você gera novas com
-`evelin-keygen` e inscreve as impressões digitais delas em `authorized_keys`
-(lado do servidor) e no armazenamento de confiança do cliente. Configuração do
-servidor, configuração do cliente e a primeira conexão são detalhadas passo a
-passo no `README.md`. Quem tem um fluxo de trabalho que depende de SFTP,
-certificados, PAM ou clientes SSH de terceiros deve permanecer no OpenSSH.
-(Fontes: `COMPARISON.md`, `README.md`.)
+Não. Ele testa TCP em loopback, TCP_NODELAY e capacidades de escrita vetorizada
+do AsyncWrite e informa o status da implementação. Não testa aplicação de
+Landlock/seccomp nem disponibilidade de offload no kernel.
+Não instala módulos, altera configurações globais nem incorpora AF_ALG, kTLS,
+XDP ou io_uring ao transporte apenas porque o kernel os expõe. Verificar uma
+capacidade não demonstra ganho de desempenho. Veja
+[integração Linux](linux-integration.md).
 
-### Quais recursos do SSH estão faltando?
+### Posso receber um backup fixo sem permitir exec remoto?
 
-Presentes: exec, shell PTY interativo, cópia de arquivos (`cp`, o próprio
-protocolo do Evelin com raiz em política), encaminhamento local/reverso/SOCKS
-(-L/-R/-D), agente e encaminhamento de agente, ProxyJump, tickets de retomada de
-sessão, um exportador de métricas Prometheus. Ausentes: compatibilidade com o
-protocolo SFTP, encaminhamento X11, certificados assinados por CA,
-PAM/GSSAPI/Kerberos, o ecossistema `ssh_config` e o compartilhamento
-ControlMaster — e há apenas uma implementação do protocolo, contra as muitas do
-OpenSSH. (Fonte: `COMPARISON.md`.)
+Sim. A estável 4.4.0 introduziu `fixed-export`, exclusivo do Linux, desabilitado
+por padrão e servido por instância dedicada. Suporta dumps PostgreSQL custom
+e um arquivo pax restrito do Forgejo. Os dois lados exigem Landlock aplicado
+antes do runtime; o receptor verifica e confirma um arquivo temporário privado
+antes da publicação. Um arquivo de dados Forgejo isolado não é backup completo.
+Veja [exportações fixas](fixed-export.md) para política, descritores, limites e
+recuperação.
 
-## Chaves e hardware
+## Chaves, SDKs e contribuições
 
-### O Evelin suporta chaves de hardware ou HSMs?
+### Posso manter identidades em um agente ou dispositivo de hardware?
 
-Não para o handshake de transporte, e o código diz isso claramente: até o momento
-em que o crate `evelin-hsm` foi escrito, nenhum HSM comercial expõe assinatura
-ML-DSA por PKCS#11 (os IDs de mecanismo do FIPS 204 ainda estão sendo
-padronizados no PKCS#11 v3.2), então o crate atualmente não assina handshakes de
-transporte do Evelin a partir de um HSM. O que ele de fato valida de ponta a
-ponta contra uma implementação real de PKCS#11 (SoftHSM2) é a assinatura Ed25519
-de *manifesto de lançamento* (release-manifest) — carregamento do módulo,
-abertura de sessão, login por PIN, geração de chave no token, assinatura,
-verificação, exportação de chave pública — de modo que, quando os mecanismos
-ML-DSA chegarem, trocar o mecanismo seja uma mudança de uma linha em `sign()`.
-Para proteção de chave em repouso hoje, as chaves de identidade podem ser
-protegidas por frase-senha com Argon2id (m=64 MiB, t=3, p=1). (Fontes:
-`crates/evelin-hsm/src/lib.rs`, `README.md`.)
+O agente carrega identidades protegidas por passphrase e fornece assinaturas
+para clientes por socket Unix. A interface atual `evelin-hsm` não fornece
+assinatura ML-DSA para o transporte; assinatura de lançamentos é outra interface.
+O template Ed25519 solicita explicitamente objetos privados, sensíveis e não
+extraíveis no token, e o teste SoftHSM verifica que uma sessão anônima não os
+encontra após o logout. Esse teste de assinatura de release não demonstra
+suporte de HSM no transporte nem validação com hardware.
 
-## SDKs e integração
+### Quais SDKs existem?
 
-### Existem SDKs para linguagens além do Rust?
+A árvore `sdk/` contém interfaces Rust e C e bindings para várias linguagens.
+Sua maturidade e seu versionamento diferem do CLI. Consulte o README e os testes
+do componente. O exemplo hello Rust exige fingerprint de servidor verificada
+independentemente e falha de forma fechada se estiver ausente ou inválida; veja
+o [SDK Rust](../../sdk/rust/README.pt-BR.md). Um manifesto ou compilação cruzada
+bem-sucedida não comprova, por si só, uma integração funcional.
 
-O diretório `sdk/` contém SDKs de cliente para 12 linguagens: C, Rust, Python,
-Go, Node.js, Ruby, Java, Swift, .NET, Elixir, OCaml e Guile. O SDK Rust é o único
-nativo — ele consome os crates do workspace diretamente; os outros são bindings
-de linguagem sobre a ABI C do `libevelin` (o SDK Python, por exemplo, usa
-`ctypes` da stdlib contra `libevelin.so`; o SDK Elixir é uma NIF Rustler que faz
-link com o `libevelin`). Uma ressalva ao ler a árvore: o diretório Swift
-atualmente contém apenas um manifesto de pacote e um shim de módulo C
-(`Package.swift`, `shim.h`, `module.modulemap`) sem nenhum arquivo de fonte
-Swift, então trate-o como um esqueleto de empacotamento e não como um SDK
-funcional. (Fontes: árvore `sdk/`, `sdk/rust/src/lib.rs`,
-`sdk/python/evelin/__init__.py`, `sdk/elixir/native/evelin_nif/Cargo.toml`.)
+### Quais licenças e regras de contribuição se aplicam?
 
-## Licenciamento
-
-### Qual é a licença — minha empresa pode usar o Evelin?
-
-O Evelin tem licença dupla: AGPL-3.0-or-later (o padrão) ou uma licença
-comercial. Sob a AGPL você pode executar o Evelin para qualquer finalidade,
-incluindo uso comercial — indivíduos, pesquisadores, educadores, estudantes,
-hobbyistas, organizações sem fins lucrativos e qualquer pessoa que execute o
-Evelin para uso próprio sem modificação ou provisão de serviço estão totalmente
-cobertos e nada devem. A cláusula de uso em rede da AGPL significa que, se você
-modificar o Evelin e executar a versão modificada como um serviço de rede, você
-deve disponibilizar sua fonte modificada aos usuários dela. A licença comercial
-existe para usos incompatíveis com isso: incorporação de código fechado,
-execução de um Evelin modificado como serviço sem liberar as modificações, ou
-organizações cujas políticas proíbem software AGPL. Consultas:
-`sac@securityops.co` (de um a dois dias úteis é o tempo normal de resposta).
-(Fontes: `NOTICE`, `README.md`.)
-
-### Posso contribuir e o que acontece com a licença da minha contribuição?
-
-Ao contribuir com código você concorda que ele é licenciado sob os mesmos termos
-de licença dupla que o restante do projeto. O detentor dos direitos autorais
-reserva-se o direito de relicenciar a obra combinada sob termos de código aberto
-diferentes no futuro, desde que esses termos permaneçam ao menos tão copyleft
-quanto a AGPL atual. (Fonte: `NOTICE`.)
-
-## Posso receber uma exportação fixa sem permitir exec remoto?
-
-Sim. A versão 4.4.0 adiciona `fixed-export`, exclusivo do Linux, desabilitado por
-padrão e servido por uma instância dedicada. Suporta dumps PostgreSQL custom e
-um arquivo pax restrito do Forgejo. As duas pontas exigem Landlock totalmente
-aplicado antes do runtime; o receptor valida e confirma um arquivo parcial
-privado antes de publicá-lo. Veja [exportações fixas](fixed-export.md) para
-configuração, regras de descritores sem terminal, limites e recuperação. Um
-arquivo de dados Forgejo sozinho não é um backup completo.
+Leia [LICENSE-AGPL-3.0](../../LICENSE-AGPL-3.0), [NOTICE](../../NOTICE) e
+[CONTRIBUTING.md](CONTRIBUTING.md) para os termos e o DCO exigido. Dependências
+e arquivos de empacotamento importados podem ter avisos adicionais. O
+contribuidor responsável deve fornecer a revisão humana e a atestação exigidas;
+automação não pode assinar seu DCO nem inventar aprovação. As distribuições
+podem impor restrições adicionais a contribuições automatizadas.

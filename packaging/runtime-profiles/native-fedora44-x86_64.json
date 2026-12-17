@@ -1,0 +1,566 @@
+{
+  "compiler": {
+    "commit": "88d9e12ae178fab0fb5cc050a94da85685d449ea",
+    "version": "1.98.0"
+  },
+  "files": [
+    {
+      "path": "compiler-builtins/llvm/LICENSE.TXT",
+      "roles": [
+        "compiler-builtins"
+      ],
+      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+      "source_id": "llvm-optimized-builtins"
+    },
+    {
+      "path": "compiler-builtins/rust/LICENSE.txt",
+      "roles": [
+        "compiler-builtins"
+      ],
+      "sha256": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b",
+      "source_id": "rust-compiler-builtins"
+    },
+    {
+      "path": "crt/gcc/COPYING.RUNTIME",
+      "roles": [
+        "crt"
+      ],
+      "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+      "source_id": "crt-gcc-COPYING.RUNTIME"
+    },
+    {
+      "path": "crt/gcc/COPYING3",
+      "roles": [
+        "crt"
+      ],
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "source_id": "crt-gcc-COPYING3"
+    },
+    {
+      "path": "crt/glibc/COPYING.LESSERv2",
+      "roles": [
+        "crt"
+      ],
+      "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+      "source_id": "crt-glibc-COPYING.LESSERv2"
+    },
+    {
+      "path": "crt/glibc/LICENSES",
+      "roles": [
+        "crt"
+      ],
+      "sha256": "b22a69aa3f80a5201818c66cb0df0f25f9fa13cf5861b0093a058dbd12d50dce",
+      "source_id": "crt-glibc-LICENSES"
+    },
+    {
+      "path": "rust-project/BSD-2-Clause.txt",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
+      "source_id": "rust-installed-BSD-2-Clause.txt"
+    },
+    {
+      "path": "rust-project/COPYRIGHT-library.html",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "e865f7bd5018634399d00f92f049ccfa84a4c1d60c2483d1a81eb63a5038d659",
+      "source_id": "rust-installed-COPYRIGHT-library.html"
+    },
+    {
+      "path": "rust-project/LICENSE-APACHE",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "source_id": "rust-project-source"
+    },
+    {
+      "path": "rust-project/LICENSE-MIT",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+      "source_id": "rust-project-source"
+    },
+    {
+      "path": "rust-project/Unicode-3.0.txt",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443",
+      "source_id": "rust-installed-Unicode-3.0.txt"
+    },
+    {
+      "path": "rust-project/library/backtrace/LICENSE-APACHE",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "rust-project-source"
+    },
+    {
+      "path": "rust-project/library/backtrace/LICENSE-MIT",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+      "source_id": "rust-project-source"
+    },
+    {
+      "path": "rust-project/library/portable-simd/LICENSE-APACHE",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source_id": "rust-project-source"
+    },
+    {
+      "path": "rust-project/library/portable-simd/LICENSE-MIT",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "eb07d497d26e6d68fbc76e793f5e5c9cfa197df2a580e47383569c287a55edf9",
+      "source_id": "rust-project-source"
+    },
+    {
+      "path": "rust-project/library/stdarch/LICENSE-APACHE",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "rust-project-source"
+    },
+    {
+      "path": "rust-project/library/stdarch/LICENSE-MIT",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "29662666b44dff84977b46e05642cdef910bc3a93a17b5fd86e632bafa59cf21",
+      "source_id": "rust-project-source"
+    },
+    {
+      "path": "rust-std-registry/addr2line-0.25.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "6c371cb14bed07740324acb5b126bd58cf87771be72d4d88366b000f138b8001",
+      "source_id": "rust-std-addr2line-0.25.1"
+    },
+    {
+      "path": "rust-std-registry/addr2line-0.25.1/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "rust-std-addr2line-0.25.1"
+    },
+    {
+      "path": "rust-std-registry/addr2line-0.25.1/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "e99d88d232bf57d70f0fb87f6b496d44b6653f99f8a63d250a54c61ea4bcde40",
+      "source_id": "rust-std-addr2line-0.25.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "8f30dbd092f3acc475b9d339736cd7b64c6489bc47cd234a7f2232fc52e2d490",
+      "source_id": "rust-std-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/LICENSE-0BSD",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17",
+      "source_id": "rust-std-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb",
+      "source_id": "rust-std-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "source_id": "rust-std-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/cfg-if-1.0.4/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "281d508beb1fe3927cf03d3f2f8c9a5117b1e4fe97ae21b9026cf318e8c35273",
+      "source_id": "rust-std-cfg-if-1.0.4"
+    },
+    {
+      "path": "rust-std-registry/cfg-if-1.0.4/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "rust-std-cfg-if-1.0.4"
+    },
+    {
+      "path": "rust-std-registry/cfg-if-1.0.4/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+      "source_id": "rust-std-cfg-if-1.0.4"
+    },
+    {
+      "path": "rust-std-registry/gimli-0.32.3/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "2b0d60ffc8705bf1de535e36ffa090511284747388d84056d5d96a5acbb0704a",
+      "source_id": "rust-std-gimli-0.32.3"
+    },
+    {
+      "path": "rust-std-registry/gimli-0.32.3/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "rust-std-gimli-0.32.3"
+    },
+    {
+      "path": "rust-std-registry/gimli-0.32.3/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0",
+      "source_id": "rust-std-gimli-0.32.3"
+    },
+    {
+      "path": "rust-std-registry/hashbrown-0.17.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "afcb0e62d498f756bd4ddf69785c8282d01ee4fa40016158c7eac12ceb302f8c",
+      "source_id": "rust-std-hashbrown-0.17.1"
+    },
+    {
+      "path": "rust-std-registry/hashbrown-0.17.1/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "rust-std-hashbrown-0.17.1"
+    },
+    {
+      "path": "rust-std-registry/hashbrown-0.17.1/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2",
+      "source_id": "rust-std-hashbrown-0.17.1"
+    },
+    {
+      "path": "rust-std-registry/libc-0.2.185/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "89d682c2bf38c3051425fd0fc4319e31d55d4d20082fc6f3445f4681e95a4b8d",
+      "source_id": "rust-std-libc-0.2.185"
+    },
+    {
+      "path": "rust-std-registry/libc-0.2.185/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "source_id": "rust-std-libc-0.2.185"
+    },
+    {
+      "path": "rust-std-registry/libc-0.2.185/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+      "source_id": "rust-std-libc-0.2.185"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/COPYING",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+      "source_id": "rust-std-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "5750ca97e8b2643f2ba1d7e98f54dcf54518c0176899e547876a59eb736198a5",
+      "source_id": "rust-std-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+      "source_id": "rust-std-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/UNLICENSE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+      "source_id": "rust-std-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "f0d2683434f1c0d3cd9b8080031e82aa5089c9be1779cc5101e065883258d77d",
+      "source_id": "rust-std-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/LICENSE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b",
+      "source_id": "rust-std-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/LICENSE-APACHE.md",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "source_id": "rust-std-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/LICENSE-MIT.md",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d",
+      "source_id": "rust-std-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/LICENSE-ZLIB.md",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39",
+      "source_id": "rust-std-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/object-0.37.3/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "9373632c541767e8e6575ee1809ac4397a9e0bc6091691620ef7cefc11454a73",
+      "source_id": "rust-std-object-0.37.3"
+    },
+    {
+      "path": "rust-std-registry/object-0.37.3/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "rust-std-object-0.37.3"
+    },
+    {
+      "path": "rust-std-registry/object-0.37.3/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0b74dfa0bcee5c420c6b7f67b4b2658f9ab8388c97b8e733975f2cecbdd668a6",
+      "source_id": "rust-std-object-0.37.3"
+    },
+    {
+      "path": "rust-std-registry/rustc-demangle-0.1.27/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "ec462e775f134cf7646d9dda346c43bbc2c0cd44def02e3af5b678bb6a9d879c",
+      "source_id": "rust-std-rustc-demangle-0.1.27"
+    },
+    {
+      "path": "rust-std-registry/rustc-demangle-0.1.27/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "rust-std-rustc-demangle-0.1.27"
+    },
+    {
+      "path": "rust-std-registry/rustc-demangle-0.1.27/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+      "source_id": "rust-std-rustc-demangle-0.1.27"
+    }
+  ],
+  "linkage": {
+    "libc": "dynamic"
+  },
+  "profile": "native-fedora44-x86_64",
+  "schema_version": 1,
+  "scope": "Native Fedora44 Rust standard-library and CRT attribution from exact signed source/runtime RPMs and verified pinned-image file inputs. Ten target std runtime registry crates; separate main269 Cargo notices unchanged. No compiler dump, exact final-symbol linkage or legal-review claim.",
+  "sources": [
+    {
+      "id": "crt-gcc-COPYING.RUNTIME",
+      "origin": "oci:sha256:8f0e6fda7012db2a86b97f17028a7d23b3122be7e67146298a83754e1d32f8bc/usr/share/licenses/gcc/COPYING.RUNTIME",
+      "scope": "Exact selected installed package license/exception artifact verified against RPM file digest; covers possible embedded native CRT/startup code. glibc/libgcc_s/libm shared libraries remain separately supplied system dependencies.",
+      "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+      "version": "gcc-16.2.1-2.fc44.x86_64"
+    },
+    {
+      "id": "crt-gcc-COPYING3",
+      "origin": "oci:sha256:8f0e6fda7012db2a86b97f17028a7d23b3122be7e67146298a83754e1d32f8bc/usr/share/licenses/gcc/COPYING3",
+      "scope": "Exact selected installed package license/exception artifact verified against RPM file digest; covers possible embedded native CRT/startup code. glibc/libgcc_s/libm shared libraries remain separately supplied system dependencies.",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "version": "gcc-16.2.1-2.fc44.x86_64"
+    },
+    {
+      "id": "crt-glibc-COPYING.LESSERv2",
+      "origin": "oci:sha256:8f0e6fda7012db2a86b97f17028a7d23b3122be7e67146298a83754e1d32f8bc/usr/share/licenses/glibc/COPYING.LESSERv2",
+      "scope": "Exact selected installed package license/exception artifact verified against RPM file digest; covers possible embedded native CRT/startup code. glibc/libgcc_s/libm shared libraries remain separately supplied system dependencies.",
+      "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+      "version": "glibc-2.43-8.fc44.x86_64"
+    },
+    {
+      "id": "crt-glibc-LICENSES",
+      "origin": "oci:sha256:8f0e6fda7012db2a86b97f17028a7d23b3122be7e67146298a83754e1d32f8bc/usr/share/licenses/glibc/LICENSES",
+      "scope": "Exact selected installed package license/exception artifact verified against RPM file digest; covers possible embedded native CRT/startup code. glibc/libgcc_s/libm shared libraries remain separately supplied system dependencies.",
+      "sha256": "b22a69aa3f80a5201818c66cb0df0f25f9fa13cf5861b0093a058dbd12d50dce",
+      "version": "glibc-2.43-8.fc44.x86_64"
+    },
+    {
+      "id": "llvm-optimized-builtins",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/x86_64/Packages/c/compiler-rt-22.1.8-4.fc44.x86_64.rpm",
+      "scope": "Signed Fedora compiler-rt package;173 embedded object members are byte-identical to installed native Rust compiler_builtins rlib. Only compiler-rt license is retained, not unrelated compiler documentation.",
+      "sha256": "a37f534633813c08bdbf393fa364bc0c64ee5a72bd997231ebf655c117f89007",
+      "version": "22.1.8-4.fc44"
+    },
+    {
+      "id": "rust-compiler-builtins",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/library/compiler-builtins",
+      "scope": "Rust in-tree compiler-builtins source license; native std additionally embeds separately attributed external LLVM optimized builtins.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "0.1.160"
+    },
+    {
+      "id": "rust-installed-BSD-2-Clause.txt",
+      "origin": "oci:sha256:8f0e6fda7012db2a86b97f17028a7d23b3122be7e67146298a83754e1d32f8bc/usr/share/doc/rust/licenses/BSD-2-Clause.txt",
+      "scope": "Exact installed native toolchain library copyright/SPDX text verified against RPM file digest in the pinned Fedora44 build image.",
+      "sha256": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
+      "version": "rust-1.98.0-1.fc44.x86_64"
+    },
+    {
+      "id": "rust-installed-COPYRIGHT-library.html",
+      "origin": "oci:sha256:8f0e6fda7012db2a86b97f17028a7d23b3122be7e67146298a83754e1d32f8bc/usr/share/doc/rust/COPYRIGHT-library.html",
+      "scope": "Exact installed native toolchain library copyright/SPDX text verified against RPM file digest in the pinned Fedora44 build image.",
+      "sha256": "e865f7bd5018634399d00f92f049ccfa84a4c1d60c2483d1a81eb63a5038d659",
+      "version": "rust-std-static-1.98.0-1.fc44.x86_64"
+    },
+    {
+      "id": "rust-installed-Unicode-3.0.txt",
+      "origin": "oci:sha256:8f0e6fda7012db2a86b97f17028a7d23b3122be7e67146298a83754e1d32f8bc/usr/share/doc/rust/licenses/Unicode-3.0.txt",
+      "scope": "Exact installed native toolchain library copyright/SPDX text verified against RPM file digest in the pinned Fedora44 build image.",
+      "sha256": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443",
+      "version": "rust-1.98.0-1.fc44.x86_64"
+    },
+    {
+      "id": "rust-project-source",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz",
+      "scope": "Exact Rust source archive authenticated by Fedora source RPM signature and payload digest; project/library notices only, not compiler documentation.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "1.98.0"
+    },
+    {
+      "id": "rust-std-addr2line-0.25.1",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/addr2line-0.25.1",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum 1b5d307320b3181d6d7954e663bd7c774a838b8220fe0593c86d9fb09f498b4b agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "0.25.1"
+    },
+    {
+      "id": "rust-std-adler2-2.0.1",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/adler2-2.0.1",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum 320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "2.0.1"
+    },
+    {
+      "id": "rust-std-cfg-if-1.0.4",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/cfg-if-1.0.4",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum 9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801 agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "1.0.4"
+    },
+    {
+      "id": "rust-std-gimli-0.32.3",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/gimli-0.32.3",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7 agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "0.32.3"
+    },
+    {
+      "id": "rust-std-hashbrown-0.17.1",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/hashbrown-0.17.1",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "0.17.1"
+    },
+    {
+      "id": "rust-std-libc-0.2.185",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/libc-0.2.185",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum 52ff2c0fe9bc6cb6b14a0592c2ff4fa9ceb83eea9db979b0487cd054946a2b8f agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "0.2.185"
+    },
+    {
+      "id": "rust-std-memchr-2.7.6",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/memchr-2.7.6",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273 agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "2.7.6"
+    },
+    {
+      "id": "rust-std-miniz_oxide-0.8.9",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/miniz_oxide-0.8.9",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum 1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316 agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "0.8.9"
+    },
+    {
+      "id": "rust-std-object-0.37.3",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/object-0.37.3",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "0.37.3"
+    },
+    {
+      "id": "rust-std-rustc-demangle-0.1.27",
+      "origin": "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/Everything/source/tree/Packages/r/rust-1.98.0-1.fc44.src.rpm#rustc-1.98.0-src.tar.xz!/vendor/rustc-demangle-0.1.27",
+      "scope": "Exact target std runtime dependency vendor source from signed Fedora Rust archive; registry checksum b50b8869d9fc858ce7266cce0194bd74df58b9d0e3f6df3a9fc8eb470d95c09d agrees with library/Cargo.lock. Notice and manifest bytes checked against pristine Cargo per-file checksums.",
+      "sha256": "271fa73d8174f53d713c46a8310da7bf7cfdcfb8b7cfd1c2b74b84a83ae9fb1e",
+      "version": "0.1.27"
+    }
+  ],
+  "status": "COLLECTED",
+  "target": "x86_64-unknown-linux-gnu"
+}

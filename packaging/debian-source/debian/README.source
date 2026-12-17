@@ -1,0 +1,34 @@
+The 4.5.0 lockfile requires Rust 1.87 or newer. Configure the Debian 13
+amd64 build chroot with trixie and trixie-backports. Install the rustc and
+cargo versions pinned in debian/control from backports.
+
+This profile builds upstream source with a separate Cargo vendor source component.
+It is project-owned local packaging, not a policy-complete Debian submission.
+Build sources: evelin_4.5.0.orig.tar.gz and evelin_4.5.0.orig-vendor.tar.gz.
+The latter expands to vendor/. Copy this debian/ directory into the source root.
+Use dpkg-buildpackage -S -us -uc, then a clean sbuild for the target suite.
+Do not mount credentials into the builder. Do not use a prebuilt release binary.
+
+For Debian archive work, coordinate the missing crate/version/feature packages
+with the Debian Rust team, replace the vendored registry with the distro registry
+through dh-cargo, generate accurate librust-* Build-Depends, and complete DEP-5
+copyright review. A real maintainer must review and sponsor/sign the source upload.
+No DCO or uploader signature has been supplied by automation.
+
+Native runtime notice source is an additional required source component:
+`evelin_4.5.0.orig-runtime-notices.tar.gz`, made from the exact local bundle
+`native-runtime-native-debian13-x86_64.tar.gz` (SHA256 3ad1f1a79e1860accff51fc47da9057b949fb75e4bdd32b95c8127d1a2e2ac2d).
+It expands to runtime-notices/. Retain that component in the source upload;
+EVELIN_RUNTIME_DIR may select its extracted directory for a local staging check.
+The manifest must match packaging/runtime-profiles/native-debian13-x86_64.json.
+This local profile is amd64-only and pins the native Rust 1.96.1 compiler from backports,
+GCC14 and glibc provider versions; another compiler/target requires its own
+reviewed notice source. Current scripts/install-native.py, release_support.py
+and packaging/runtime-notice-targets.json must be present in the source.
+
+All four binary packages retain third-party-runtime/RUNTIME-NOTICES.txt and
+RUNTIME-NOTICES.json under their own /usr/share/doc/evelin-COMPONENT tree.
+The conservative std workspace inventory supplements the 269 Evelin
+registry source notices; it does not claim an exact linked subset or legal
+certification. Referenced native common-license texts are included in the
+runtime bundle. Source package copyright remains an independent DEP-5 review.

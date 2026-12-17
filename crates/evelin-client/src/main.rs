@@ -34,10 +34,14 @@ use std::time::Duration;
 
 #[cfg(target_os = "linux")]
 mod fixed_export_sandbox;
+#[cfg(test)]
+mod handshake_tests;
 mod progress;
 mod raw_term;
 
-use clap::{Parser, Subcommand, ValueEnum};
+#[cfg(target_os = "linux")]
+use clap::ValueEnum;
+use clap::{Parser, Subcommand};
 use evelin_channel::params::{DirectTcpip, ExecRequest, ExitStatus, ForwardedTcpip, PtyRequest};
 use evelin_channel::{InboundOpen, Mux};
 use evelin_config::ClientConfig;
@@ -486,10 +490,9 @@ impl PreparedClientStartup {
     }
 }
 
-fn prepare_client_startup(
-    mut args: Args,
-    mut config: ClientConfig,
-) -> Result<PreparedClientStartup> {
+fn prepare_client_startup(args: Args, config: ClientConfig) -> Result<PreparedClientStartup> {
+    #[cfg(target_os = "linux")]
+    let (mut args, mut config) = (args, config);
     #[cfg(target_os = "linux")]
     if matches!(args.cmd, Some(Cmd::FixedExport { .. })) {
         if args.addr.is_some() {
@@ -1503,7 +1506,7 @@ where
     info!(
         endpoint = %descriptive_name,
         server_fingerprint = %hex::encode(out.peer_identity.fingerprint()),
-        "handshake complete"
+        "server authenticated, client Finish sent"
     );
 
     let mut sender = RecordSender::new(
@@ -1540,11 +1543,15 @@ where
             "v2 negotiated frame size applied"
         );
     }
-    let (mux, inbound, _tasks) = Mux::spawn(sender, receiver);
+    let session = tracing::info_span!("session", endpoint = %descriptive_name);
+    let (mux, inbound, _tasks) = Mux::spawn_with_first_record(sender, receiver, move || {
+        info!(parent: &session, "first authenticated server record received");
+    });
 
     let state = ClientSessionState::new();
     let mux_for_inbound = mux.clone();
     let routes_for_inbound = Arc::clone(&state.routes);
+    #[cfg(unix)]
     let agent_sock_for_inbound = Arc::clone(&state.agent_sock);
     tokio::spawn(async move {
         let mut inbound = inbound;
@@ -1825,18 +1832,39 @@ async fn run_shell(mux: &Mux, term: String, cols: u16, rows: u16) -> Result<i32>
 
     let local_id = handle.local_id;
     let mux_for_in = mux.clone();
-    let stdin_task = tokio::spawn(async move {
-        let mut stdin = tokio::io::stdin();
-        let mut buf = vec![0u8; 8192];
-        loop {
-            match stdin.read(&mut buf).await {
-                Ok(0) => break,
-                Ok(n) => {
-                    if mux_for_in.send_data(local_id, &buf[..n]).await.is_err() {
-                        break;
+    // Tokio's stdin uses an uncancellable read in its blocking pool. Even
+    // after aborting the async task, dropping the runtime would wait for
+    // another keystroke after the remote shell exits. This standalone CLI
+    // instead owns one dedicated input thread, outside that pool. It holds
+    // no transport/key state; a bounded queue limits queued input to 32 KiB.
+    // If stdin stays blocked after the receiver closes, process exit ends
+    // that thread without preventing terminal restoration or runtime cleanup.
+    let (stdin_tx, mut stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(4);
+    std::thread::Builder::new()
+        .name("evelin-stdin".into())
+        .spawn(move || {
+            use std::io::Read;
+            let input = std::io::stdin();
+            let mut input = input.lock();
+            loop {
+                let mut buf = vec![0u8; 8192];
+                match input.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        buf.truncate(n);
+                        if stdin_tx.blocking_send(buf).is_err() {
+                            break;
+                        }
                     }
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
                 }
-                Err(_) => break,
+            }
+        })?;
+    let stdin_task = tokio::spawn(async move {
+        while let Some(buf) = stdin_rx.recv().await {
+            if mux_for_in.send_data(local_id, &buf).await.is_err() {
+                break;
             }
         }
         let _ = mux_for_in.send_eof(local_id).await;
@@ -1844,6 +1872,7 @@ async fn run_shell(mux: &Mux, term: String, cols: u16, rows: u16) -> Result<i32>
 
     // SIGWINCH handler: on terminal resize, send a
     // `window-change` channel-Request with the new dimensions.
+    #[cfg(unix)]
     let mux_for_winch = mux.clone();
     #[cfg(unix)]
     let winch_task = tokio::spawn(async move {

@@ -34,6 +34,207 @@ fn make_test_aead_pair() -> (Aead, Aead, Aead, Aead) {
     (client_send, server_recv, server_send, client_recv)
 }
 
+#[tokio::test]
+async fn first_record_confirmation_requires_an_authenticated_peer_record() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    for (records, matching_key) in [(0, true), (2, true), (1, false)] {
+        let (client_send, other_key, server_send, client_recv) = make_test_aead_pair();
+        let (server_transport, client_transport) = duplex(4096);
+        let key = if matching_key { server_send } else { other_key };
+        let mut server = RecordSender::new(server_transport, key);
+        let confirmations = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&confirmations);
+        let (_client, _opens, tasks) = Mux::spawn_with_first_record(
+            RecordSender::new(tokio::io::sink(), client_send),
+            RecordReceiver::new(client_transport, client_recv),
+            move || {
+                observed.fetch_add(1, Ordering::Relaxed);
+            },
+        );
+        assert_eq!(confirmations.load(Ordering::Relaxed), 0);
+        for sender_id in 1..=records {
+            let open = evelin_channel::ChannelMsg::Open {
+                sender_id,
+                channel_type: "session".into(),
+                params: vec![],
+            };
+            server.send(&open.encode().unwrap()).await.unwrap();
+        }
+        drop(server);
+        let result = tokio::time::timeout(std::time::Duration::from_secs(5), tasks.reader)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(result.is_ok(), matching_key);
+        assert_eq!(
+            confirmations.load(Ordering::Relaxed),
+            usize::from(records > 0 && matching_key)
+        );
+    }
+}
+
+// A transport whose buffered bytes are immediately ready. This models a
+// socket burst without relying on kernel timing or Tokio's socket budget.
+struct ReadyBurstReader {
+    state: std::sync::Arc<std::sync::Mutex<ReadyBurst>>,
+}
+
+struct ReadyBurst {
+    bytes: Vec<u8>,
+    position: usize,
+    available: usize,
+    waker: Option<std::task::Waker>,
+}
+
+impl tokio::io::AsyncRead for ReadyBurstReader {
+    fn poll_read(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buffer: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        let mut state = self.state.lock().unwrap();
+        if state.position == state.available {
+            state.waker = Some(cx.waker().clone());
+            return std::task::Poll::Pending;
+        }
+        let n = buffer.remaining().min(state.available - state.position);
+        buffer.put_slice(&state.bytes[state.position..state.position + n]);
+        state.position += n;
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
+const READY_BURST_PAYLOAD_BYTES: usize = 256 * 1024;
+// The byte-limit regression must authenticate at least 16 MiB. Unoptimized
+// crypto alone can exceed five seconds, so give debug builds a larger finite
+// budget without relaxing the release scheduling deadline or data assertions.
+const READY_BURST_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(debug_assertions) { 20 } else { 5 });
+
+async fn ready_bulk_channel(
+    records: usize,
+) -> (
+    Mux,
+    evelin_channel::ChannelHandle,
+    evelin_channel::mux::MuxTasks,
+) {
+    use evelin_channel::wire::ChannelMsg;
+
+    let (client_send, server_recv, server_send, _) = make_test_aead_pair();
+    let mut encoder = RecordSender::new(Vec::new(), client_send);
+    encoder
+        .send(
+            &ChannelMsg::Open {
+                sender_id: 42,
+                channel_type: "session".into(),
+                params: vec![],
+            }
+            .encode()
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    // Open's encoded wire length: prefix + authenticated channel message.
+    let open_len = 4
+        + 16
+        + ChannelMsg::Open {
+            sender_id: 42,
+            channel_type: "session".into(),
+            params: vec![],
+        }
+        .encode()
+        .unwrap()
+        .len();
+    // The first inbound channel receives local id one.
+    for sequence in 0..records {
+        encoder
+            .send_owned_no_flush(
+                ChannelMsg::Data {
+                    recipient_id: 1,
+                    data: vec![sequence as u8; READY_BURST_PAYLOAD_BYTES],
+                }
+                .encode()
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+    }
+    encoder
+        .send(&ChannelMsg::Eof { recipient_id: 1 }.encode().unwrap())
+        .await
+        .unwrap();
+    let state = std::sync::Arc::new(std::sync::Mutex::new(ReadyBurst {
+        bytes: encoder.into_inner(),
+        position: 0,
+        available: open_len,
+        waker: None,
+    }));
+    let (server, mut inbound, tasks) = Mux::spawn(
+        RecordSender::new(Vec::new(), server_send),
+        RecordReceiver::new(
+            ReadyBurstReader {
+                state: state.clone(),
+            },
+            server_recv,
+        ),
+    );
+    let open = inbound.recv().await.unwrap();
+    let handle = server.accept_inbound(open.peer_id, vec![]).await.unwrap();
+    drop(open.reply);
+    assert_eq!(handle.local_id, 1);
+    {
+        let mut state = state.lock().unwrap();
+        state.available = state.bytes.len();
+        if let Some(waker) = state.waker.take() {
+            waker.wake();
+        }
+    }
+    (server, handle, tasks)
+}
+
+#[tokio::test]
+async fn ready_bulk_transport_does_not_starve_active_channel_reader() {
+    const RECORDS: usize = 64;
+    let (_server, mut handle, tasks) = ready_bulk_channel(RECORDS).await;
+    tokio::time::timeout(READY_BURST_TIMEOUT, async {
+        for sequence in 0..RECORDS {
+            let bytes = handle
+                .data_rx
+                .recv()
+                .await
+                .expect("active reader lost burst data");
+            assert_eq!(bytes.len(), READY_BURST_PAYLOAD_BYTES);
+            assert!(bytes.iter().all(|byte| *byte == sequence as u8));
+        }
+        assert!(handle.data_rx.recv().await.is_none());
+    })
+    .await
+    .expect("active channel reader was starved");
+    tasks.reader.abort();
+    tasks.writer.abort();
+    let _ = tokio::join!(tasks.reader, tasks.writer);
+}
+
+#[tokio::test]
+async fn ready_bulk_transport_closes_stalled_data_reader_with_bounded_retry() {
+    // Exceed the application queue, its one in-flight frame, and the 8 MiB
+    // ingress queue while deliberately retaining data_rx without reading it.
+    let (_server, mut handle, tasks) = ready_bulk_channel(96).await;
+    tokio::time::timeout(READY_BURST_TIMEOUT, &mut handle.closed_rx)
+        .await
+        .expect("stalled data reader prevented bounded channel closure")
+        .expect("channel close signal disappeared");
+    assert!(
+        !tasks.reader.is_finished(),
+        "one stalled channel killed the reader"
+    );
+    tasks.reader.abort();
+    tasks.writer.abort();
+    let _ = tokio::join!(tasks.reader, tasks.writer);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mux_open_send_close() {
     let (client_to_server, server_from_client) = duplex(64 * 1024);

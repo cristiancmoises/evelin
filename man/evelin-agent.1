@@ -1,55 +1,62 @@
-.Dd May 2026
+.Dd September 6, 2026
 .Dt EVELIN-AGENT 1
 .Os
 .Sh NAME
 .Nm evelin-agent
-.Nd evelin authentication agent
+.Nd hold Evelin signing identities in an agent process
 .Sh SYNOPSIS
 .Nm
-.Op [OPTIONS]
+.Fl Fl identity Ar path
+.Op Fl Fl identity Ar another-path
+.Op Ar options
 .Sh DESCRIPTION
-evelin authentication agent
+This manual describes the Evelin 4.5.0 development source (unreleased).
+The published stable release is 4.4.0.
 .Pp
-evelin-agent is part of the evelin v1.4.0 post-quantum secure communication suite.
-It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for
-digital signatures, both at NIST security level 5.
+Load one or more private identities and serve signing requests over a local
+Unix socket. Unlocked keys remain available to the agent process; terminating
+it removes that signing service but does not remove identity files.
 .Sh OPTIONS
 .Bl -tag -width Ds
-.It  
---identity <IDENTITY> Path to a single identity key to load. May be repeated. At least one is required
-.It  
---passphrase-from-env <PASSPHRASE_FROM_ENV> Read passphrase from this env var if any of the loaded identities are wrapped
-.It  
---socket <SOCKET> Where to bind the Unix socket. Default `$XDG_RUNTIME_DIR/evelin-agent.sock`
-.It  
---max-connections <MAX_CONNECTIONS> Maximum concurrent client connections [default: 32] Print help Print version
+.It Fl Fl identity Ar path
+Load an identity. Repeat for additional identities; at least one is required.
+.It Fl Fl passphrase-from-env Ar variable
+Read the passphrase for wrapped identities from the named environment variable.
+.It Fl Fl socket Ar path
+Unix socket path. The default is $XDG_RUNTIME_DIR/evelin-agent.sock.
+.It Fl Fl max-connections Ar count
+Maximum concurrent agent connections; default 32.
+.It Fl h , Fl Fl help
+Print help.
+.It Fl V , Fl Fl version
+Print the version.
 .El
-.Sh EXIT STATUS
-.Ex -std
 .Sh ENVIRONMENT
-.Bl -tag -width Ds
-.It Ev EVELIN_LIB
-Override library path for SDK consumers.
-.It Ev RUST_LOG
-Standard tracing-subscriber filter.
+.Bl -tag -width EVELIN_AUTH_SOCK
+.It Ev XDG_RUNTIME_DIR
+Runtime directory used for the default agent socket.
+.It Ev EVELIN_AUTH_SOCK
+Set this in client processes to the socket used by the agent.
 .El
 .Sh SECURITY
-evelin uses post-quantum cryptography (ML-KEM-1024 + ML-DSA-87).
-Identity files are read-only by owner; the daemon refuses to
-start if mode is broader than 0600. See evelin.conf(5) for
-the operator security model.
+Keep the socket inside a directory private to its owner. A process allowed to
+use an agent can request signatures while access remains active; forwarding
+extends that access to the authorized remote session. Server cancellation
+revokes the forwarded listener and established forwarded-agent connections.
+The agent is not an HSM and does not protect against compromise of its process.
+.Sh EXIT STATUS
+.Ex -std
 .Sh SEE ALSO
 .Xr evelin-client 1 ,
 .Xr evelin-keygen 1 ,
-.Xr evelin-keyscan 1 ,
-.Xr evelin-multisig-verify 1 ,
+.Xr evelin-agent 1 ,
+.Xr evelin-linux 1 ,
 .Xr evelin-server 8 ,
 .Xr evelin.conf 5
-.Sh STANDARDS
-FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
 .Sh HISTORY
-Protocol v1 first appeared in evelin 1.0.0.
+Linux fixed exports were introduced in Evelin 4.4.0.
+See the packaged CHANGELOG.md for release history and limitations.
 .Sh AUTHORS
 .An SecurityOps Aq Mt sac@securityops.co
 .Sh BUGS
-Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .
+Follow SECURITY.md for vulnerability reporting; contact sac@securityops.co.

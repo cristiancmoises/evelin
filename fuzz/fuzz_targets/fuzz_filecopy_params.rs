@@ -5,8 +5,8 @@
 //! `u64 resume_offset` + `[u8; 32] resume_prefix_sha`.
 
 #![no_main]
-use libfuzzer_sys::fuzz_target;
 use evelin_session::filecopy::decode_request;
+use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let _ = decode_request(data);

@@ -5,7 +5,7 @@
 O Evelin é um túnel seguro pós-quântico (ML-KEM-1024 + ML-DSA-87 +
 ChaCha20-Poly1305) escrito em Rust. Contribuições são bem-vindas, com duas
 ressalvas de antemão: o projeto tem uma política de afirmações rigorosa (veja
-abaixo), e toda alteração passa pelos mesmos portões de CI — não há atalho, nem
+abaixo), e toda alteração deve passar pelos mesmos critérios de validação — não há atalho, nem
 mesmo para o mantenedor (veja "What we will not do" em `SECURITY.md`).
 
 Ao participar, você concorda com o [Código de Conduta](CODE_OF_CONDUCT.md).
@@ -15,17 +15,20 @@ Ao participar, você concorda com o [Código de Conduta](CODE_OF_CONDUCT.md).
 Use Rust 1.93.0. O repositório fixa a toolchain em
 `rust-toolchain.toml` (canal `1.93.0`, componentes `rustfmt` e `clippy`,
 perfil mínimo), então um `rustup` de fábrica escolhe a coisa certa
-automaticamente quando você compila dentro do repositório. A versão mínima
-suportada do Rust é 1.85 (`rust-version` no `Cargo.toml` do workspace).
+automaticamente quando você compila dentro do repositório. O workspace declara Rust 1.87 como versão mínima (`rust-version` no `Cargo.toml` do workspace).
 
 Para a execução completa dos portões localmente, você também precisa de:
 
 ```sh
 rustup target add x86_64-unknown-linux-musl
 sudo apt-get install musl-tools          # or your distro's equivalent
-cargo install cargo-audit --locked
+cargo install cargo-audit --locked --version 0.22.2
 cargo install cargo-deny  --locked       # optional but recommended
 ```
+
+A verificação de dependências usa Python 3 para ler o relatório. Avisos de
+manutenção aparecem em stderr. Uma vulnerabilidade encontrada resulta no código
+de saída 1. Uma falha na execução ou na leitura do relatório resulta no código 2.
 
 O `Cargo.lock` versionado fixa a resolução de dependências dos lançamentos.
 Use `--locked` na validação e atualize o lockfile deliberadamente junto com
@@ -34,40 +37,51 @@ mudanças nas dependências.
 ## Compilando e testando
 
 ```sh
-cargo build --workspace
-cargo test  --workspace --release
+cargo build --locked --workspace --features evelin-server/pty-shell,evelin-session/pty-shell
+cargo test --locked --workspace --release --features evelin-server/pty-shell,evelin-session/pty-shell
 ```
 
-O CI roda a suíte de testes em modo release; rode-a da mesma forma localmente
-para que você veja o que o CI vê. `docs/AUDIT-CHECKLIST.md` mapeia propriedades
+A definição de CI testa o perfil release com suporte a PTY. Use o mesmo perfil
+e as mesmas funcionalidades localmente. `docs/AUDIT-CHECKLIST.md` mapeia propriedades
 de segurança para testes específicos, caso você queira rodar um subconjunto
 focado.
 
 ## Portões que sua alteração deve passar
 
-O CI (`.forgejo/workflows/ci.yml`) roda a cada push e pull request com
-`RUSTFLAGS="-D warnings"` definido para todos os jobs. Rode os mesmos portões
-localmente antes de submeter:
+O workflow em `.forgejo/workflows/ci.yml` define verificações para push e pull
+request. A execução exige Actions habilitado, runners disponíveis e as
+ferramentas e os avisos de licença dos runtimes documentados. O arquivo do
+workflow, por si só, não comprova que as verificações hospedadas foram executadas.
+Rode estes critérios localmente antes de submeter; os comandos abaixo também
+rejeitam avisos do compilador:
 
 ```sh
 # 1. Formatting — no diffs allowed
 cargo fmt --all -- --check
 
 # 2. Clippy — warnings are errors
-RUSTFLAGS="-D warnings" cargo clippy --workspace --all-targets -- -D warnings
+RUSTFLAGS="-D warnings" cargo clippy --locked --workspace --all-targets \
+  --features evelin-server/pty-shell,evelin-session/pty-shell -- -D warnings
 
 # 3. Tests — release mode, whole workspace
-RUSTFLAGS="-D warnings" cargo test --workspace --release
+RUSTFLAGS="-D warnings" cargo test --locked --workspace --release \
+  --features evelin-server/pty-shell,evelin-session/pty-shell
 
 # 4. Release build on the musl target (produces the shipped binaries)
-RUSTFLAGS="-D warnings" cargo build --release --workspace --target x86_64-unknown-linux-musl
+RUSTFLAGS="-D warnings" cargo build --locked --release --bins \
+  -p evelin-server -p evelin-client -p evelin-agent -p evelin-linux \
+  --target x86_64-unknown-linux-musl \
+  --features evelin-server/pty-shell,evelin-session/pty-shell
+RUSTFLAGS="-D warnings" cargo rustc --locked --release -p evelin-capi --lib \
+  --crate-type staticlib --target x86_64-unknown-linux-musl \
+  --features evelin-session/pty-shell,evelin-handshake/io
 
 # 5. Dependency advisories — fails on any unresolved RUSTSEC advisory
 scripts/cargo-audit-blocking.sh
 ```
 
 Um PR que falhar em qualquer um destes não será mesclado. Como o `RUSTFLAGS`
-transforma todos os avisos do rustc em erros graves no CI, um aviso "comum" que
+transforma todos os avisos do rustc em erros graves nestes comandos locais, um aviso "comum" que
 escapa do fmt e do clippy ainda faz a compilação falhar.
 
 ## A política de afirmações

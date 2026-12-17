@@ -19,31 +19,11 @@
 
 use std::process::Command;
 
-fn sandbox_probe_path() -> Option<std::path::PathBuf> {
-    let probe = if cfg!(debug_assertions) {
-        "target/debug/evelin-sandbox-probe"
-    } else {
-        "target/release/evelin-sandbox-probe"
-    };
-    let direct = std::path::PathBuf::from(probe);
-    if direct.exists() {
-        return Some(direct);
-    }
-    let workspace_relative = std::path::PathBuf::from("../..").join(probe);
-    workspace_relative.exists().then_some(workspace_relative)
-}
-
 #[test]
 fn sandbox_blocks_reading_etc_passwd() {
     use std::os::unix::fs::PermissionsExt;
 
-    // Find the probe binary. cargo puts test bins in
-    // target/release/deps usually; the standalone bin is in
-    // target/release.
-    let Some(probe_path) = sandbox_probe_path() else {
-        eprintln!("sandbox probe binary not found — skip");
-        return;
-    };
+    let probe_path = env!("CARGO_BIN_EXE_evelin-sandbox-probe");
 
     let suffix = format!(
         "{}-{}",
@@ -63,7 +43,7 @@ fn sandbox_blocks_reading_etc_passwd() {
     std::fs::write(&denied_tmp_path, b"must remain intact").expect("write truncate probe");
     std::fs::write(&refer_source, b"must not be linked").expect("write refer probe");
 
-    let out = Command::new(&probe_path)
+    let out = Command::new(probe_path)
         .env("EVELIN_SANDBOX_PROBE_TMP_PATH", &denied_tmp_path)
         .env("EVELIN_SANDBOX_PROBE_REFER_SOURCE", &refer_source)
         .env("EVELIN_SANDBOX_PROBE_REFER_DESTINATION", &refer_destination)
@@ -91,10 +71,7 @@ fn sandbox_blocks_reading_etc_passwd() {
 
 #[test]
 fn fixed_export_gate_rejects_inherited_file_and_directory_descriptors() {
-    let Some(probe_path) = sandbox_probe_path() else {
-        eprintln!("sandbox probe binary not found — skip");
-        return;
-    };
+    let probe_path = env!("CARGO_BIN_EXE_evelin-sandbox-probe");
     let root = tempfile::tempdir().expect("create inherited-descriptor probe root");
     let file = root.path().join("outside-file");
     std::fs::write(&file, b"must remain intact").expect("write inherited file probe");
@@ -106,7 +83,7 @@ fn fixed_export_gate_rejects_inherited_file_and_directory_descriptors() {
              exec 9<>\"$EVELIN_SANDBOX_PROBE_INHERITED_FILE\"; \
              exec \"$EVELIN_SANDBOX_PROBE_BIN\"",
         )
-        .env("EVELIN_SANDBOX_PROBE_BIN", &probe_path)
+        .env("EVELIN_SANDBOX_PROBE_BIN", probe_path)
         .env("EVELIN_SANDBOX_PROBE_INHERITED_DIR", root.path())
         .env("EVELIN_SANDBOX_PROBE_INHERITED_FILE", &file)
         .output()

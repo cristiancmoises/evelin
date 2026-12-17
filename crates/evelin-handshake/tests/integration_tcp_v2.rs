@@ -46,6 +46,82 @@ fn server_offer_small() -> Capabilities {
     s
 }
 
+// A v2 peer omitting MAX_FRAME must not relax the other peer's advertised
+// acceptance bound. Complete the real pinned handshake in both directions;
+// the deliberately oversized sender represents an authenticated faulty peer.
+#[tokio::test]
+async fn v2_omitted_peer_cap_does_not_relax_advertised_record_limit() {
+    use evelin_record::{RecordReceiver, RecordSender};
+    for receiving_server in [true, false] {
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            let mut rng = os_rng();
+            let client_id = sig::generate_keypair(&mut rng);
+            let server_id = sig::generate_keypair(&mut rng);
+            let client_fp = client_id.public_key().fingerprint();
+            let server_fp = server_id.public_key().fingerprint();
+            let authorize_client = |fp: &[u8; 32]| {
+                if fp == &client_fp {
+                    Ok(())
+                } else {
+                    Err(Error::Unauthorized)
+                }
+            };
+            let authorize_server = |fp: &[u8; 32]| {
+                if fp == &server_fp {
+                    Ok(())
+                } else {
+                    Err(Error::Unauthorized)
+                }
+            };
+            let mut bounded = Capabilities::new();
+            bounded.set_u8(cap::MAX_FRAME_LOG2, 14).unwrap();
+            let empty = Capabilities::new();
+            let (client_offer, server_offer) = if receiving_server {
+                (empty, bounded)
+            } else {
+                (bounded, empty)
+            };
+            let (client, hello) =
+                ClientHandshake::start(client_id, &authorize_server, Some(client_offer)).unwrap();
+            let (server, reply) =
+                ServerHandshake::respond(server_id, &hello, &authorize_client, Some(server_offer))
+                    .unwrap();
+            let (client, finish) = client.finish(&reply).unwrap();
+            let server = server.finalize(&finish).unwrap();
+            assert_eq!(client.peer_identity.fingerprint(), server_fp);
+            assert_eq!(server.peer_identity.fingerprint(), client_fp);
+            assert_eq!(client.negotiated, server.negotiated);
+            let (sending, receiving) = if receiving_server {
+                (client, server)
+            } else {
+                (server, client)
+            };
+            let (writer, reader) = tokio::io::duplex(64 * 1024);
+            let mut sender = RecordSender::new(writer, sending.outbound);
+            let mut receiver = RecordReceiver::new(reader, receiving.inbound);
+            // This is the conditional setup used by the client/server binaries.
+            if let Some(limit) = receiving.negotiated.max_frame_bytes() {
+                receiver.set_max_frame_len(limit);
+            }
+            let small = vec![0x17; 1024];
+            sender.send(&small).await.unwrap();
+            sender.flush().await.unwrap();
+            assert_eq!(receiver.recv().await.unwrap(), small);
+            sender.send(&vec![0x28; 20 * 1024]).await.unwrap();
+            sender.flush().await.unwrap();
+            let result = receiver.recv().await;
+            assert!(
+                matches!(result, Err(Error::FrameTooLarge(_))),
+                "receiving_server={receiving_server}, cap={}, accepted_oversized={}",
+                receiver.max_frame_len(),
+                result.is_ok()
+            );
+        })
+        .await
+        .expect("bounded dummy handshake/record test");
+    }
+}
+
 #[tokio::test]
 async fn tcp_v2_handshake_over_socket_negotiates() {
     let mut rng = os_rng();

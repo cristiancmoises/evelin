@@ -20,10 +20,11 @@
 //! out-of-process system (Redis, fail2ban with journald) is
 //! better and this module's events are journald-friendly.
 //!
-//! All operations are O(1) amortised in the number of tracked
-//! IPs. Tracked-IP map is bounded by `max_tracked_ips` to
-//! prevent a memory-exhaustion attack from a botnet hitting
-//! the server with millions of source IPs.
+//! Ordinary per-IP operations are O(1) amortised; periodic pruning
+//! scans the tracked table. The map targets `max_tracked_ips` and allows
+//! at most one 1,024-entry eviction batch of transient slack to
+//! prevent a memory-exhaustion attack from a botnet hitting the
+//! server with millions of source IPs.
 //!
 //! ## v1.5 concurrency upgrade
 //!
@@ -33,8 +34,8 @@
 //!
 //! v1.5 uses `DashMap<IpAddr, Mutex<IpState>>`: per-shard
 //! striping at the bucket level + per-IP serialization within a
-//! shard. The accept path now scales linearly with worker
-//! threads up to the shard count (DashMap default = 4 × cores).
+//! shard. This reduces contention between source addresses that
+//! map to different shards.
 
 use dashmap::DashMap;
 use parking_lot::Mutex;
@@ -60,9 +61,10 @@ pub struct RateLimitConfig {
     /// during the ban extend it.
     pub ban_duration: Duration,
 
-    /// Maximum number of distinct IPs to track. When the table is
-    /// full and a new IP arrives, the oldest entry is evicted.
-    /// Bounds memory under botnet attack.
+    /// Target number of distinct IPs to track. Batched pruning can
+    /// temporarily retain up to 1,024 additional entries. When that
+    /// slack is exceeded, another oldest-entry eviction pass runs
+    /// even inside the normal one-second prune interval.
     pub max_tracked_ips: usize,
 
     /// How long to give a connection to complete the handshake
@@ -99,8 +101,8 @@ pub enum Decision {
     RateLimited,
 }
 
-/// Per-IP state. Small enough to hold many; bounded by
-/// `max_tracked_ips` in [`RateLimitConfig`].
+/// Per-IP state. Small enough to hold many; bounded by the target
+/// and batch-sized slack documented in [`RateLimitConfig`].
 #[derive(Debug)]
 struct IpState {
     /// Token bucket for connect rate. Refilled at
@@ -317,15 +319,18 @@ impl RateLimiter {
             return;
         }
 
-        // Rate-limit prune work. `last_prune` is updated only
-        // after a prune completes; concurrent admits race here
-        // but the worst case is two prunes back-to-back, which
-        // is bounded.
-        {
-            let last = self.last_prune.lock();
-            if now.duration_since(*last) < MIN_INTERVAL {
-                return;
-            }
+        // Serialize pruning so concurrent passes cannot invalidate each
+        // other's selection snapshot. Normally one pass per second bounds
+        // the work, but exceeding the batch-sized slack forces another pass
+        // so the throttle cannot become an unbounded allocation window.
+        let mut last_prune = self.last_prune.lock();
+        let tracked = self.state.len();
+        if tracked <= cap {
+            return;
+        }
+        let hard_limit = cap.saturating_add(BATCH_EVICT);
+        if now.duration_since(*last_prune) < MIN_INTERVAL && tracked <= hard_limit {
+            return;
         }
 
         // Pass 1: time-based eviction. Cheap — single iter, no
@@ -337,7 +342,7 @@ impl RateLimiter {
             });
         }
         if self.state.len() <= cap {
-            *self.last_prune.lock() = now;
+            *last_prune = now;
             return;
         }
 
@@ -345,17 +350,16 @@ impl RateLimiter {
         // values into a Vec, use select_nth_unstable to find the
         // cutoff in O(N), then drop entries older than that.
         // Drop at most BATCH_EVICT entries per call.
-        let to_drop = self.state.len().saturating_sub(cap).min(BATCH_EVICT);
-        if to_drop == 0 {
-            *self.last_prune.lock() = now;
-            return;
-        }
-
         let mut last_seens: Vec<Instant> = self
             .state
             .iter()
             .map(|e| e.value().lock().last_seen)
             .collect();
+        let to_drop = last_seens.len().saturating_sub(cap).min(BATCH_EVICT);
+        if to_drop == 0 {
+            *last_prune = now;
+            return;
+        }
 
         // select_nth_unstable puts the `to_drop`-th smallest at
         // that index; everything left of it is <= cutoff.
@@ -379,7 +383,7 @@ impl RateLimiter {
             }
         });
 
-        *self.last_prune.lock() = now;
+        *last_prune = now;
     }
 }
 
@@ -666,6 +670,34 @@ mod tests {
             count_after <= 50 + 1024,
             "post-prune table still oversized: {}",
             count_after
+        );
+    }
+
+    #[test]
+    fn table_stays_bounded_during_same_interval_flood() {
+        let cfg = RateLimitConfig {
+            per_ip_connect_per_sec: 100,
+            per_ip_handshake_failures_per_min: 0,
+            ban_duration: Duration::from_secs(60),
+            max_tracked_ips: 50,
+            handshake_timeout: Duration::from_secs(10),
+        };
+        let rl = RateLimiter::new(cfg);
+        let now = Instant::now() + Duration::from_secs(60);
+
+        // A high-cardinality burst can arrive entirely within the one-second
+        // prune interval. The interval must not turn the soft cap into an
+        // unbounded allocation window.
+        for n in 0..5000u32 {
+            let octets = n.to_le_bytes();
+            let source = IpAddr::V4(Ipv4Addr::new(10, octets[0], octets[1], octets[2]));
+            let _ = rl.admit_at(source, now);
+        }
+
+        assert!(
+            rl.tracked_ip_count() <= 50 + 1024,
+            "same-interval flood exceeded bounded slack: {}",
+            rl.tracked_ip_count()
         );
     }
 }

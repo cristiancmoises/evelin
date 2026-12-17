@@ -43,11 +43,28 @@ maintainer = "SecurityOps <sac@securityops.co>"
 copyright = "2025 SecurityOps. AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
 license-file = ["../../LICENSE-AGPL-3.0", "0"]
 extended-description = """\
-Evelin client and supporting tools (post-quantum SSH replacement, NIST level 5)."""
-depends = "$auto"
+Client for authenticated commands, interactive sessions, forwarding and file transfer."""
+# cargo-deb filters libgcc from automatic dependencies. The ARM64 GNU
+# binaries import libgcc_s unwind symbols provided by libgcc-s1.
+depends = "$auto, libgcc-s1 (>= 4.2) [arm64]"
 section = "net"
 priority = "optional"
 assets = [
+  ["../../packaging/ev", "usr/bin/ev", "755"],
+  ["../../man/evelin-client.1", "usr/share/man/man1/ev.1", "644"],
+  ["../../man/evelin-fixed-export-forgejo-tar-validator.1", "usr/share/man/man1/evelin-fixed-export-forgejo-tar-validator.1", "644"],
+  ["../../LICENSE-AGPL-3.0", "usr/share/doc/evelin-client/LICENSE-AGPL-3.0", "644"],
+  ["../../LICENSE-COMMERCIAL", "usr/share/doc/evelin-client/LICENSE-COMMERCIAL", "644"],
+  ["../../NOTICE", "usr/share/doc/evelin-client/NOTICE", "644"],
+  ["../../INSTALL.md", "usr/share/doc/evelin-client/INSTALL.md", "644"],
+  ["../../INSTALL.pt-BR.md", "usr/share/doc/evelin-client/INSTALL.pt-BR.md", "644"],
+  ["../../packaging/release-notices/THIRD-PARTY-NOTICES.txt", "usr/share/doc/evelin-client/THIRD-PARTY-NOTICES.txt", "644"],
+  ["../../packaging/release-notices/runtime/RUNTIME-NOTICES.txt", "usr/share/doc/evelin-client/third-party-runtime/RUNTIME-NOTICES.txt", "644"],
+  ["../../packaging/release-notices/runtime/RUNTIME-NOTICES.json", "usr/share/doc/evelin-client/third-party-runtime/RUNTIME-NOTICES.json", "644"],
+  ["../../man/evelin-client.1", "usr/share/man/man1/evelin-client.1", "644"],
+  ["../../packaging/completions/evelin-client.fish", "usr/share/fish/vendor_completions.d/evelin-client.fish", "644"],
+  ["../../packaging/completions/ev.fish", "usr/share/fish/vendor_completions.d/ev.fish", "644"],
+  ["../../packaging/completions/evelin.bash", "usr/share/bash-completion/completions/evelin-client", "644"],
   ["target/release/evelin-client", "usr/bin/", "755"],
   ["target/release/evelin-fixed-export-forgejo-tar-validator", "usr/bin/", "755"],
   ["../../docs/en/fixed-export.md", "usr/share/doc/evelin-client/fixed-export.md", "644"],
@@ -56,11 +73,32 @@ assets = [
   ["../../CHANGELOG.md", "usr/share/doc/evelin-client/CHANGELOG.md", "644"],
 ]
 
+# Release packages support Debian 12 and newer. Keep the public package
+# name and check these bounds against both shipped ELFs after packaging.
+[package.metadata.deb.variants.bookworm-arm64]
+name = "evelin-client"
+depends = "libc6 (>= 2.36), libgcc-s1 (>= 4.2)"
+
 [package.metadata.generate-rpm]
 name = "evelin-client"
 license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
-summary = "Post-quantum SSH replacement client (NIST level 5)"
+summary = "Evelin authenticated tunnel client"
 assets = [
+  { source = "packaging/rpm/generated-man/evelin-fixed-export-forgejo-tar-validator.1.gz", dest = "/usr/share/man/man1/evelin-fixed-export-forgejo-tar-validator.1.gz", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/ev.1.gz", dest = "/usr/share/man/man1/ev.1.gz", mode = "644", doc = true },
+  { source = "LICENSE-AGPL-3.0", dest = "/usr/share/licenses/evelin-client/LICENSE-AGPL-3.0", mode = "644", doc = true },
+  { source = "LICENSE-COMMERCIAL", dest = "/usr/share/licenses/evelin-client/LICENSE-COMMERCIAL", mode = "644", doc = true },
+  { source = "NOTICE", dest = "/usr/share/licenses/evelin-client/NOTICE", mode = "644", doc = true },
+  { source = "packaging/release-notices/THIRD-PARTY-NOTICES.txt", dest = "/usr/share/licenses/evelin-client/THIRD-PARTY-NOTICES.txt", mode = "644", doc = true },
+  { source = "packaging/release-notices/runtime/RUNTIME-NOTICES.txt", dest = "/usr/share/licenses/evelin-client/third-party-runtime/RUNTIME-NOTICES.txt", mode = "644", doc = true },
+  { source = "packaging/release-notices/runtime/RUNTIME-NOTICES.json", dest = "/usr/share/licenses/evelin-client/third-party-runtime/RUNTIME-NOTICES.json", mode = "644", doc = true },
+  { source = "INSTALL.md", dest = "/usr/share/doc/evelin-client/INSTALL.md", mode = "644", doc = true },
+  { source = "INSTALL.pt-BR.md", dest = "/usr/share/doc/evelin-client/INSTALL.pt-BR.md", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-client.1.gz", dest = "/usr/share/man/man1/evelin-client.1.gz", mode = "644", doc = true },
+  { source = "packaging/ev", dest = "/usr/bin/ev", mode = "755" },
+  { source = "packaging/completions/evelin-client.fish", dest = "/usr/share/fish/vendor_completions.d/evelin-client.fish", mode = "644" },
+  { source = "packaging/completions/ev.fish", dest = "/usr/share/fish/vendor_completions.d/ev.fish", mode = "644" },
+  { source = "packaging/completions/evelin.bash", dest = "/usr/share/bash-completion/completions/evelin-client", mode = "644" },
   { source = "target/release/evelin-client", dest = "/usr/bin/evelin-client", mode = "755" },
   { source = "target/release/evelin-fixed-export-forgejo-tar-validator", dest = "/usr/bin/evelin-fixed-export-forgejo-tar-validator", mode = "755" },
   { source = "docs/en/fixed-export.md", dest = "/usr/share/doc/evelin-client/fixed-export.md", mode = "644", doc = true },

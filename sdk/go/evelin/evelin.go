@@ -16,6 +16,7 @@
 //	c, err := evelin.NewClient("/home/me/.evelin/id")
 //	if err != nil { log.Fatal(err) }
 //	defer c.Close()
+//	if err := c.SetKnownHosts("/home/me/.evelin/server-pins"); err != nil { log.Fatal(err) }
 //	s, err := c.Connect("localhost", 22000, 10*time.Second)
 //	if err != nil { log.Fatal(err) }
 //	defer s.Close()
@@ -113,7 +114,7 @@ type Client struct {
 	mu     sync.Mutex
 }
 
-// NewClient loads an identity from path and returns a ready client.
+// NewClient loads an identity. Configure server pins with SetKnownHosts before Connect.
 func NewClient(identityPath string) (*Client, error) {
 	if err := ensureInit(); err != nil {
 		return nil, err
@@ -132,7 +133,10 @@ func NewClient(identityPath string) (*Client, error) {
 	return c, nil
 }
 
-// SetKnownHosts pins the peer fingerprints from a known-hosts file.
+// SetKnownHosts loads an independently verified server fingerprint list.
+// Each non-comment UTF-8 line is exactly 64 hex digits; blank lines and #
+// comments are allowed. This is not the CLI address/fingerprint file.
+// Empty or malformed lists fail and leave previous valid pins unchanged.
 func (c *Client) SetKnownHosts(path string) error {
 	c.mu.Lock(); defer c.mu.Unlock()
 	if c.handle == nil {
@@ -145,7 +149,9 @@ func (c *Client) SetKnownHosts(path string) error {
 	return nil
 }
 
-// Connect opens a session.
+// Connect opens a session with previously configured server pins. The timeout
+// covers name resolution, dialing and the entire handshake; zero disables it.
+// It does not impose a remote command execution deadline.
 func (c *Client) Connect(host string, port uint16, timeout time.Duration) (*Session, error) {
 	c.mu.Lock(); defer c.mu.Unlock()
 	if c.handle == nil {
@@ -176,6 +182,10 @@ func (c *Client) Close() error {
 type Session struct {
 	handle *C.evln_session_t
 	mu     sync.Mutex
+
+	// Close takes mu before cancelMu so Cancel can interrupt a running operation.
+	// cancelMu keeps the handle alive until the native cancellation call returns.
+	cancelMu sync.Mutex
 }
 
 // PeerFingerprint returns the 32-byte ML-DSA-87 identity fingerprint.
@@ -219,6 +229,7 @@ func (s *Session) RunWithCapacity(cmd string, capacity int) ([]byte, int32, erro
 
 // Cancel signals any in-flight operation to abort. Thread-safe.
 func (s *Session) Cancel() {
+	s.cancelMu.Lock(); defer s.cancelMu.Unlock()
 	if s.handle != nil {
 		C.evln_cancel(s.handle)
 	}
@@ -227,6 +238,7 @@ func (s *Session) Cancel() {
 // Close releases resources. Safe to call multiple times.
 func (s *Session) Close() error {
 	s.mu.Lock(); defer s.mu.Unlock()
+	s.cancelMu.Lock(); defer s.cancelMu.Unlock()
 	if s.handle != nil {
 		C.evln_session_free(s.handle)
 		s.handle = nil

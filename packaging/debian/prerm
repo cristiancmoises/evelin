@@ -1,15 +1,28 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 # prerm — stop the service before files are removed
 
 set -e
 
 case "$1" in
-    remove|upgrade|deconfigure)
+    remove|deconfigure)
         if [ -d /run/systemd/system ]; then
-            systemctl stop evelin-server.service || true
+            prior_state=$(systemctl show --property=ActiveState --value evelin-server.service)
+            systemctl stop evelin-server.service
+            # systemctl can report a completed stop job even if ExecStop failed.
+            # Keep the package installed when cleanup of a running service failed.
+            if [ "$prior_state" != inactive ] && [ "$prior_state" != failed ]; then
+                stop_result=$(systemctl show --property=Result --value evelin-server.service)
+                if [ "$stop_result" != success ]; then
+                    echo "evelin-server: service stop Result=$stop_result; refusing package removal" >&2
+                    exit 1
+                fi
+            fi
         fi
         ;;
-    failed-upgrade)
+    # A version change must not stop the operator's management transport.
+    # The staged deployment controller performs the explicit service cutover.
+    upgrade|failed-upgrade)
         ;;
     *)
         echo "prerm called with unknown argument \`$1'" >&2

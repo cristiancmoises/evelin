@@ -1,0 +1,8 @@
+evelin (4.5.0-0ubuntu1~development1) UNRELEASED; urgency=medium
+
+  * Prepare a local Ubuntu 26.04 amd64 source-native development profile.
+  * Reuse project Debian lifecycle scripts and full offline workspace tests.
+  * Pin Ubuntu Rust 1.93.1 and the matching runtime notice source input.
+  * This unsigned development package is not an Ubuntu archive submission.
+
+ -- SecurityOps <sac@securityops.co>  Sun, 06 Sep 2026 15:00:00 -0300

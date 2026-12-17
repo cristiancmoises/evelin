@@ -63,7 +63,7 @@ pub(crate) mod test_support {
 }
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use evelin_core::{Error, Result};
@@ -71,6 +71,7 @@ use evelin_crypto::{ML_DSA_87_PK_LEN, SigPublicKey, SigSecretKey};
 
 const IDENTITY_HEADER: &str = "evelin-identity v1";
 const AUTHORIZED_HEADER: &str = "# evelin-authorized-keys v1";
+const IDENTITY_FILE_MAX_BYTES: u64 = 16 * 1024;
 
 /// Generate a new identity keypair and write it to `path`.
 /// Refuses to overwrite an existing file.
@@ -215,8 +216,7 @@ pub fn write_identity_file(path: &Path, sk: &SigSecretKey) -> Result<()> {
 /// On Unix, also calls `enforce_secure_perms` and refuses to
 /// load files with mode broader than 0o600.
 pub fn load_identity_file(path: &Path) -> Result<SigSecretKey> {
-    enforce_secure_perms(path)?;
-    let s = fs::read_to_string(path)?;
+    let s = read_secure_identity_file(path)?;
     let mut lines = s.lines();
     let header = lines
         .next()
@@ -245,11 +245,60 @@ pub fn load_identity_file(path: &Path) -> Result<SigSecretKey> {
 /// Verify that the identity-file permissions are not group- or
 /// world-readable on Unix. No-op on other platforms.
 pub fn enforce_secure_perms(path: &Path) -> Result<()> {
+    let file = open_identity_file(path)?;
+    validate_identity_file(&file, path)
+}
+
+pub(crate) fn read_secure_identity_file(path: &Path) -> Result<String> {
+    let mut file = open_identity_file(path)?;
+    validate_identity_file(&file, path)?;
+    let mut bytes = Vec::new();
+    Read::by_ref(&mut file)
+        .take(IDENTITY_FILE_MAX_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > IDENTITY_FILE_MAX_BYTES {
+        return Err(Error::Config(format!(
+            "identity file {} exceeds {} bytes",
+            path.display(),
+            IDENTITY_FILE_MAX_BYTES
+        )));
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| Error::Config(format!("identity file {} is not UTF-8", path.display())))
+}
+
+fn open_identity_file(path: &Path) -> Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let meta = fs::metadata(path)?;
-        let mode = meta.permissions().mode() & 0o777;
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+    }
+    options.open(path).map_err(|error| {
+        #[cfg(unix)]
+        if error.raw_os_error() == Some(libc::ELOOP) {
+            return Error::Config(format!(
+                "identity file {} must not be a symbolic link",
+                path.display()
+            ));
+        }
+        Error::Io(error)
+    })
+}
+
+fn validate_identity_file(file: &fs::File, path: &Path) -> Result<()> {
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(Error::Config(format!(
+            "identity file {} is not a regular file",
+            path.display()
+        )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let mode = meta.mode() & 0o777;
         if mode & 0o077 != 0 {
             return Err(Error::Config(format!(
                 "identity file {} has insecure mode 0o{:o}; expected 0o600",
@@ -257,8 +306,13 @@ pub fn enforce_secure_perms(path: &Path) -> Result<()> {
                 mode
             )));
         }
+        if meta.nlink() != 1 {
+            return Err(Error::Config(format!(
+                "identity file {} must have exactly one hard link",
+                path.display()
+            )));
+        }
     }
-    let _ = path;
     Ok(())
 }
 
@@ -436,6 +490,49 @@ mod tests {
         let pk = generate_identity_file(&path).unwrap();
         let sk = load_identity_file(&path).unwrap();
         assert_eq!(sk.public_key().fingerprint(), pk.fingerprint());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn identity_loader_rejects_symlink_path() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempdir();
+        let identity = dir.path().join("identity");
+        generate_identity_file(&identity).unwrap();
+        let alias = dir.path().join("identity-link");
+        symlink(&identity, &alias).unwrap();
+
+        assert!(matches!(load_identity_file(&alias), Err(Error::Config(_))));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn identity_loader_rejects_hardlinked_file() {
+        let dir = tempdir();
+        let identity = dir.path().join("identity");
+        generate_identity_file(&identity).unwrap();
+        let alias = dir.path().join("identity-hardlink");
+        std::fs::hard_link(&identity, &alias).unwrap();
+
+        assert!(matches!(load_identity_file(&alias), Err(Error::Config(_))));
+    }
+
+    #[test]
+    fn identity_loader_bounds_file_size() {
+        let dir = tempdir();
+        let identity = dir.path().join("identity");
+        std::fs::write(&identity, vec![b'x'; IDENTITY_FILE_MAX_BYTES as usize + 1]).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&identity, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+
+        assert!(matches!(
+            load_identity_file(&identity),
+            Err(Error::Config(message)) if message.contains("exceeds")
+        ));
     }
 
     #[test]

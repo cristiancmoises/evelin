@@ -1,0 +1,6 @@
+Tests: installed-tools
+Depends: @, python3
+Restrictions: superficial
+
+Tests: configuration
+Depends: evelin-server

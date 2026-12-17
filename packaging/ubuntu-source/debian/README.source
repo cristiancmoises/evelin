@@ -1,0 +1,19 @@
+This is a project-owned Ubuntu 26.04 amd64 source build profile. It reuses the
+maintainer scripts, package tests and operator notes from the project's Debian
+profile, with explicit Ubuntu control/rules/changelog overrides. It is not an
+Ubuntu archive submission, sponsored upload or policy-complete source package.
+
+Run packaging/ubuntu-source/prepare.py from an extracted, reviewed source tree
+with no existing debian/ directory. Supply the locked vendor component under
+vendor/ and the reviewed native-ubuntu2604-x86_64 runtime bundle expanded as
+runtime-notices/. The canonical runtime profile must be byte-identical to
+runtime-notices/manifest.json. Compile/test offline using Ubuntu's own pinned
+Rust/Cargo 1.93.1 packages, GCC15 and glibc CRT; do not use upstream binaries or
+the Debian 1.96.1 and Guix 1.93 runtime profiles. Exact requirements are in control/rules.
+
+All four splits retain the separately verified Cargo and runtime inventories.
+Source dependency packaging through the distro registry, full DEP-5 review,
+accountable maintenance, human contribution-policy review, sponsor/NEW review
+and signed source upload remain independent gates. No automation supplies a DCO
+sign-off or uploads to Launchpad. A local build or PPA does not establish Ubuntu
+archive acceptance. See packaging/ubuntu-source/README.md and README.pt-BR.md.

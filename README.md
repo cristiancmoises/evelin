@@ -3,7 +3,7 @@
 Post-quantum secure tunnel with commands, interactive shells, file copy and
 port forwarding. Written in Rust; its wire protocol is independent of SSH.
 
-**Version:** 4.4.0 · **License:** AGPL-3.0-or-later or commercial (see [NOTICE](NOTICE))
+**Development version:** 4.5.0 · **License:** AGPL-3.0-or-later or commercial (see [NOTICE](NOTICE))
 
 **Author:** Cristian Cezar Moisés / SecurityOps · `sac@securityops.co`
 
@@ -13,47 +13,86 @@ port forwarding. Written in Rust; its wire protocol is independent of SSH.
 [Fixed exports](docs/en/fixed-export.md) · [Architecture](docs/en/architecture.md) ·
 [FAQ](docs/en/faq.md) · [Documentation index](docs/README.md)
 
-## What's new in v4.4.0
+## Changes prepared for 4.5.0
 
-- **Fixed exports on Linux:** `evelin-client fixed-export` receives a named,
-  server-defined PostgreSQL custom dump or Forgejo pax archive. Each exporter
-  has its own client allowlist, definition SHA-256, byte limit and deadlines.
-  The feature is disabled by default.
-- **Validate before publishing:** exports are staged in a private local file,
-  checked for format, size and SHA-256, synchronized to disk, and published
-  without overwriting an existing destination after a bound server commit
-  acknowledgement. PostgreSQL uses a pinned local `pg_restore --list`;
-  Forgejo uses an internal parser without extracting the archive.
-- **Purpose-specific helpers:** Linux builds include
-  `evelin-fixed-export-pg-dump`, `evelin-fixed-export-forgejo-tar` and
-  `evelin-fixed-export-forgejo-tar-validator`. Export setup requires explicit local
-  policy and supported Landlock enforcement; see the [operator guide](docs/en/fixed-export.md).
-- **Connection cleanup:** transport shutdown closes waiting channels; canceled
-  channel opens are cleaned up when their replies arrive. Shell teardown
-  handles disconnected peers and process groups, and session cancellation
-  removes forwarded-agent listeners.
-- **Updated English and Brazilian Portuguese documentation**, including
-  current installation, client verbosity and identity-fingerprint guidance.
+- Confined Linux audit logging supports a validated dedicated directory with
+  narrow rotation permissions; unsafe shared log locations are rejected. Its
+  asynchronous writer has a bounded queue and records an overflow summary after
+  storage resumes, instead of allowing stalled storage to grow memory without
+  a limit.
+- The handshake deadline bounds authentication; authenticated idle sessions
+  keep their connection and identity limits. Foreign SDK connections require
+  explicitly verified fingerprint pins, and Python loads its native library
+  safely on first use.
+- Same-interval source-address floods keep the per-IP rate-limit table within
+  its configured target plus one 1,024-entry eviction batch.
+- Identity loading binds validation and bounded reading to one opened file;
+  Unix symlinks and multiply linked identity files are rejected.
+- Closing an exec channel terminates and reaps its directly owned command and
+  cancels its pipe tasks. Detached jobs remain outside that supervision.
+- The C ABI handles zero-length identity and write buffers without an invalid
+  Rust slice; empty identities still fail verification.
+- C ABI cancellation terminates the session and interrupts derived-channel
+  operations; further I/O requires a fresh authenticated session. Channel close
+  discards unread output and waits for teardown; read to EOF first to retain it.
+- The Go SDK keeps the native session alive until `Cancel` returns, while
+  allowing cancellation to interrupt `Run` when `Close` is waiting.
+- Native Rust `Session` destruction releases its inbound rejector; independently
+  owned channels remain usable. Idle transports close after the last application
+  owner is released, without a bounded deadline for already blocked send/flush.
+- The PKCS#11 dependency includes the patch for RUSTSEC-2026-0286, and ML-DSA
+  expanded signing keys use the dependency's zeroizing destructor. Remaining
+  dependency maintenance warnings and secret-erasure limits still need review.
+- The optional PKCS#11 release-signing helper explicitly creates private,
+  sensitive, non-extractable Ed25519 keys. It is separate from transport
+  authentication and does not provide ML-DSA handshake signing.
+- Record reception preserves progress across async cancellation. A failed or
+  canceled write poisons that sender, preventing ambiguous cryptographic-state
+  reuse after partial output.
+- Protocol v2 retains an advertised frame acceptance limit when the peer omits
+  its frame capability; oversized records fail closed. Protocol v1 is unchanged.
+- Consistent `OrderingRing` lock ordering and bounded mux scheduling correct
+  reproduced hangs and premature channel closure. Stalled consumers remain
+  bounded without indefinitely blocking unrelated channels.
+- `evelin-linux` provides capability diagnostics and local record benchmarks
+  with explicitly selected `buffered` and `vectored` backends. It runs in user
+  space on stock Linux kernels; no kernel module was implemented.
+- Signature verification fails when the cryptographic verifier is missing.
+  SBOMs use actual source versions and dependencies; dry runs create no files
+  that could be mistaken for signatures.
+- A source-built Guix definition, optional Shepherd integration, native package
+  work, and a valid example configuration with management operations denied
+  until explicitly configured.
 
-See [CHANGELOG.md](CHANGELOG.md) for the release history. Existing identity
-keys and trust files remain usable. Upgrade both endpoints before using fixed
-exports; ordinary commands retain their existing configuration.
+4.5.0 is not published yet. Installation below points to the last published
+version, 4.4.0. See [CHANGELOG.md](CHANGELOG.md),
+[evelin-linux](crates/evelin-linux/README.md) and
+[packaging](packaging/README.md). Measurements include baseline failures and
+throughput variance; they do not establish general acceleration.
 
 ## Install
 
 Download the archive matching your machine from the
-[v4.4.0 release](https://github.com/cristiancmoises/evelin-mirror/releases/tag/v4.4.0).
+[v4.4.0 release](https://github.com/cristiancmoises/evelin/releases/tag/v4.4.0).
 Use the Linux musl build when you need binaries without a glibc dependency,
 including on GNU Guix. The release asset list identifies the available targets
 and package formats.
 
-Verify the downloaded archive against its published checksum before unpacking:
+Checksums detect corruption; alone they do not authenticate a publisher.
+4.4.0 has no published release signature. Obtain its checksums from the verified
+HTTPS release destination and check them before unpacking:
 
 ```sh
 sha256sum evelin-v4.4.0-linux-x86_64-musl.tar.gz
 # Compare the result with the matching entry in SHA256SUMS-v4.4.0.
 tar xzf evelin-v4.4.0-linux-x86_64-musl.tar.gz
 ```
+
+The unpublished 4.5.0 candidate changes release archives to genuine `.zupt`
+containers holding one uncompressed tar. They require Zupt followed by tar
+extraction to preserve executable modes and Unix aliases. Native package
+formats are unchanged. See the bilingual [archive instructions](packaging/README.md#release-archives)
+before unpacking that version; the 4.4.0 commands above remain valid.
 
 On GNU Guix, use the package definition from a source checkout to install the
 verified archive into a profile with normal Guix generations and rollback:
@@ -129,12 +168,13 @@ progress go to stderr. The server defaults to JSON logging.
 | `evelin-fixed-export-pg-dump` | Linux PostgreSQL export backend |
 | `evelin-fixed-export-forgejo-tar` | Linux Forgejo archive backend |
 | `evelin-fixed-export-forgejo-tar-validator` | Validate a Forgejo archive from stdin without extraction |
+| `evelin-linux` | Stock Linux socket diagnostics and bounded record benchmarks |
 
 ## Build from source
 
 ```sh
-git clone https://github.com/cristiancmoises/evelin-mirror
-cd evelin-mirror
+git clone https://github.com/cristiancmoises/evelin
+cd evelin
 git checkout v4.4.0
 cargo build --locked --release --workspace
 cargo test --locked --release --workspace

@@ -7,9 +7,8 @@ Build:
 Result:
     sdk/python/docs/_build/html/index.html
 
-The pre-rendered output (under _build-static/) is shipped in the
-v1.6+ source tarball so consumers without sphinx installed can read
-the docs offline.
+The source reference is kept here. A documentation build does not establish
+that a separately distributed package contains rendered HTML or a native library.
 """
 
 import os

@@ -2,6 +2,9 @@
 
 # Primeiros passos com o Evelin
 
+Este guia descreve a 4.5.0 em desenvolvimento (NÃO LANÇADA). O download
+estável continua na 4.4.0; comportamentos em desenvolvimento são indicados abaixo.
+
 O Evelin é um túnel seguro pós-quântico: um serviço auto-hospedado, no
 estilo do SSH, que transporta comandos, shells e cópias de arquivos por
 uma conexão criptografada. Todo handshake usa **ML-KEM-1024** para a
@@ -15,8 +18,8 @@ autorizar um cliente, verificar a fingerprint do servidor e, então,
 executar um comando, abrir um shell e copiar um arquivo.
 
 Se você quiser um passo a passo conceitual mais completo, leia
-[`docs/QUICKSTART.md`](../QUICKSTART.md). Para uma implantação de
-produção com Docker + Forgejo, leia [`INSTALL.md`](../../INSTALL.md).
+[`docs/QUICKSTART.md`](../QUICKSTART.md). Para instalação, verificação,
+serviços, atualização e reversão, leia [`INSTALL.pt-BR.md`](../../INSTALL.pt-BR.md).
 
 ## As peças
 
@@ -50,7 +53,7 @@ Você precisa de uma toolchain Rust (instale a partir de
 <https://rustup.rs>). A partir de um checkout do repositório:
 
 ```bash
-cargo build --release \
+cargo build --locked --release \
     --bin evelin-server \
     --bin evelin-client \
     --bin evelin-keygen
@@ -64,18 +67,22 @@ adicione `--target x86_64-unknown-linux-musl`.
 ### Opção B — arquivos de release pré-compilados
 
 Baixe o arquivo correspondente no
-[lançamento v4.4.0](https://github.com/cristiancmoises/evelin-mirror/releases/tag/v4.4.0).
+[lançamento v4.4.0](https://github.com/cristiancmoises/evelin/releases/tag/v4.4.0).
 A lista de artefatos informa quais plataformas e formatos foram compilados.
 Verifique o download contra seu manifesto SHA-256 publicado, extraia-o e
 adicione os binários ao `PATH`. Builds Linux musl evitam dependência da glibc e
 podem ser instalados por usuário em `~/.local/bin` no GNU Guix. Um artefato de
 compilação cruzada não comprova execução testada nem suporte igual ao sandbox.
 
-### Opção C — Docker / Forgejo
+### Opção C — pacotes nativos de código-fonte
 
-Para uma implantação baseada em contêineres dirigida por Forgejo Actions
-(build, release e uma imagem Docker publicada), siga o
-[`INSTALL.md`](../../INSTALL.md) de ponta a ponta.
+A árvore em desenvolvimento inclui [GNU Guix e Shepherd](../../packaging/guix/README.pt-BR.md)
+e [receitas de fonte Arch Linux](../../packaging/arch/README.pt-BR.md); consulte a
+[visão geral de empacotamento](../../packaging/README.pt-BR.md) para outros destinos
+e o status real de revisão/build. São candidatos do projeto, não comprovação de
+aceitação oficial. A receita Guix separada `evelin-bin` instala o arquivo estável
+4.4.0 pré-compilado. O workflow Forgejo acionado manualmente produz artefatos
+para revisão; não publica imagens Docker automaticamente.
 
 ## Passo 1 — Gerar a identidade do servidor
 
@@ -100,7 +107,10 @@ fingerprint: 7f494dead0d59a99c2f8b1e74c2a3c4f1e2d3a4b5c6d7e8f9012345678901234
 partir do log de inicialização do servidor (Passo 4).
 
 Os arquivos de chave de identidade devem ter modo `0600` — o carregador
-se recusa a ler qualquer coisa mais ampla:
+se recusa a ler qualquer coisa mais ampla. O candidato 4.5.0 também exige no
+Unix um arquivo regular com um único hardlink, recusa link simbólico no
+componente final do caminho e lê no máximo 16 KiB do descritor validado.
+Permita escrita no diretório somente à conta que controla a identidade:
 
 ```bash
 chmod 600 /etc/evelin/server.key
@@ -123,8 +133,11 @@ Você também pode ler a senha de um descritor de arquivo com
 `--passphrase-from-fd 0` (stdin). Os parâmetros de custo do Argon2id têm
 como padrão memória `--argon2-m 65536` (64 MiB), iterações
 `--argon2-t 3` e paralelismo `--argon2-p 1`; passe essas flags para
-alterá-los. Se você envolver a chave, a mesma senha deve estar disponível
-para o `evelin-server` quando ele iniciar.
+alterá-los.
+
+O `evelin-server` e o `evelin-client` carregam somente identidades sem
+envolvimento por senha. O formato protegido é consumido pelo `evelin-agent`,
+que recebe a senha com `--passphrase-from-env`.
 
 ## Passo 2 — Escrever uma configuração mínima de servidor
 
@@ -134,7 +147,7 @@ o arquivo de chaves autorizadas:
 
 ```toml
 # /etc/evelin/server.toml
-bind            = "0.0.0.0:2200"
+bind            = "127.0.0.1:2200"
 identity_key    = "/etc/evelin/server.key"
 authorized_keys = "/etc/evelin/authorized_keys"
 
@@ -149,8 +162,9 @@ configuração é analisada de forma estrita — uma chave desconhecida faz a
 inicialização falhar em vez de ampliar a política silenciosamente.
 
 > **Os caminhos são literais.** O parser TOML não expande `~` nem
-> `$HOME`. Sempre escreva caminhos absolutos, por exemplo,
-> `/home/you/.config/evelin/server.key`, e não `~/.config/...`.
+> `$HOME`. Para a chave criada no passo 1, use `/etc/evelin/server.key`.
+> Se escolheu um caminho no seu diretório pessoal, expanda-o no shell
+> e copie o caminho absoluto para o valor entre aspas no TOML.
 
 ## Passo 3 — Autorizar uma chave de cliente
 
@@ -221,6 +235,57 @@ antes e durante a inicialização:
 Se o log avisar que o arquivo de chaves autorizadas está vazio ou
 ausente, nenhum cliente será aceito — revisite o Passo 3.
 
+### Log estruturado de auditoria opcional
+
+Em uma instância Linux com shell desabilitado, o desenvolvimento 4.5.0 exige um
+diretório dedicado já existente quando `[audit_log].path` está definido. Antes
+de atualizar um servidor que guarda auditoria junto de configuração, chaves,
+estado ou logs de console, transfira os arquivos de auditoria para um diretório
+separado e ajuste o caminho. Para a conta de serviço `evelin` já existente,
+prepare-o como administrador:
+
+```sh
+install -d -m 0700 -o evelin -g evelin /var/log/evelin
+```
+
+```toml
+[audit_log]
+path = "/var/log/evelin/audit.log"
+```
+
+O diretório e seus ancestrais canônicos devem pertencer a root ou ao UID real do
+serviço e não permitir escrita pelo grupo/outros. Ancestrais compartilhados de
+root com sticky bit são permitidos; o próprio diretório dedicado não pode ser
+compartilhado. Recomenda-se modo `0700`, embora a validação aceite outros modos
+sem escrita pelo grupo/outros. Somente `audit.log` e rotações com números positivos,
+como `audit.log.1`, podem estar presentes. Cada log existente deve ser regular,
+ter um único link, pertencer a root/serviço e não permitir escrita pelo grupo/outros;
+links simbólicos e hardlinks são rejeitados.
+
+Os caminhos configurados de identidade, chaves autorizadas e configuração devem
+ficar fora desse diretório, inclusive caminhos ainda não criados e resolvidos
+por aliases. Caminhos protegidos com links simbólicos não resolvidos também
+falham na validação. O caminho canônico da auditoria é usado. Execute `--check`
+como a conta do serviço antes de reiniciar; diretórios inseguros/compartilhados
+falham de forma fechada antes que `--init` crie qualquer identidade.
+
+A unidade systemd padrão também precisa de um drop-in local revisado que permita
+`ReadWritePaths=/var/log/evelin`, pois usa `ProtectSystem=strict`. Mantenha o
+`log-file` de console do Shepherd fora do diretório de auditoria. A regra Landlock
+da auditoria concede escrita/criação/remoção de arquivos regulares e rotação,
+sem acrescentar direitos de leitura/execução. Root e o UID do serviço continuam
+confiáveis quanto a alterações simultâneas no diretório. O comportamento de
+auditoria com shell habilitado ou fora do Linux não muda. Instâncias dedicadas
+de fixed-export rejeitam `audit_log.path` não vazio; use sua saída de tracing.
+
+O escritor assíncrono mantém no máximo 1.024 registros formatados, para que um
+dispositivo de log parado não faça a memória do servidor crescer sem limite.
+Quando a fila fica cheia, novos registros de auditoria são descartados e contados
+em memória. Assim que o escritor volta a progredir, ele acrescenta um registro
+`info` cuja mensagem informa a quantidade descartada e emite um aviso pelo
+tracing. Monitore as duas saídas. Uma falha do processo antes desse progresso
+pode perder os registros na fila e a contagem de overflow.
+
 ## Passo 5 — Configurar o cliente e fixar a fingerprint do servidor
 
 Na máquina cliente, escreva o `client.toml`:
@@ -280,12 +345,18 @@ handshake. Para ver o ciclo de vida da conexão, adicione `-v`
 
 ```bash
 evelin-client -v --config ~/.config/evelin/client.toml exec uptime
-# stderr: ... INFO evelin_client: handshake complete endpoint=... server_fingerprint=...
+# stderr (4.5.0): ... server authenticated, client Finish sent ...
+# stderr (após a resposta do servidor): ... first authenticated server record received
 ```
 
 `-v` é INFO, `-vv` é DEBUG, `-vvv` é TRACE; `-q` mostra apenas erros.
-Todos os logs vão para o **stderr**, então o stdout do comando fica
-limpo para encadeamento (pipe). Um `RUST_LOG` não vazio sobrepõe isso.
+Os logs próprios do cliente vão para o **stderr**. O stdout e o stderr do exec
+remoto compartilham o canal e aparecem no stdout do cliente; o protocolo não
+expõe stderr separado para exec. Um `RUST_LOG` não vazio sobrepõe o nível de log.
+
+O servidor separa o comando exec por espaços em branco e verifica o `argv[0]`
+exato. Não interpreta aspas, escapes, pipelines nem substituições de shell.
+Aspas dentro da string de comando não preservam um argumento que contém espaços.
 
 Mais duas flags do cliente são úteis aqui:
 
@@ -372,7 +443,7 @@ Para um rastro detalhado do handshake, defina `log_level = "debug"` no
 - [`docs/QUICKSTART.md`](../QUICKSTART.md) — o mesmo caminho com mais
   profundidade, além de uma unit do systemd para rodar o servidor como um
   serviço e uma tabela de resolução de problemas mais completa.
-- [`INSTALL.md`](../../INSTALL.md) — implantação com Docker e Forgejo
+- [`INSTALL.pt-BR.md`](../../INSTALL.pt-BR.md) — instalação, verificação, atualização e reversão
   Actions.
 
 Para o conjunto exato de flags e diretivas, as páginas de manual são
@@ -387,3 +458,18 @@ necessários servidor dedicado separado, autorização explícita do exportador,
 Landlock totalmente aplicado antes do runtime e destino privado. Não habilite
 o recurso na instância de uso geral configurada acima. O novo canal não muda
 a configuração de chave/confiança de exec, shell e cópia de arquivos comuns.
+
+## Ciclo de vida em desenvolvimento e limites do Guix
+
+Na 4.5.0, fechar o shell remoto interrompe o encaminhamento assíncrono da entrada
+e restaura o terminal. O CLI pode sair mesmo se sua thread dedicada de leitura
+de stdin continuar bloqueada. Cancelar send/flush de registros inutiliza o
+remetente; novas escritas falham e o transporte deve ser descartado. A proteção
+não fecha o socket por si só nem retoma um registro parcial. Isso descreve o
+código em desenvolvimento; novos artefatos ainda não foram publicados.
+
+A fixação estrita do auxiliar de exportação fixa rejeita ancestrais graváveis,
+como um `/gnu/store` típico com modo 1775. Essa operação opcional falha de forma
+fechada nesse ambiente. Não altere permissões do store nem enfraqueça as
+verificações. Veja o [guia Guix e Shepherd](../../packaging/guix/README.pt-BR.md)
+e os [diagnósticos Linux](linux-integration.md).

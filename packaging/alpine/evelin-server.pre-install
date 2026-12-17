@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+set -e
+if ! getent group evelin >/dev/null; then
+	addgroup -S evelin
+fi
+if ! getent passwd evelin >/dev/null; then
+	adduser -S -D -H -h /var/lib/evelin -s /sbin/nologin \
+		-G evelin -g "Evelin server" evelin
+fi
+# No identity/configuration generation, service enablement or account removal.

@@ -1,0 +1,37 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+.TH EVELIN-SANDBOX-PROBE 1 "September 2026" "Evelin 4.5.0" "User Commands"
+.SH NAME
+evelin-sandbox-probe \- check a representative pre-runtime Landlock policy
+.SH SYNOPSIS
+.B evelin-sandbox-probe
+.SH DESCRIPTION
+Isolated Linux test helper that installs the fixed-export Landlock policy
+before creating two Tokio workers. It checks denial of /etc/passwd reads on
+the initial thread and new workers. Run it as a separate disposable process;
+Landlock restrictions cannot be undone within that process.
+.PP
+This checks the probe's policy and worker inheritance. It does not establish
+that every production mode or pre-existing server worker is confined.
+.SH ENVIRONMENT
+.TP
+.B EVELIN_SANDBOX_PROBE_TMP_PATH
+Optional fixture file for denied read, truncate and sibling-creation checks.
+.TP
+.B EVELIN_SANDBOX_PROBE_REFER_SOURCE
+Optional fixture source for a denied hard-link check, used together with
+EVELIN_SANDBOX_PROBE_REFER_DESTINATION.
+.TP
+.B EVELIN_SANDBOX_PROBE_REFER_DESTINATION
+Optional destination of the denied hard-link check.
+.PP
+Use only private disposable fixture paths: a failed confinement check can
+create or truncate those files. These variables are test inputs, not server
+configuration options.
+.SH EXIT STATUS
+42 indicates that confinement checks passed. 0 indicates an unexpected
+successful /etc/passwd read; 2 installation or logging failure; 3 no
+enforcement; 4 partial enforcement; 5 a failed boundary or worker check.
+Neither 3 nor 4 is evidence of successful confinement.
+.SH SEE ALSO
+.BR evelin-seccomp-probe (1),
+.BR evelin-server (8)

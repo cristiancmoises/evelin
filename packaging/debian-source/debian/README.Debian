@@ -1,0 +1,50 @@
+Evelin on Debian
+================
+
+This project-owned, vendored source profile is for local evaluation. A local
+package build does not establish acceptance into the Debian archive; Debian
+Rust dependency packaging and copyright review remain separate work.
+
+The four packages separate the client, server, per-user agent and stock Linux
+diagnostics. The server package creates its service account but does not
+generate an identity, authorize a client, enable or start the service. The
+agent's user service is also disabled initially. evelin-linux installs no
+kernel module, service or configuration.
+
+Before first server start, review /etc/evelin/server.example.toml and provision
+an operator-owned server.toml, a unique identity and authorized_keys. The
+packaged example's missing identity must make --check fail until provisioning
+is complete. --check never creates keys. Generate an identity only at an absent
+path, then give the service account read access with the documented permissions.
+Review authorization and bind address before enabling evelin-server.service.
+
+Read evelin-server(8), evelin.conf(5) and the installed getting-started and
+fixed-export guides (English and Brazilian Portuguese) for configuration.
+Keep /etc/evelin root:evelin 0750, identity.key evelin:evelin 0600, and
+server.toml/authorized_keys root:evelin 0640. The stock unit uses /usr/sbin and
+runs as evelin. Local writable paths also need appropriate systemd allowances.
+A configured audit log needs its own existing dedicated directory; never
+grant audit writes to an identity, trust or configuration directory.
+
+Use local systemd drop-ins for operator overrides and preserve them during
+upgrades. Keep an independently tested rollback path when Evelin is your
+administration connection. Never copy an identity from another machine.
+Package removal or purge is not authorization to destroy operator keys/data.
+
+When upgrading from the upstream 4.4.0-1 amd64 package on systemd, its
+installed prerm requests a stop of evelin-server.service before dpkg unpacks it.
+Schedule the interruption and run the upgrade and service start from an
+independent console or host-local job with a tested rollback timer. Reconnect
+with the saved pin before cancelling the timer. Purging the old package
+attempts to delete its service account. Downgrade in place for rollback.
+
+The client provides ev as an alias; an operator's fish function may shadow it.
+See evelin-client(1), evelin-agent(1) and evelin-linux(1). Third-party notices
+are retained under third-party/ for the complete locked source closure; this
+is broader than the set of dependencies linked into each executable.
+
+Each binary component retains its own third-party-runtime/RUNTIME-NOTICES.txt
+and RUNTIME-NOTICES.json beside its Cargo notices. They identify exact native
+Rust 1.96.1, standard-library source dependencies and startup/runtime attribution.
+The std inventory conservatively includes build/test/other-target sources; it
+is not an exact linked-code inventory or a completed legal review.

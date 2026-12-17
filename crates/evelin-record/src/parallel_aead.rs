@@ -1,53 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 // REVIEWED BY: SecurityOps internal v1.9 audit, 2026-05-10, v1.9.0-internal-review
 //
-//! # Parallel AEAD decrypt worker pool
+//! Optional synchronous parallel AEAD decrypt utility.
 //!
-//! When [`PIPELINE`] negotiation gives us depth > 1, the v1.5 / v1.6
-//! receiver still decrypts records sequentially — the AEAD `open()`
-//! call ran on the receive thread, which became the per-direction
-//! throughput bottleneck.
+//! This module is not used by `RecordReceiver` or the shipping client/server
+//! transport. Changing pipeline metadata does not enable parallel decryption.
 //!
-//! v1.9 introduces an order-preserving worker pool:
+//! Workers authenticate an explicitly assigned sequence number using an
+//! immutable key for one epoch. The caller must supply unique ordered sequence
+//! numbers, drain that epoch before replacing its key, and enforce the same
+//! ratchet boundary as the sender. Results are delivered in sequence order.
 //!
-//! 1. The receive thread reads `(seq, ciphertext, tag)` triples from
-//!    the wire, assigns each a monotonically-increasing sequence
-//!    number, and pushes onto a bounded `crossbeam::ArrayQueue`.
-//! 2. A worker pool of size `min(pipeline_depth, num_cpus)` pulls
-//!    work, decrypts in parallel, and posts the resulting plaintext
-//!    onto an order-preserving ring buffer keyed by sequence number.
-//! 3. A delivery thread reads from the ring **in order**: it blocks
-//!    until the next-expected sequence is ready, then forwards to
-//!    the application layer.
-//!
-//! ## Critical correctness invariant
-//!
-//! The AEAD nonce must remain a pure function of the sequence
-//! number. Workers compute their own nonces from the seq# the
-//! dispatcher assigned them — they never share mutable AEAD state.
-//! This is what makes parallelisation safe: each worker has a
-//! read-only AEAD key handle and computes its nonce deterministically.
-//!
-//! Property pinned by `cve_v1_9_parallel_aead_order_preserved`:
-//! N records sent in order (seq 0..N) arrive at the application
-//! layer in order regardless of worker completion order.
-//!
-//! ## Backpressure
-//!
-//! If the order-preserving ring is full (the application layer is
-//! slow), workers block on the ring's `push()`. Workers blocking
-//! propagate backpressure up to the receive thread, which blocks
-//! on the work-queue's `push()`, which blocks on the wire read.
-//! The TCP stack does the rest.
-//!
-//! ## When NOT to use this
-//!
-//! At `pipeline_depth = 1` (the v1.5 default), this module
-//! degenerates to a single-worker pool — there's no measurable
-//! gain over the sequential path and a small latency cost from
-//! the queue handoffs. The dispatcher instantiates a sequential
-//! receiver in that case; the parallel path is reserved for
-//! `pipeline_depth >= 2`.
+//! The work queue and ordering ring are bounded. Posting and delivery block
+//! operating-system threads; callers must not invoke them on async runtime
+//! workers. The caller must drain outstanding results before joining workers:
+//! this utility does not provide cancellation or automatic epoch transitions.
+//! It is not an alternative backend for the live record layer.
 
 #![forbid(unsafe_code)]
 
@@ -141,8 +109,10 @@ impl OrderingRing {
     /// Delivery calls this to fetch the next-expected sequence.
     /// Blocks until that slot is filled.
     pub fn take_next(&self) -> CompletedDecrypt {
-        let mut next = self.next_deliver.lock();
+        // Match post(): acquire slots before next_deliver. Reversing
+        // these locks can deadlock a producer against the delivery thread.
         let mut slots = self.slots.lock();
+        let mut next = self.next_deliver.lock();
         loop {
             let idx = (*next as usize) % self.capacity;
             if let Some(c) = slots[idx].take() {
@@ -303,5 +273,38 @@ mod tests {
         // when depth < 2 anyway, but we defend against the
         // misuse).
         assert_eq!(select_pool_size(0), 1);
+    }
+
+    #[test]
+    fn producer_and_delivery_make_progress_under_contention() {
+        use std::time::Duration;
+
+        const RECORDS: u64 = 20_000;
+        let ring = Arc::new(OrderingRing::new(8));
+        let producer_ring = Arc::clone(&ring);
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let producer_done = done_tx.clone();
+        let producer = std::thread::spawn(move || {
+            for seq in 0..RECORDS {
+                producer_ring.post(CompletedDecrypt {
+                    seq,
+                    plaintext: Ok(Vec::new()),
+                });
+            }
+            producer_done.send(()).unwrap();
+        });
+        let delivery = std::thread::spawn(move || {
+            for seq in 0..RECORDS {
+                assert_eq!(ring.take_next().seq, seq);
+            }
+            done_tx.send(()).unwrap();
+        });
+        for _ in 0..2 {
+            done_rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("ordering ring producer/delivery deadlocked");
+        }
+        producer.join().unwrap();
+        delivery.join().unwrap();
     }
 }

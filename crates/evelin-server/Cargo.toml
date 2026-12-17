@@ -96,8 +96,11 @@ tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4"
-rustix = { version = "0.38", features = ["fs", "process"] }
+rustix = { version = "0.38", features = ["fs", "process", "event"] }
 seccompiler = "0.5"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "0.38", features = ["stdio"] }
 
 # cargo-deb metadata for `cargo deb -p evelin-server`.
 # Produces a Debian package suitable for Debian 12+, Ubuntu 22.04+.
@@ -107,9 +110,9 @@ maintainer = "SecurityOps <sac@securityops.co>"
 copyright = "2025 SecurityOps. AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
 license-file = ["../../LICENSE-AGPL-3.0", "0"]
 extended-description = """\
-Evelin is a post-quantum secure tunnel and SSH replacement \
-operating at NIST security level 5 (ML-KEM-1024 + ML-DSA-87). \
-This package provides the server daemon and the keygen tool."""
+Evelin authenticated remote access server and identity tools. \
+Uses ML-KEM-1024 and ML-DSA-87 in its userspace handshake. \
+Provision a unique identity and reviewed configuration before starting."""
 # `$auto` resolves shared-library deps; `adduser` is added explicitly
 # because the maintainer scripts call `adduser`/`deluser` to manage the
 # `evelin` system user, and those tools are not part of the essential
@@ -119,6 +122,24 @@ depends = "$auto, adduser"
 section = "net"
 priority = "optional"
 assets = [
+  ["../../man/evelin-fixed-export-pg-dump.1", "usr/share/man/man1/evelin-fixed-export-pg-dump.1", "644"],
+  ["../../man/evelin-fixed-export-forgejo-tar.1", "usr/share/man/man1/evelin-fixed-export-forgejo-tar.1", "644"],
+  ["../../man/evelin-sandbox-probe.1", "usr/share/man/man1/evelin-sandbox-probe.1", "644"],
+  ["../../man/evelin-seccomp-probe.1", "usr/share/man/man1/evelin-seccomp-probe.1", "644"],
+  ["../../man/evelin.conf.5", "usr/share/man/man5/evelin.conf.5", "644"],
+  ["../../man/evelin-multisig-verify.1", "usr/share/man/man1/evelin-multisig-verify.1", "644"],
+  ["../../man/evelin-keyscan.1", "usr/share/man/man1/evelin-keyscan.1", "644"],
+  ["../../man/evelin-keygen.1", "usr/share/man/man1/evelin-keygen.1", "644"],
+  ["../../LICENSE-AGPL-3.0", "usr/share/doc/evelin-server/LICENSE-AGPL-3.0", "644"],
+  ["../../LICENSE-COMMERCIAL", "usr/share/doc/evelin-server/LICENSE-COMMERCIAL", "644"],
+  ["../../NOTICE", "usr/share/doc/evelin-server/NOTICE", "644"],
+  ["../../INSTALL.md", "usr/share/doc/evelin-server/INSTALL.md", "644"],
+  ["../../INSTALL.pt-BR.md", "usr/share/doc/evelin-server/INSTALL.pt-BR.md", "644"],
+  ["../../packaging/release-notices/THIRD-PARTY-NOTICES.txt", "usr/share/doc/evelin-server/THIRD-PARTY-NOTICES.txt", "644"],
+  ["../../packaging/release-notices/runtime/RUNTIME-NOTICES.txt", "usr/share/doc/evelin-server/third-party-runtime/RUNTIME-NOTICES.txt", "644"],
+  ["../../packaging/release-notices/runtime/RUNTIME-NOTICES.json", "usr/share/doc/evelin-server/third-party-runtime/RUNTIME-NOTICES.json", "644"],
+  ["../../man/evelin-server.8", "usr/share/man/man8/evelin-server.8", "644"],
+  ["../../packaging/completions/evelin-server.fish", "usr/share/fish/vendor_completions.d/evelin-server.fish", "644"],
   ["target/release/evelin-server", "usr/sbin/", "755"],
   ["target/release/evelin-keygen", "usr/bin/", "755"],
   ["target/release/evelin-keyscan", "usr/bin/", "755"],
@@ -150,8 +171,30 @@ conf-files = ["/etc/evelin/server.example.toml"]
 [package.metadata.generate-rpm]
 name = "evelin-server"
 license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
-summary = "Post-quantum secure tunnel server (NIST level 5)"
+summary = "Evelin authenticated tunnel server and identity tools"
+pre_install_script = "packaging/rpm/server-pre-install"
+post_install_script = "packaging/rpm/server-post-install"
+pre_uninstall_script = "packaging/rpm/server-pre-uninstall"
+post_uninstall_script = "packaging/rpm/server-post-uninstall"
 assets = [
+  { source = "packaging/rpm/generated-man/evelin-fixed-export-pg-dump.1.gz", dest = "/usr/share/man/man1/evelin-fixed-export-pg-dump.1.gz", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-fixed-export-forgejo-tar.1.gz", dest = "/usr/share/man/man1/evelin-fixed-export-forgejo-tar.1.gz", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-sandbox-probe.1.gz", dest = "/usr/share/man/man1/evelin-sandbox-probe.1.gz", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-seccomp-probe.1.gz", dest = "/usr/share/man/man1/evelin-seccomp-probe.1.gz", mode = "644", doc = true },
+  { source = "LICENSE-AGPL-3.0", dest = "/usr/share/licenses/evelin-server/LICENSE-AGPL-3.0", mode = "644", doc = true },
+  { source = "LICENSE-COMMERCIAL", dest = "/usr/share/licenses/evelin-server/LICENSE-COMMERCIAL", mode = "644", doc = true },
+  { source = "NOTICE", dest = "/usr/share/licenses/evelin-server/NOTICE", mode = "644", doc = true },
+  { source = "packaging/release-notices/THIRD-PARTY-NOTICES.txt", dest = "/usr/share/licenses/evelin-server/THIRD-PARTY-NOTICES.txt", mode = "644", doc = true },
+  { source = "packaging/release-notices/runtime/RUNTIME-NOTICES.txt", dest = "/usr/share/licenses/evelin-server/third-party-runtime/RUNTIME-NOTICES.txt", mode = "644", doc = true },
+  { source = "packaging/release-notices/runtime/RUNTIME-NOTICES.json", dest = "/usr/share/licenses/evelin-server/third-party-runtime/RUNTIME-NOTICES.json", mode = "644", doc = true },
+  { source = "INSTALL.md", dest = "/usr/share/doc/evelin-server/INSTALL.md", mode = "644", doc = true },
+  { source = "INSTALL.pt-BR.md", dest = "/usr/share/doc/evelin-server/INSTALL.pt-BR.md", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-server.8.gz", dest = "/usr/share/man/man8/evelin-server.8.gz", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin.conf.5.gz", dest = "/usr/share/man/man5/evelin.conf.5.gz", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-keygen.1.gz", dest = "/usr/share/man/man1/evelin-keygen.1.gz", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-keyscan.1.gz", dest = "/usr/share/man/man1/evelin-keyscan.1.gz", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-multisig-verify.1.gz", dest = "/usr/share/man/man1/evelin-multisig-verify.1.gz", mode = "644", doc = true },
+  { source = "packaging/completions/evelin-server.fish", dest = "/usr/share/fish/vendor_completions.d/evelin-server.fish", mode = "644" },
   { source = "target/release/evelin-server",          dest = "/usr/sbin/evelin-server",          mode = "755" },
   { source = "target/release/evelin-keygen",          dest = "/usr/bin/evelin-keygen",           mode = "755" },
   { source = "target/release/evelin-keyscan",         dest = "/usr/bin/evelin-keyscan",          mode = "755" },
@@ -163,9 +206,15 @@ assets = [
   { source = "docs/en/fixed-export.md", dest = "/usr/share/doc/evelin-server/fixed-export.md", mode = "644", doc = true },
   { source = "docs/pt-br/fixed-export.md", dest = "/usr/share/doc/evelin-server/fixed-export.pt-BR.md", mode = "644", doc = true },
   { source = "packaging/systemd/evelin-server.service", dest = "/usr/lib/systemd/system/evelin-server.service", mode = "644" },
-  { source = "packaging/server.example.toml",         dest = "/etc/evelin/server.example.toml", mode = "640", config = true },
+  { source = "packaging/server.example.toml",         dest = "/etc/evelin/server.example.toml", mode = "640", config = "noreplace" },
   { source = "docs/QUICKSTART.md",                    dest = "/usr/share/doc/evelin-server/QUICKSTART.md", mode = "644", doc = true },
 ]
+
+[package.metadata.generate-rpm.requires]
+shadow-utils = "*"
+coreutils = "*"
+systemd = "*"
+"/usr/bin/getent" = "*"
 
 [lints]
 workspace = true

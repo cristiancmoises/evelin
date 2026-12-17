@@ -3,7 +3,7 @@
 Túnel seguro pós-quântico com comandos, shells interativos, cópia de arquivos e
 encaminhamento de portas. Escrito em Rust; seu protocolo é independente do SSH.
 
-**Versão:** 4.4.0 · **Licença:** AGPL-3.0-or-later ou comercial (veja [NOTICE](NOTICE))
+**Versão em preparação:** 4.5.0 · **Licença:** AGPL-3.0-or-later ou comercial (veja [NOTICE](NOTICE))
 
 **Autor:** Cristian Cezar Moisés / SecurityOps · `sac@securityops.co`
 
@@ -16,48 +16,90 @@ encaminhamento de portas. Escrito em Rust; seu protocolo é independente do SSH.
 Esta é a tradução brasileira do README. Em caso de divergência, a versão em
 inglês prevalece.
 
-## Novidades da v4.4.0
+## Novidades da versão 4.5.0 em preparação
 
-- **Exportações fixas no Linux:** `evelin-client fixed-export` recebe um dump
-  PostgreSQL custom ou arquivo pax do Forgejo identificado e definido pelo
-  servidor. Cada exportador tem lista de clientes autorizados, SHA-256 da
-  definição, limite de bytes e prazos próprios. O recurso vem desabilitado.
-- **Validação antes da publicação:** a exportação é recebida em arquivo local
-  privado, verificada quanto ao formato, tamanho e SHA-256, sincronizada em
-  disco e publicada sem substituir um destino existente após a confirmação
-  de commit vinculada pelo servidor. PostgreSQL usa um `pg_restore --list`
-  local fixado; Forgejo usa um parser interno sem extrair o arquivo.
-- **Auxiliares específicos:** builds Linux incluem
-  `evelin-fixed-export-pg-dump`, `evelin-fixed-export-forgejo-tar` e
-  `evelin-fixed-export-forgejo-tar-validator`. A configuração exige política local
-  explícita e suporte à aplicação do Landlock; veja o [guia operacional](docs/pt-br/fixed-export.md).
-- **Limpeza de conexões:** o encerramento do transporte fecha canais em espera;
-  aberturas canceladas são encerradas quando suas respostas chegam. O término
-  de shells trata desconexões e grupos de processos, e o cancelamento da sessão
-  remove listeners de agente encaminhado.
-- **Documentação atualizada em inglês e português brasileiro**, incluindo
-  instalação, verbosidade do cliente e fingerprints de identidade.
+- Logs de auditoria Linux confinados usam diretório dedicado validado e
+  permissões restritas de rotação; locais compartilhados inseguros são rejeitados.
+  A fila do escritor assíncrono é limitada e registra um resumo de overflow após
+  o armazenamento voltar a progredir, evitando crescimento ilimitado da memória.
+- O prazo de handshake limita a autenticação; sessões autenticadas ociosas
+  mantêm os limites de conexão e identidade. Conexões dos SDKs exigem
+  fingerprints verificados e configurados explicitamente; Python carrega a
+  biblioteca nativa com segurança no primeiro uso.
+- Enxurradas de endereços de origem no mesmo intervalo mantêm a tabela de
+  limites por IP dentro do alvo configurado mais um lote de 1.024 remoções.
+- O carregamento da identidade associa validação e leitura limitada ao mesmo
+  arquivo aberto; links simbólicos e identidades com múltiplos hardlinks são
+  rejeitados no Unix.
+- Fechar um canal exec encerra e recolhe o processo do comando diretamente
+  associado e cancela suas tarefas de E/S. Jobs desvinculados ficam fora dessa
+  supervisão.
+- A ABI C trata buffers de identidade e escrita de tamanho zero sem criar uma
+  fatia Rust inválida; identidades vazias continuam falhando na verificação.
+- O cancelamento na ABI C encerra a sessão e interrompe operações nos canais
+  derivados; novas operações exigem uma sessão autenticada nova. Fechar o canal
+  descarta saída não lida e aguarda o encerramento; leia até EOF para preservá-la.
+- O SDK Go mantém a sessão nativa viva até `Cancel` retornar e permite que o
+  cancelamento interrompa `Run` enquanto `Close` aguarda.
+- Descartar a `Session` Rust nativa libera sua tarefa de recusa de canais; canais
+  com propriedade independente continuam utilizáveis. Transportes ociosos
+  encerram após liberar a última referência da aplicação, sem prazo limitado
+  para envio ou flush já bloqueado.
+- A dependência PKCS#11 inclui a correção da RUSTSEC-2026-0286, e as chaves de
+  assinatura ML-DSA expandidas usam o destrutor com limpeza da dependência.
+  Avisos de manutenção das dependências e limites de limpeza de segredos ainda
+  precisam de revisão.
+- O helper opcional de assinatura de releases via PKCS#11 cria explicitamente
+  chaves Ed25519 privadas, sensíveis e não extraíveis. Ele é separado da
+  autenticação do transporte e não assina handshakes ML-DSA.
+- Recepção de registros preserva progresso quando uma operação assíncrona é
+  cancelada. Falha ou cancelamento de escrita inutiliza aquele remetente,
+  evitando reutilização ambígua do estado criptográfico.
+- O protocolo v2 preserva o limite anunciado de aceitação de frames quando o
+  par omite essa capacidade; records maiores falham de forma fechada. O v1
+  permanece inalterado.
+- Ordem consistente dos locks no `OrderingRing` e escalonamento limitado do
+  multiplexador corrigem travamentos reproduzidos por testes. Um consumidor
+  parado continua limitado, sem bloquear os demais canais indefinidamente.
+- `evelin-linux` fornece diagnóstico de capacidades e benchmarks locais com
+  backends `buffered` e `vectored` selecionados explicitamente. É código de
+  espaço de usuário para kernels Linux comuns; nenhum módulo foi implementado.
+- Verificação de assinaturas falha se o verificador criptográfico estiver
+  ausente. SBOMs usam a versão e as dependências reais; um dry-run não cria
+  arquivos que poderiam ser confundidos com assinaturas.
+- Definição Guix compilada do código-fonte, integração Shepherd opcional,
+  empacotamento nativo em preparação e exemplo de configuração válido com
+  operações de gerenciamento inicialmente negadas.
 
-Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões. As chaves
-existentes e os arquivos de confiança continuam utilizáveis. Atualize as duas
-pontas antes de usar exportações fixas; os comandos comuns mantêm sua
-configuração existente.
+A 4.5.0 ainda não foi publicada. A instalação abaixo aponta para a última
+versão publicada, 4.4.0. Consulte [CHANGELOG.md](CHANGELOG.md),
+[evelin-linux](crates/evelin-linux/README.pt-BR.md) e
+[empacotamento](packaging/README.pt-BR.md). As medições incluem falhas da base
+anterior e variação de desempenho; não demonstram aceleração geral.
 
 ## Instalação
 
 Baixe o arquivo correspondente à sua máquina no
-[lançamento v4.4.0](https://github.com/cristiancmoises/evelin-mirror/releases/tag/v4.4.0).
+[lançamento v4.4.0](https://github.com/cristiancmoises/evelin/releases/tag/v4.4.0).
 Use o build Linux musl quando precisar de binários sem dependência da glibc,
 inclusive no GNU Guix. A lista de artefatos do lançamento identifica as
 plataformas e os formatos de pacote disponíveis.
 
-Confira o checksum publicado antes de extrair o arquivo:
+Checksums detectam corrupção; isoladamente, não autenticam o publicador.
+A versão 4.4.0 não tem assinatura de lançamento publicada. Obtenha os checksums
+pelo destino HTTPS verificado e confira-os antes de extrair:
 
 ```sh
 sha256sum evelin-v4.4.0-linux-x86_64-musl.tar.gz
 # Compare o resultado com a entrada correspondente em SHA256SUMS-v4.4.0.
 tar xzf evelin-v4.4.0-linux-x86_64-musl.tar.gz
 ```
+
+O candidato 4.5.0 ainda não publicado muda os arquivos de release para
+contêineres `.zupt` reais, contendo um tar sem compressão. A extração exige
+Zupt e depois tar para preservar modos executáveis e aliases Unix. Os formatos
+de pacotes nativos não mudam. Consulte as [instruções de extração](packaging/README.pt-BR.md#arquivos-de-release)
+antes de extrair essa versão; os comandos da 4.4.0 acima continuam válidos.
 
 No GNU Guix, use a definição de pacote de um checkout do código-fonte para
 instalar o arquivo verificado em um perfil com gerações e rollback do Guix:
@@ -133,12 +175,13 @@ progresso de cópia vão para stderr. O servidor usa logs JSON por padrão.
 | `evelin-fixed-export-pg-dump` | Backend Linux de exportação PostgreSQL |
 | `evelin-fixed-export-forgejo-tar` | Backend Linux de arquivo Forgejo |
 | `evelin-fixed-export-forgejo-tar-validator` | Valida arquivo Forgejo pela entrada padrão sem extração |
+| `evelin-linux` | Diagnóstico de sockets Linux e benchmarks limitados de registros |
 
 ## Compilar a partir do código-fonte
 
 ```sh
-git clone https://github.com/cristiancmoises/evelin-mirror
-cd evelin-mirror
+git clone https://github.com/cristiancmoises/evelin
+cd evelin
 git checkout v4.4.0
 cargo build --locked --release --workspace
 cargo test --locked --release --workspace
@@ -167,7 +210,7 @@ de tamanho de frame do v2; veja [extensões](docs/pt-br/extensions.md).
 
 O Evelin é publicado pelo próprio projeto e não possui auditoria criptográfica
 paga de terceiros concluída. Os resultados dos modelos formais se aplicam aos
-lemas e versões em [status de verificação](verification/VERIFICATION_STATUS.md),
+lemas e versões em [status de verificação](verification/VERIFICATION_STATUS.pt-BR.md),
 não à implementação inteira. Veja [SECURITY.md](SECURITY.md) para o modelo de
 ameaças e o processo privado de relato de vulnerabilidades, e
 [benchmarks](docs/BENCHMARKS.md) para desempenho medido e limitações.

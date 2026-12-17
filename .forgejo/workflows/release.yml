@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
-# Build reviewable artifacts only. Operators add the manually cross-built
-# Android/FreeBSD assets, verify the complete set, then publish the release.
+# Build reviewable artifacts only; hosted runner images are recorded but not
+# fully pinned. These outputs alone do not satisfy the immutable release gate.
+# macOS is intentionally excluded from this development matrix. Both required
+# Mac release targets use .github/workflows/macos-development.yml and its
+# native Xcode/SDK guards; there is no unguarded macos-latest fallback here.
+# Android/FreeBSD and guarded native Mac outputs are assembled separately.
+# Publication still requires the complete release-manifest.json asset set.
 name: release-artifacts
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Commit, branch, or tag to build (for example v4.4.0)"
+        description: "Commit, branch, or tag to build (for example candidate/v4.5.0)"
         required: true
         default: master
 
@@ -17,11 +22,14 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUST_TOOLCHAIN: 1.93.0
+  RUST_COMMIT: 254b59607d4417e9dffbc307138ae5c86280fe4c
+  CARGO_BUILD_JOBS: 2
 
 jobs:
   binaries:
     name: build / ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -29,14 +37,6 @@ jobs:
           - target: x86_64-unknown-linux-musl
             platform: linux-x86_64-musl
             os: ubuntu-latest
-          - target: x86_64-apple-darwin
-            platform: macos-x86_64
-            os: macos-latest
-            deployment_target: "10.14"
-          - target: aarch64-apple-darwin
-            platform: macos-aarch64
-            os: macos-latest
-            deployment_target: "11.0"
           - target: x86_64-pc-windows-gnu
             platform: windows-x86_64
             os: ubuntu-latest
@@ -46,10 +46,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.inputs.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Require the provisioned release archive tool
+        run: zupt version
+      - name: Require reviewed external runtime notice inputs before compilation
+        env:
+          EVELIN_RUNTIME_INPUT_ROOT: ${{ vars.EVELIN_RUNTIME_INPUT_ROOT }}
+        run: |
+          : "${EVELIN_RUNTIME_INPUT_ROOT:?Provision the reviewed runtime notice inputs; see packaging/README.md}"
+          python3 scripts/runtime-notices.py \
+            --runtime-manifest 'packaging/runtime-profiles/upstream-${{ matrix.platform }}.json' \
+            --runtime-dir "$EVELIN_RUNTIME_INPUT_ROOT/${{ matrix.platform }}/files" \
+            --target '${{ matrix.target }}' --rust-version "$RUST_TOOLCHAIN" \
+            --rust-commit "$RUST_COMMIT" --output packaging/release-notices/runtime
       - name: Install pinned Rust toolchain
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
@@ -58,47 +71,95 @@ jobs:
         if: matrix.platform == 'linux-x86_64-musl'
         run: |
           sudo apt-get update
-          sudo apt-get install -y musl-tools dpkg-dev rpm
+          sudo apt-get install -y musl-tools gcc binutils dpkg-dev rpm
+          # The GNU final linker works with Rust's self-contained musl CRT.
+          # Selecting the musl-gcc wrapper here previously produced crashing PIEs.
+          echo 'CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=/usr/bin/x86_64-linux-gnu-gcc' >> "$GITHUB_ENV"
+          echo 'CC_x86_64_unknown_linux_musl=/usr/bin/musl-gcc' >> "$GITHUB_ENV"
+          echo 'AR_x86_64_unknown_linux_musl=/usr/bin/ar' >> "$GITHUB_ENV"
       - name: Install Windows cross compiler
         if: matrix.platform == 'windows-x86_64'
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-mingw-w64-x86-64
-          echo 'CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc' >> "$GITHUB_ENV"
+          # The collected runtime profile is bound to these Debian cross tools.
+          # A moving hosted image must not silently reuse unrelated notices.
+          python3 - <<'PY'
+          import subprocess
+          expected = {
+              'mingw-w64-common': '10.0.0-3',
+              'mingw-w64-x86-64-dev': '10.0.0-3',
+              'gcc-mingw-w64-x86-64-win32': '12.2.0-14+deb12u1+25.2+b1',
+              'gcc-mingw-w64-x86-64-win32-runtime': '12.2.0-14+deb12u1+25.2+b1',
+          }
+          actual = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}=${Version}\n', *expected], text=True)
+          if dict(line.split('=', 1) for line in actual.splitlines()) != expected:
+              raise SystemExit('MinGW runtime differs from collected profile; provision the reviewed cross environment or collect/review a new profile')
+          PY
+          echo 'CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc-win32' >> "$GITHUB_ENV"
       - name: Build release binaries
-        env:
-          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.deployment_target }}
         run: |
           set -euo pipefail
+          rustc +"$RUST_TOOLCHAIN" -Vv > rustc-version.txt
+          python3 - <<'PY'
+          import os, pathlib
+          fields = dict(line.split(': ', 1) for line in pathlib.Path('rustc-version.txt').read_text().splitlines() if ': ' in line)
+          if fields.get('release') != os.environ['RUST_TOOLCHAIN'] or fields.get('commit-hash') != os.environ['RUST_COMMIT']:
+              raise SystemExit('selected compiler differs from reviewed runtime profile')
+          PY
           packages=(-p evelin-server -p evelin-client)
-          if [[ '${{ matrix.platform }}' != windows-* ]]; then
-            packages+=(-p evelin-capi)
-          fi
           if [[ '${{ matrix.platform }}' == linux-* ]]; then
-            packages+=(-p evelin-agent)
+            packages+=(-p evelin-agent -p evelin-linux)
           fi
-          cargo +"$RUST_TOOLCHAIN" build --locked --release \
-            --target '${{ matrix.target }}' "${packages[@]}"
-      - name: Set relocatable macOS library identity
-        if: startsWith(matrix.platform, 'macos-')
+          cargo +"$RUST_TOOLCHAIN" build --locked --release --bins \
+            --features evelin-server/pty-shell,evelin-session/pty-shell --target '${{ matrix.target }}' "${packages[@]}"
+      - name: Build required C libraries separately
+        if: matrix.platform != 'windows-x86_64'
         run: |
-          install_name_tool -id @rpath/libevelin.dylib \
-            'target/${{ matrix.target }}/release/libevelin.dylib'
-          codesign --force --sign - 'target/${{ matrix.target }}/release/libevelin.dylib'
-          codesign --verify --verbose=2 'target/${{ matrix.target }}/release/libevelin.dylib'
-      - name: Package binaries and bilingual documentation
-        run: |
-          python3 scripts/package-release.py \
-            --bin-dir 'target/${{ matrix.target }}/release' \
-            --platform '${{ matrix.platform }}' --out dist \
-            --toolchain "$RUST_TOOLCHAIN"
-      - name: Build Linux deb and rpm packages
+          extra=()
+          if [[ '${{ matrix.platform }}' == linux-x86_64-musl ]]; then
+            extra+=(--crate-type staticlib)
+          fi
+          cargo +"$RUST_TOOLCHAIN" rustc --locked --release -p evelin-capi --lib \
+            --target '${{ matrix.target }}' "${extra[@]}" \
+            --features evelin-session/pty-shell,evelin-handshake/io
+      - name: Check Linux static ELF headers and real CLI/PTY behavior
         if: matrix.platform == 'linux-x86_64-musl'
         run: |
+          python3 scripts/verify-linux-static.py \
+            --bin-dir target/x86_64-unknown-linux-musl/release --report elf-validation.json
+          python3 scripts/tests/cli-compatibility.py \
+            --new-bin-dir target/x86_64-unknown-linux-musl/release --report cli-validation.json
+      - name: Check Linux release tooling and runtime SBOM bindings
+        if: matrix.platform == 'linux-x86_64-musl'
+        run: PATH="$PWD/target/x86_64-unknown-linux-musl/release:$PATH" python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
+      - name: Package binaries and bilingual documentation
+        env:
+          EVELIN_RUNTIME_INPUT_ROOT: ${{ vars.EVELIN_RUNTIME_INPUT_ROOT }}
+        run: |
+          cargo +"$RUST_TOOLCHAIN" vendor --locked --versioned-dirs vendor > vendor-config.toml
+          python3 scripts/package-release.py \
+            --vendor-dir vendor \
+            --bin-dir 'target/${{ matrix.target }}/release' \
+            --platform '${{ matrix.platform }}' --out dist \
+            --toolchain "$RUST_TOOLCHAIN" \
+            --runtime-manifest 'packaging/runtime-profiles/upstream-${{ matrix.platform }}.json' \
+            --runtime-dir "$EVELIN_RUNTIME_INPUT_ROOT/${{ matrix.platform }}/files" --rust-commit "$RUST_COMMIT" \
+            --source-commit "$(git rev-parse HEAD)" \
+            --build-environment "hosted-runner:${RUNNER_OS}:${ImageOS:-unknown}:${ImageVersion:-unknown}" \
+            --validation BUILD_ONLY
+      - name: Build Linux deb and rpm packages
+        if: matrix.platform == 'linux-x86_64-musl'
+        env:
+          SOURCE_DATE_EPOCH: "0"
+        run: |
           set -euo pipefail
+          python3 scripts/generate-release-notices.py --vendor-dir vendor \
+            --output packaging/release-notices/THIRD-PARTY-NOTICES.txt
+          python3 packaging/rpm/stage-manpages.py
           cargo +"$RUST_TOOLCHAIN" install --locked --version 3.7.0 cargo-deb
           cargo +"$RUST_TOOLCHAIN" install --locked --version 0.21.0 cargo-generate-rpm
-          for package in evelin-server evelin-client evelin-agent; do
+          for package in evelin-server evelin-client evelin-agent evelin-linux; do
             cargo +"$RUST_TOOLCHAIN" deb -p "$package" --no-build --no-strip --locked \
               --target '${{ matrix.target }}' --output dist/
             cargo +"$RUST_TOOLCHAIN" generate-rpm -p "crates/$package" \
@@ -128,20 +189,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.inputs.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Require the provisioned release archive tool
+        run: zupt version
       - name: Package tracked source and Cargo.lock
         shell: bash
         run: |
           set -euo pipefail
           version=$(python3 -c 'import pathlib,tomllib; print(tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"])')
           mkdir -p dist
-          archive="evelin-v${version}-source.tar.gz"
-          git archive --format=tar --prefix="evelin-v${version}-source/" HEAD \
-            | gzip -n > "dist/$archive"
-          (cd dist && sha256sum "$archive" > "$archive.sha256")
+          payload="dist/.evelin-v${version}-source.tar"
+          trap 'rm -f -- "$payload"' EXIT
+          git archive --format=tar --prefix="evelin-v${version}-source/" \
+            --output="$payload" HEAD
+          python3 scripts/release_archive.py --payload "$payload" \
+            --out "dist/evelin-v${version}-source.zupt"
       - name: Upload tracked source
         uses: forgejo/upload-artifact@v4
         with:

@@ -13,9 +13,22 @@ authorized_keys = "/etc/evelin/authorized_keys"
 log_format = "json"
 log_level  = "info"
 
-# v1.2.0: per-IP rate limiting and abuse mitigation. All values
-# shown here are defaults — if you omit the [ratelimit] section
-# entirely you get exactly this behaviour.
+# 4.5.0 development: finite channel and handler admission.
+# Both defaults are 64; zero and values outside the semaphore range are invalid.
+# Both channel directions share one quota for pending, established and
+# orderly-draining channels. The same value sets a separate per-connection
+# budget shared by inbound handlers and accepted reverse-forward jobs.
+# Limits are local, not negotiated; raising this value does not raise the
+# default client's quota. Older servers reject max_concurrent_channels:
+# restore the previous config together with the old binary when rolling back.
+[limits]
+max_connections         = 64
+max_concurrent_channels = 64
+
+# Per-IP rate limiting and abuse mitigation. The thresholds shown here are
+# tighter than the parser defaults (50 connects/s, 100 failures/min, 60s ban,
+# 30s handshake timeout); max_tracked_ips = 65536 is the default.
+# Legacy [limits] failure/window fields are unused; use [ratelimit] for bans.
 #
 # Set per_ip_connect_per_sec = 0 OR
 # per_ip_handshake_failures_per_min = 0 to disable the respective

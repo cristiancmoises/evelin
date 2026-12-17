@@ -3,18 +3,19 @@
  *
  * Demonstrates the canonical SDK contract:
  *   1. evln_init()
- *   2. evln_client_new() + load identity
+ *   2. evln_client_new() + load identity + load verified server pins
  *   3. evln_connect() → session
  *   4. evln_session_run("echo Quantum-secured!") → stdout + exit
  *   5. evln_session_free() / evln_client_free() / evln_shutdown()
  *
  * Build:
- *     cc -I../../include -L../../../target/release \
+ *     cc -I../include -L../../../target/release \
  *        -Wl,-rpath,../../../target/release \
  *        hello.c -levelin -o hello-evelin
  *
  * Run:
- *     EVELIN_HOST=localhost EVELIN_PORT=22000 ./hello-evelin ~/.evelin/id
+ *     ./hello-evelin /absolute/path/client.key /absolute/path/server-pins \
+ *        localhost 22000
  */
 
 #include <evelin.h>
@@ -28,17 +29,24 @@
 } while (0)
 
 int main(int argc, char** argv) {
-    /* CLI: hello-evelin <identity_path> [host] [port] */
+    /* CLI: hello-evelin <identity_path> <pin_list_path> [host] [port] */
     const char* identity_path = (argc >= 2) ? argv[1] : "/tmp/evelin/id";
-    const char* host = (argc >= 3) ? argv[2] : getenv("EVELIN_HOST");
+    const char* pin_list_path = (argc >= 3) ? argv[2] : NULL;
+    const char* host = (argc >= 4) ? argv[3] : getenv("EVELIN_HOST");
     if (!host) host = "localhost";
-    const char* port_s = (argc >= 4) ? argv[3] : getenv("EVELIN_PORT");
+    const char* port_s = (argc >= 5) ? argv[4] : getenv("EVELIN_PORT");
     uint16_t port = port_s ? (uint16_t)atoi(port_s) : 22000;
 
     printf("hello-evelin: libevelin %s (ABI v%u.%u)\n",
            evln_version_string(),
            evln_abi_version() >> 16,
            evln_abi_version() & 0xFFFF);
+
+    if (!pin_list_path) {
+        fprintf(stderr, "usage: %s <identity_path> <pin_list_path> [host] [port]\n",
+                argv[0]);
+        return 2;
+    }
 
     /* 1. init */
     evln_status_t r = evln_init();
@@ -58,7 +66,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    /* 3. connect */
+    r = evln_client_known_hosts(client, pin_list_path);
+    if (r != EVLN_OK) {
+        fprintf(stderr, "hello-evelin: required server pins failed: %s\n",
+                evln_strerror(r));
+        evln_client_free(client);
+        evln_shutdown();
+        return 1;
+    }
+
+    /* 3. connect only after independently verified pins were loaded. */
     fprintf(stderr, "hello-evelin: connecting to %s:%u ...\n", host, port);
     evln_session_t* session = NULL;
     r = evln_connect(client, host, port, /*timeout_ms=*/10000, &session);
@@ -69,7 +86,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    /* Print peer fingerprint for sanity. */
+    /* Diagnostic only: peer pins were verified before this connection. */
     uint8_t fp[32];
     size_t fp_written = 0;
     if (evln_session_peer_fingerprint(session, fp, sizeof fp, &fp_written) == EVLN_OK

@@ -1,6 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial -->
 
-# Evelin 4.4.0 documentation
+# Evelin 4.5.0 development documentation
+
+4.5.0 is **UNRELEASED**. Stable download links remain on 4.4.0 until a new
+release and its artifacts are verified and published.
 
 English is the canonical documentation language. A Brazilian-Portuguese
 mirror of the user guides lives in [`pt-br/`](pt-br/) (secondary — where
@@ -14,13 +17,16 @@ the two diverge, the English version prevails).
 | Learn the extension / capability-negotiation system | [`en/extensions.md`](en/extensions.md) |
 | Copy-paste recipes for every client feature | [`en/examples.md`](en/examples.md) |
 | Get short answers to common questions | [`en/faq.md`](en/faq.md) |
-| Deploy on a self-hosted Forgejo + Docker setup | [`../INSTALL.md`](../INSTALL.md) |
+| Install, verify, upgrade or roll back | [`../INSTALL.md`](../INSTALL.md) · [`../INSTALL.pt-BR.md`](../INSTALL.pt-BR.md) |
 | Operate an Evelin server day-to-day (config, logs, rotation) | [`OPERATIONS.md`](OPERATIONS.md) |
-| Understand what's been validated and how | [`../verification/VERIFICATION_STATUS.md`](../verification/VERIFICATION_STATUS.md) |
+| Understand what's been validated and how | [`../verification/README.md`](../verification/README.md) · [`../verification/VERIFICATION_STATUS.md`](../verification/VERIFICATION_STATUS.md) |
 | Contribute, or understand how the project is run | [`../CONTRIBUTING.md`](../CONTRIBUTING.md), [`../GOVERNANCE.md`](../GOVERNANCE.md), [`../ROADMAP.md`](../ROADMAP.md) |
 | Report a vulnerability | [`../SECURITY.md`](../SECURITY.md) |
 | Receive a fixed PostgreSQL / Forgejo export on Linux | [`en/fixed-export.md`](en/fixed-export.md) · [`pt-br/fixed-export.md`](pt-br/fixed-export.md) |
 | Choose a platform build or reproduce packaging | [`PLATFORM_BUILDS.md`](PLATFORM_BUILDS.md) · [`pt-br/PLATFORM_BUILDS.md`](pt-br/PLATFORM_BUILDS.md) |
+| Build native GNU Guix sources or configure Shepherd | [`../packaging/guix/README.md`](../packaging/guix/README.md) |
+| Build Arch Linux source packages | [`../packaging/arch/README.md`](../packaging/arch/README.md) |
+| Inspect Linux capabilities and implementation limits | [`en/linux-integration.md`](en/linux-integration.md) · [`pt-br/linux-integration.md`](pt-br/linux-integration.md) |
 | See what changed | [`../CHANGELOG.md`](../CHANGELOG.md) |
 | Read the protocol overview | [`en/architecture.md`](en/architecture.md) and [`en/extensions.md`](en/extensions.md) |
 | Ler a documentação em português (secundária) | [`pt-br/README.md`](pt-br/README.md) · [`../README.pt-BR.md`](../README.pt-BR.md) |

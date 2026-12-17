@@ -19,10 +19,14 @@ use evelin_channel::{ChannelHandle, Mux};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::io::{Read, Write};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(target_os = "linux")]
+use std::time::Instant;
 
 const CHILD_POLL_INTERVAL: Duration = Duration::from_millis(20);
+#[cfg(target_os = "linux")]
 const TERM_GRACE: Duration = Duration::from_millis(400);
+#[cfg(target_os = "linux")]
 const KILL_SETTLE_GRACE: Duration = Duration::from_secs(1);
 const CHILD_TEARDOWN_WAIT: Duration = Duration::from_secs(3);
 const INPUT_BACKPRESSURE_GRACE: Duration = Duration::from_secs(2);
@@ -218,6 +222,7 @@ struct ChildResult {
 
 #[derive(Debug)]
 struct ChildProcessIdentity {
+    #[cfg(target_os = "linux")]
     process_id: Option<u32>,
     #[cfg(target_os = "linux")]
     start_time: Option<u64>,
@@ -226,6 +231,8 @@ struct ChildProcessIdentity {
 }
 
 fn capture_child_identity(process_id: Option<u32>) -> ChildProcessIdentity {
+    #[cfg(not(target_os = "linux"))]
+    let _ = process_id;
     #[cfg(target_os = "linux")]
     let leader_pidfd = process_id
         .and_then(|raw| unix_pid(Some(raw)))
@@ -242,6 +249,7 @@ fn capture_child_identity(process_id: Option<u32>) -> ChildProcessIdentity {
     });
 
     ChildProcessIdentity {
+        #[cfg(target_os = "linux")]
         process_id,
         #[cfg(target_os = "linux")]
         start_time,
@@ -282,6 +290,8 @@ fn spawn_child_supervisor_with<F>(
 where
     F: FnOnce(SupervisorJob) -> std::io::Result<()>,
 {
+    #[cfg(not(target_os = "linux"))]
+    let _ = identity;
     let (terminate_tx, terminate_rx) = mpsc::channel::<Option<u32>>();
     let (exit_tx, exit_rx) = tokio::sync::oneshot::channel::<ChildResult>();
     let (supervisor_done_tx, supervisor_done_rx) = tokio::sync::oneshot::channel::<()>();
@@ -308,7 +318,7 @@ where
     Ok((terminate_tx, exit_rx, supervisor_done_rx))
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn unix_pid(raw: Option<u32>) -> Option<rustix::process::Pid> {
     raw.and_then(|pid| i32::try_from(pid).ok())
         .and_then(rustix::process::Pid::from_raw)
@@ -327,14 +337,6 @@ fn configure_master_nonblocking(master: &dyn MasterPty) -> Result<(), PtyError> 
     fcntl(fd, FcntlArg::F_SETFL(flags | OFlag::O_NONBLOCK))
         .map_err(|error| PtyError::Backend(format!("PTY set nonblocking: {error}")))?;
     Ok(())
-}
-
-#[cfg(all(unix, not(target_os = "linux")))]
-#[derive(Debug)]
-struct ProcessGroupTargets {
-    identity: ChildProcessIdentity,
-    fallback_process_id: Option<u32>,
-    groups: Vec<u32>,
 }
 
 #[cfg(target_os = "linux")]
@@ -611,235 +613,6 @@ fn supervise_portable_child(
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
-    }
-}
-
-#[cfg(all(unix, not(target_os = "linux")))]
-fn capture_process_group_targets(
-    identity: ChildProcessIdentity,
-    foreground_process_group: Option<u32>,
-) -> ProcessGroupTargets {
-    // portable-pty's Unix backend calls setsid() immediately
-    // before exec, so the spawned child PID is also the dedicated
-    // session/process-group id. Retain the preexisting numeric group
-    // fallback only on non-Linux Unix targets; Linux uses pidfds.
-    let mut groups = Vec::new();
-    let fallback_process_id = identity.process_id;
-    if let Some(process_id) = identity.process_id {
-        groups.push(process_id);
-    }
-    if let Some(foreground_process_group) = foreground_process_group {
-        groups.push(foreground_process_group);
-    }
-    groups.sort_unstable();
-    groups.dedup();
-    ProcessGroupTargets {
-        identity,
-        fallback_process_id,
-        groups,
-    }
-}
-
-#[cfg(all(unix, not(target_os = "linux")))]
-fn refresh_process_group_targets(targets: &mut ProcessGroupTargets) {
-    let _ = targets;
-}
-
-#[cfg(all(unix, not(target_os = "linux")))]
-fn signal_process_group_targets(
-    targets: &mut ProcessGroupTargets,
-    signal: rustix::process::Signal,
-) {
-    refresh_process_group_targets(targets);
-    let mut child_group_signaled = false;
-    for group in &targets.groups {
-        let Some(pid) = unix_pid(Some(*group)) else {
-            continue;
-        };
-        if rustix::process::kill_process_group(pid, signal).is_ok()
-            && Some(*group) == targets.identity.process_id
-        {
-            child_group_signaled = true;
-        }
-    }
-    // If the original group lookup races with an unusual backend,
-    // fall back to signaling the child itself.
-    if !child_group_signaled {
-        if let Some(pid) = unix_pid(targets.fallback_process_id) {
-            let _ = rustix::process::kill_process(pid, signal);
-        }
-    }
-}
-
-#[cfg(all(unix, not(target_os = "linux")))]
-fn process_group_targets_exist(targets: &mut ProcessGroupTargets) -> bool {
-    refresh_process_group_targets(targets);
-    targets.groups.iter().any(|group| {
-        let Some(pid) = unix_pid(Some(*group)) else {
-            return false;
-        };
-        match rustix::process::test_kill_process_group(pid) {
-            Ok(()) => true,
-            Err(err) if err == rustix::io::Errno::SRCH => false,
-            // EPERM still proves that a process exists. Treat other
-            // transient errors conservatively and continue teardown.
-            Err(_) => true,
-        }
-    })
-}
-
-#[cfg(not(target_os = "linux"))]
-fn poll_child_exit(child: &mut dyn portable_pty::Child) -> Option<i32> {
-    match child.try_wait() {
-        Ok(Some(status)) => Some(status.exit_code() as i32),
-        Ok(None) | Err(_) => None,
-    }
-}
-
-/// Terminate a disconnected PTY child and reap the direct child.
-/// On Unix the whole dedicated process group receives TERM and,
-/// after a bounded grace period, KILL. This catches resistant
-/// descendants rather than only the top-level shell.
-#[cfg(not(target_os = "linux"))]
-fn terminate_child_and_reap(
-    child: &mut dyn portable_pty::Child,
-    identity: ChildProcessIdentity,
-    foreground_process_group: Option<u32>,
-) -> ChildResult {
-    let identity_has_no_process_id = identity.process_id.is_none();
-    #[cfg(unix)]
-    let mut process_groups = capture_process_group_targets(identity, foreground_process_group);
-    #[cfg(unix)]
-    signal_process_group_targets(&mut process_groups, rustix::process::Signal::Term);
-    #[cfg(unix)]
-    if identity_has_no_process_id {
-        // portable-pty reports a PID on Unix, but retain a direct
-        // child fallback instead of turning a backend regression into
-        // an unkillable supervisor wait.
-        let _ = child.kill();
-    }
-
-    #[cfg(not(unix))]
-    let _ = child.kill();
-
-    let mut exit_code = None;
-    let term_deadline = Instant::now() + TERM_GRACE;
-    while Instant::now() < term_deadline {
-        if exit_code.is_none() {
-            exit_code = poll_child_exit(child);
-        }
-
-        #[cfg(unix)]
-        if exit_code.is_some() && !process_group_targets_exist(&mut process_groups) {
-            return ChildResult {
-                code: exit_code.unwrap_or(-1),
-                teardown_complete: true,
-            };
-        }
-        #[cfg(not(unix))]
-        if exit_code.is_some() {
-            return ChildResult {
-                code: exit_code.unwrap_or(-1),
-                teardown_complete: true,
-            };
-        }
-
-        std::thread::sleep(CHILD_POLL_INTERVAL);
-    }
-
-    #[cfg(unix)]
-    signal_process_group_targets(&mut process_groups, rustix::process::Signal::Kill);
-    #[cfg(not(unix))]
-    let _ = child.kill();
-
-    let kill_deadline = Instant::now() + KILL_SETTLE_GRACE;
-    while Instant::now() < kill_deadline {
-        if exit_code.is_none() {
-            exit_code = poll_child_exit(child);
-        }
-
-        #[cfg(unix)]
-        if exit_code.is_some() && !process_group_targets_exist(&mut process_groups) {
-            return ChildResult {
-                code: exit_code.unwrap_or(-1),
-                teardown_complete: true,
-            };
-        }
-        #[cfg(not(unix))]
-        if exit_code.is_some() {
-            return ChildResult {
-                code: exit_code.unwrap_or(-1),
-                teardown_complete: true,
-            };
-        }
-
-        std::thread::sleep(CHILD_POLL_INTERVAL);
-    }
-
-    // SIGKILL has already been issued. wait() is required to reap
-    // the direct child; it runs only on this supervisor thread, and
-    // the async session has its own bounded wait for the supervisor.
-    let code = exit_code.unwrap_or_else(|| {
-        child
-            .wait()
-            .map(|status| status.exit_code() as i32)
-            .unwrap_or(-1)
-    });
-
-    ChildResult {
-        code,
-        teardown_complete: false,
-    }
-}
-
-#[cfg(all(unix, not(target_os = "linux")))]
-fn terminate_lingering_process_group_sync(
-    identity: ChildProcessIdentity,
-    foreground_process_group: Option<u32>,
-) -> bool {
-    let mut process_groups = capture_process_group_targets(identity, foreground_process_group);
-    if !process_group_targets_exist(&mut process_groups) {
-        return true;
-    }
-
-    signal_process_group_targets(&mut process_groups, rustix::process::Signal::Term);
-    let deadline = Instant::now() + TERM_GRACE;
-    while Instant::now() < deadline {
-        if !process_group_targets_exist(&mut process_groups) {
-            return true;
-        }
-        std::thread::sleep(CHILD_POLL_INTERVAL);
-    }
-
-    signal_process_group_targets(&mut process_groups, rustix::process::Signal::Kill);
-    let deadline = Instant::now() + KILL_SETTLE_GRACE;
-    while Instant::now() < deadline {
-        if !process_group_targets_exist(&mut process_groups) {
-            return true;
-        }
-        std::thread::sleep(CHILD_POLL_INTERVAL);
-    }
-    false
-}
-
-#[cfg(not(target_os = "linux"))]
-async fn terminate_lingering_process_group(
-    identity: ChildProcessIdentity,
-    foreground_process_group: Option<u32>,
-) -> bool {
-    #[cfg(unix)]
-    {
-        tokio::task::spawn_blocking(move || {
-            terminate_lingering_process_group_sync(identity, foreground_process_group)
-        })
-        .await
-        .unwrap_or(false)
-    }
-
-    #[cfg(not(unix))]
-    {
-        let _ = (identity, foreground_process_group);
-        true
     }
 }
 
@@ -1540,17 +1313,41 @@ mod lifecycle_command_tests {
     #[cfg(unix)]
     #[test]
     fn numeric_login_user_is_resolved_through_the_account_database() {
-        assert_eq!(
-            super::normalized_login_user("0").expect("resolve uid 0"),
-            "root"
-        );
+        use nix::unistd::{Uid, User};
+
+        let uid = Uid::current();
+        let account = User::from_uid(uid).expect("query current uid in the account database");
+        let resolved = super::normalized_login_user(&uid.as_raw().to_string());
+        match account {
+            Some(account) => assert_eq!(resolved.expect("resolve current uid"), account.name),
+            None => assert!(matches!(
+                resolved,
+                Err(super::PtyError::Backend(message))
+                    if message == "configured login user does not exist"
+            )),
+        }
     }
 
     #[cfg(unix)]
     #[test]
     fn su_resolution_never_falls_back_to_a_relative_path() {
-        let program = super::trusted_su_program().expect("trusted su program");
-        assert!(std::path::Path::new(&program).is_absolute());
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        match super::trusted_su_program() {
+            Ok(program) => {
+                assert!(std::path::Path::new(&program).is_absolute());
+                let metadata = std::fs::metadata(&program).expect("trusted su metadata");
+                assert!(metadata.is_file());
+                assert_eq!(metadata.uid(), 0);
+                assert_ne!(metadata.permissions().mode() & 0o111, 0);
+                assert_eq!(metadata.permissions().mode() & 0o022, 0);
+            }
+            Err(error) => assert!(matches!(
+                error,
+                super::PtyError::Backend(message)
+                    if message == "login_user requires a trusted root-owned su executable"
+            )),
+        }
     }
 
     #[cfg(target_os = "linux")]

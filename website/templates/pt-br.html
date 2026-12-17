@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="pt-BR" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Evelin: shell remoto, transferência de arquivos e túneis criptografados. Consulte a arquitetura, as premissas de segurança e a documentação da versão publicada.">
+  <meta name="theme-color" content="#020506">
+  <meta name="color-scheme" content="dark">
+  <!-- Configure restrições de enquadramento nos cabeçalhos HTTP; a CSP em meta não aplica frame-ancestors. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; object-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Evelin @@STABLE_VERSION@@ — Túnel seguro pós-quântico">
+  <meta property="og:description" content="Evelin: shell remoto, transferência de arquivos e túneis criptografados. Consulte a arquitetura, as premissas de segurança e a documentação da versão publicada.">
+  <title>Evelin @@STABLE_VERSION@@ — Túnel seguro pós-quântico</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23020506'/%3E%3Cpath d='M17 15h34v9H27v8h20v8H27v9h24v9H17z' fill='%2300e6b8'/%3E%3C/svg%3E">
+  <style>
+:root {
+  --bg: #020506;
+  --bg-soft: #061012;
+  --surface: #091417;
+  --surface-2: #0d1c20;
+  --surface-3: #12262b;
+  --line: #18363d;
+  --line-strong: #24535d;
+  --text: #e7f1f2;
+  --text-soft: #a8bbc0;
+  --muted: #6f898f;
+  --teal: #00e6b8;
+  --teal-2: #00cfa5;
+  --cyan: #24d7ff;
+  --violet: #b792ff;
+  --amber: #f6bd60;
+  --red: #ff6b75;
+  --green-soft: rgba(0, 230, 184, .10);
+  --cyan-soft: rgba(36, 215, 255, .10);
+  --amber-soft: rgba(246, 189, 96, .10);
+  --red-soft: rgba(255, 107, 117, .10);
+  --shadow: 0 28px 80px rgba(0, 0, 0, .42);
+  --radius: 18px;
+  --radius-sm: 12px;
+  --max: 1240px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; background: var(--bg); }
+body {
+  margin: 0;
+  min-width: 300px;
+  color: var(--text);
+  background:
+    radial-gradient(circle at 16% -8%, rgba(0, 230, 184, .10), transparent 29rem),
+    radial-gradient(circle at 92% 13%, rgba(36, 215, 255, .07), transparent 27rem),
+    var(--bg);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--teal); color: #00110d; }
+a { color: var(--teal); text-decoration: none; }
+a:hover { color: var(--cyan); }
+img, svg { max-width: 100%; }
+code, kbd, pre { font-family: var(--mono); }
+code {
+  color: #bfffee;
+  background: rgba(0, 230, 184, .07);
+  border: 1px solid rgba(0, 230, 184, .13);
+  border-radius: 6px;
+  padding: .08em .34em;
+  overflow-wrap: anywhere;
+}
+strong { color: #fff; }
+
+.skip {
+  position: fixed;
+  left: 12px;
+  top: -100px;
+  z-index: 999;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--teal);
+  color: #00110d;
+  font-weight: 800;
+}
+.skip:focus { top: 12px; }
+
+.wrap { width: min(calc(100% - 40px), var(--max)); margin-inline: auto; }
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  border-bottom: 1px solid rgba(36, 83, 93, .72);
+  background: rgba(2, 5, 6, .88);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.nav {
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--text);
+  font-weight: 900;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+.brand:hover { color: #fff; }
+.mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(0, 230, 184, .58);
+  border-radius: 10px;
+  color: #00110d;
+  background: linear-gradient(135deg, var(--teal), var(--cyan));
+  font-family: var(--mono);
+  font-weight: 900;
+  box-shadow: 0 0 25px rgba(0, 230, 184, .22);
+}
+.navlinks {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.navlinks a {
+  color: var(--text-soft);
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.navlinks a:hover { color: var(--text); background: var(--surface); }
+.lang-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--teal) !important;
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: 12px !important;
+}
+.mobile-menu { display: none; margin-left: auto; position: relative; }
+.mobile-menu summary {
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--surface);
+  font-weight: 800;
+}
+.mobile-menu summary::-webkit-details-marker { display: none; }
+.mobile-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(310px, calc(100vw - 32px));
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: #071113;
+  box-shadow: var(--shadow);
+}
+.mobile-panel a { display: block; padding: 11px 12px; border-radius: 8px; color: var(--text-soft); }
+.mobile-panel a:hover { background: var(--surface-2); color: var(--text); }
+
+.hero {
+  position: relative;
+  overflow: clip;
+  padding: 94px 0 70px;
+  border-bottom: 1px solid var(--line);
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .33;
+  background-image:
+    linear-gradient(rgba(36, 215, 255, .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(36, 215, 255, .045) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: linear-gradient(to bottom, #000, transparent 82%);
+}
+.hero-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(360px, .88fr);
+  gap: 54px;
+  align-items: center;
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 11px;
+  margin-bottom: 20px;
+  border: 1px solid rgba(0, 230, 184, .27);
+  border-radius: 999px;
+  color: var(--teal);
+  background: var(--green-soft);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 12px var(--teal); }
+h1, h2, h3 { margin-top: 0; text-wrap: balance; }
+h1 {
+  max-width: 850px;
+  margin-bottom: 24px;
+  font-size: clamp(42px, 6.2vw, 76px);
+  line-height: 1.01;
+  letter-spacing: -.058em;
+}
+.grad {
+  color: transparent;
+  background: linear-gradient(90deg, var(--teal), var(--cyan));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.lead { max-width: 760px; margin: 0 0 28px; color: var(--text-soft); font-size: 18px; line-height: 1.72; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 28px; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 850;
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
+}
+.btn:hover { transform: translateY(-1px); border-color: var(--teal); color: #fff; background: var(--surface-2); }
+.btn-primary { border-color: transparent; color: #00110d; background: linear-gradient(135deg, var(--teal), var(--cyan)); }
+.btn-primary:hover { color: #00110d; background: linear-gradient(135deg, #36f3ce, #64e3ff); }
+.meta { display: flex; flex-wrap: wrap; gap: 10px 18px; color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.meta span::before { content: "●"; margin-right: 7px; color: var(--teal); }
+
+.terminal {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: #061012;
+  box-shadow: var(--shadow), 0 0 0 1px rgba(0, 230, 184, .05);
+}
+.term-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: #0b181b; }
+.term-dots { display: flex; gap: 6px; }
+.term-dots i { width: 10px; height: 10px; border-radius: 50%; background: #335059; }
+.term-dots i:nth-child(1) { background: #ff6b75; }
+.term-dots i:nth-child(2) { background: #f6bd60; }
+.term-dots i:nth-child(3) { background: #27d69b; }
+.term-title { flex: 1; text-align: center; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+pre {
+  margin: 0;
+  padding: 20px;
+  overflow-x: auto;
+  color: #c8dadd;
+  background: transparent;
+  font-size: 12.5px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+pre .cmd { color: var(--teal); }
+pre .flag { color: var(--violet); }
+pre .comment { color: #6d858c; }
+pre .ok { color: var(--cyan); }
+pre .warn { color: var(--amber); }
+
+.stats { padding: 28px 0; border-bottom: 1px solid var(--line); background: rgba(6, 16, 18, .72); }
+.stats-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+.stat { min-width: 0; padding-left: 15px; border-left: 2px solid var(--line-strong); }
+.stat strong { display: block; color: var(--teal); font-size: 25px; line-height: 1.08; letter-spacing: -.035em; }
+.stat span { display: block; margin-top: 6px; color: var(--muted); font-family: var(--mono); font-size: 10.5px; line-height: 1.45; }
+
+section { padding: 82px 0; border-bottom: 1px solid var(--line); }
+section.alt { background: rgba(6, 16, 18, .54); }
+.section-head { max-width: 800px; margin-bottom: 38px; }
+.kicker { margin-bottom: 12px; color: var(--teal); font-family: var(--mono); font-size: 12px; font-weight: 900; letter-spacing: .13em; text-transform: uppercase; }
+h2 { margin-bottom: 15px; font-size: clamp(31px, 4.4vw, 48px); line-height: 1.08; letter-spacing: -.042em; }
+.section-head p { margin: 0; color: var(--text-soft); font-size: 16.5px; }
+h3 { margin-bottom: 9px; font-size: 18px; letter-spacing: -.015em; }
+.grid-2, .grid-3, .grid-4 { display: grid; gap: 16px; }
+.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card {
+  min-width: 0;
+  padding: 23px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(145deg, rgba(13, 28, 32, .88), rgba(7, 17, 19, .88));
+}
+.card.accent { border-color: rgba(0, 230, 184, .32); background: linear-gradient(145deg, rgba(0, 230, 184, .07), rgba(7, 17, 19, .92)); }
+.card.cyan { border-color: rgba(36, 215, 255, .28); background: linear-gradient(145deg, rgba(36, 215, 255, .06), rgba(7, 17, 19, .92)); }
+.card.warn { border-color: rgba(246, 189, 96, .3); background: linear-gradient(145deg, rgba(246, 189, 96, .06), rgba(7, 17, 19, .92)); }
+.card.danger { border-color: rgba(255, 107, 117, .3); background: linear-gradient(145deg, rgba(255, 107, 117, .06), rgba(7, 17, 19, .92)); }
+.card p { margin: 0; color: var(--text-soft); font-size: 14px; }
+.card ul { margin: 12px 0 0; padding-left: 19px; color: var(--text-soft); font-size: 14px; }
+.card li + li { margin-top: 7px; }
+.icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 15px;
+  border: 1px solid rgba(0, 230, 184, .24);
+  border-radius: 9px;
+  color: var(--teal);
+  background: var(--green-soft);
+  font-family: var(--mono);
+  font-weight: 900;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid rgba(0, 230, 184, .22);
+  border-radius: 999px;
+  color: var(--teal);
+  background: var(--green-soft);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+.badge.warn { color: var(--amber); border-color: rgba(246, 189, 96, .25); background: var(--amber-soft); }
+.badge.danger { color: var(--red); border-color: rgba(255, 107, 117, .25); background: var(--red-soft); }
+.badge.cyan { color: var(--cyan); border-color: rgba(36, 215, 255, .25); background: var(--cyan-soft); }
+.card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.card-top h3 { margin: 0; }
+
+.callout {
+  margin-top: 20px;
+  padding: 20px 22px;
+  border: 1px solid rgba(246, 189, 96, .28);
+  border-left: 4px solid var(--amber);
+  border-radius: 10px;
+  color: var(--text-soft);
+  background: var(--amber-soft);
+}
+.callout strong { color: #ffe0aa; }
+.callout.teal { border-color: rgba(0, 230, 184, .25); border-left-color: var(--teal); background: var(--green-soft); }
+.callout.teal strong { color: #bfffee; }
+.callout.red { border-color: rgba(255, 107, 117, .25); border-left-color: var(--red); background: var(--red-soft); }
+.callout.red strong { color: #ffc4c9; }
+
+.flow { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.flow-step { position: relative; padding: 18px 15px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+.flow-step:not(:last-child)::after { content: "→"; position: absolute; right: -11px; top: 50%; z-index: 2; transform: translateY(-50%); color: var(--teal); font-family: var(--mono); font-weight: 900; }
+.flow-step b { display: block; margin-bottom: 6px; color: var(--teal); font-family: var(--mono); font-size: 12px; }
+.flow-step span { display: block; color: var(--text-soft); font-size: 12.5px; line-height: 1.5; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+table { width: 100%; min-width: 760px; border-collapse: collapse; }
+th, td { padding: 14px 16px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); background: var(--surface-2); font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+td { color: var(--text-soft); font-size: 13px; }
+tr:last-child td { border-bottom: 0; }
+td:first-child { color: var(--text); font-weight: 750; }
+.table-note { margin-top: 12px; color: var(--muted); font-size: 12px; }
+
+.code-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.code-card { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: #061012; }
+.code-title { padding: 11px 15px; border-bottom: 1px solid var(--line); color: var(--text-soft); background: #0b181b; font-family: var(--mono); font-size: 11px; }
+.code-card pre { font-size: 11.8px; line-height: 1.65; }
+
+.timeline { position: relative; margin-left: 12px; padding-left: 30px; border-left: 1px solid var(--line-strong); }
+.tl { position: relative; padding: 0 0 28px 0; }
+.tl:last-child { padding-bottom: 0; }
+.tl::before { content: ""; position: absolute; left: -37px; top: 5px; width: 11px; height: 11px; border: 3px solid var(--bg); border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+.tl small { color: var(--teal); font-family: var(--mono); font-weight: 800; }
+.tl h3 { margin: 4px 0 5px; }
+.tl p { margin: 0; color: var(--text-soft); font-size: 14px; }
+
+.faqs { display: grid; gap: 9px; }
+.faq { overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+.faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 17px 20px; cursor: pointer; list-style: none; color: var(--text); font-weight: 800; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--teal); font-family: var(--mono); font-size: 22px; font-weight: 400; }
+.faq[open] summary::after { content: "−"; }
+.faq-body { padding: 0 20px 18px; color: var(--text-soft); font-size: 14px; }
+.faq-body p { margin: 0; }
+
+.source-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.source-link { display: block; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; color: var(--text-soft); background: var(--surface); }
+.source-link:hover { border-color: var(--teal); color: var(--text); }
+.source-link b { display: block; margin-bottom: 3px; color: var(--teal); font-size: 13px; }
+.source-link span { font-size: 12px; overflow-wrap: anywhere; }
+
+footer { padding: 48px 0 30px; background: #040b0d; }
+.footer-grid { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 28px; padding-bottom: 30px; border-bottom: 1px solid var(--line); }
+.footer-grid h3 { font-size: 13px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.footer-grid p, .footer-grid li { color: var(--muted); font-size: 12.5px; }
+.footer-grid ul { list-style: none; margin: 0; padding: 0; }
+.footer-grid li + li { margin-top: 7px; }
+.footer-bottom { display: flex; justify-content: space-between; gap: 20px; padding-top: 20px; color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
+
+@media (max-width: 1120px) {
+  .navlinks a:not(.lang-link) { display: none; }
+  .hero-grid { grid-template-columns: 1fr; }
+  .terminal { max-width: 760px; }
+  .stats-grid { grid-template-columns: repeat(3, 1fr); }
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .flow { grid-template-columns: repeat(3, 1fr); }
+  .flow-step:nth-child(3)::after { display: none; }
+}
+@media (max-width: 820px) {
+  .wrap { width: min(calc(100% - 28px), var(--max)); }
+  .navlinks { display: none; }
+  .mobile-menu { display: block; }
+  .hero { padding: 68px 0 52px; }
+  h1 { font-size: clamp(38px, 10vw, 58px); }
+  section { padding: 62px 0; }
+  .grid-2, .grid-3, .code-grid, .source-list, .footer-grid { grid-template-columns: 1fr; }
+  .flow { grid-template-columns: 1fr 1fr; }
+  .flow-step:nth-child(3)::after { display: block; }
+  .flow-step:nth-child(2n)::after { display: none; }
+  .footer-bottom { flex-direction: column; }
+}
+@media (max-width: 560px) {
+  body { font-size: 15px; }
+  .wrap { width: min(calc(100% - 22px), var(--max)); }
+  .hero-actions { flex-direction: column; }
+  .btn { width: 100%; }
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+  .grid-4 { grid-template-columns: 1fr; }
+  .flow { grid-template-columns: 1fr; }
+  .flow-step::after { display: none !important; }
+  .card { padding: 19px; }
+  pre { padding: 16px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: .001ms !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
+}
+@media print {
+  .topbar, .hero-actions, .mobile-menu { display: none !important; }
+  body { color: #000; background: #fff; }
+  section, .hero, .stats { border-color: #bbb; }
+  .card, .table-wrap, .code-card, .faq, .source-link { break-inside: avoid; border-color: #aaa; background: #fff; }
+  h1, h2, h3, strong, td:first-child { color: #000; }
+  p, li, td, .section-head p, .lead, .card p, .card ul, .faq-body, .tl p { color: #333; }
+  .grad, .kicker, .eyebrow, .stat strong, .flow-step b, .tl small { color: #006b58; background: none; -webkit-text-fill-color: initial; }
+  a { color: #0055aa; }
+}
+</style>
+
+<!-- SecurityOps: canonical identity and language discovery; no tracking. -->
+<link rel="canonical" href="https://evelin.securityops.co/pt-br.html">
+<link rel="alternate" hreflang="en" href="https://evelin.securityops.co/">
+<link rel="alternate" hreflang="pt-BR" href="https://evelin.securityops.co/pt-br.html">
+<link rel="alternate" hreflang="x-default" href="https://evelin.securityops.co/">
+<meta property="og:url" content="https://evelin.securityops.co/pt-br.html">
+</head>
+<body>
+  <a class="skip" href="#main">Pular para o conteúdo</a>
+
+<header class="topbar">
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="Início do Evelin"><span class="mark">E</span><span>Evelin <small>@@STABLE_VERSION@@</small></span></a>
+    <nav class="navlinks" aria-label="Navegação principal">
+      <a href="#release">Lançamento</a><a href="#architecture">Arquitetura</a><a href="#security">Segurança</a><a href="#compare">vs OpenSSH</a><a href="#install">Instalação</a><a href="#docs">Docs</a>
+      <a class="lang-link" href="index.html" hreflang="en">EN</a>
+    </nav>
+    <details class="mobile-menu">
+      <summary>Menu</summary>
+      <nav class="mobile-panel" aria-label="Navegação móvel">
+        <a href="#release">Lançamento</a><a href="#architecture">Arquitetura</a><a href="#security">Segurança</a><a href="#compare">vs OpenSSH</a><a href="#install">Instalação</a><a href="#docs">Docs</a><a href="index.html" hreflang="en">English</a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="eyebrow"><span class="dot"></span> v@@STABLE_VERSION@@ · 06/09/2026 · exportações fixas + limpeza de sessões</div>
+      <h1>Acesso remoto pós-quântico, <span class="grad">sem esconder as concessões.</span></h1>
+      <p class="lead"><strong>Evelin</strong> é um túnel seguro auto-hospedado, no molde do SSH, escrito em Rust. Toda conexão usa <strong>ML-KEM-1024</strong> para estabelecimento de chave, <strong>ML-DSA-87</strong> para autenticação mútua, <strong>ChaCha20-Poly1305</strong> para os records e <strong>HKDF-SHA-512</strong> para derivação de chaves. Ele não é compatível com o protocolo SSH, tem uma única implementação e ainda não concluiu uma auditoria criptográfica independente.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">Executar o quickstart</a>
+        <a class="btn" href="https://git.securityops.co/cristiancmoises/evelin" target="_blank" rel="noopener noreferrer">Fonte canônica</a>
+        <a class="btn" href="https://github.com/cristiancmoises/evelin/releases/tag/v@@STABLE_VERSION@@" target="_blank" rel="noopener noreferrer">Release v@@STABLE_VERSION@@</a>
+      </div>
+      <div class="meta"><span>PQ puro, categoria 5 do NIST</span><span>Pin explícito do servidor</span><span>Paridade de segurança primeiro no Linux</span><span>AGPL ou comercial</span></div>
+    </div>
+    <div class="terminal" aria-label="Exemplos atuais de comandos do Evelin">
+      <div class="term-head"><div class="term-dots"><i></i><i></i><i></i></div><div class="term-title">evelin-client · v@@STABLE_VERSION@@</div></div>
+      <pre><span class="comment"># Silencioso por padrão: stdout limpo</span>
+$ <span class="cmd">evelin-client</span> <span class="flag">--config</span> ~/.config/evelin/client.toml exec uptime
+ 22:18:07 up 34 days,  4:42,  1 user
+
+<span class="comment"># Detalhes da conexão vão para stderr</span>
+$ <span class="cmd">evelin-client</span> <span class="flag">-v --config</span> ~/.config/evelin/client.toml exec hostname
+<span class="ok">INFO handshake complete · protocol v2</span>
+evelin-host
+
+<span class="comment"># Cópia no estilo scp, com integridade verificada</span>
+$ <span class="cmd">evelin-client</span> <span class="flag">--config</span> ~/.config/evelin/client.toml \
+    cp ./backup.tar remote:/srv/backups/backup.tar
+<span class="ok">[████████████████████████████] 100%</span></pre>
+    </div>
+  </div>
+</section>
+
+<div class="stats">
+  <div class="wrap stats-grid">
+    <div class="stat"><strong>@@STABLE_VERSION@@</strong><span>versão atual</span></div>
+    <div class="stat"><strong>2</strong><span>formatos de exportação fixa</span></div>
+    <div class="stat"><strong>20</strong><span>crates no workspace Cargo</span></div>
+    <div class="stat"><strong>17.662 B</strong><span>handshake de 3 mensagens</span></div>
+    <div class="stat"><strong>EN / PT</strong><span>documentação operacional</span></div>
+    <div class="stat"><strong>L5</strong><span>categoria de segurança PQ do NIST</span></div>
+  </div>
+</div>
+
+@@DEVELOPMENT_SECTION@@
+
+<section id="release">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Lançamento atual</div><h2>A v@@STABLE_VERSION@@ adiciona exportações fixas e encerra recursos de sessão na desconexão.</h2><p>Receba dump PostgreSQL ou arquivo de dados Forgejo predefinido pelo servidor por um serviço Linux dedicado. Chaves existentes continuam utilizáveis; exportações fixas vêm desabilitadas.</p></div>
+    <div class="grid-4">
+      <article class="card accent"><div class="icon">01</div><h3>Exportações predefinidas</h3><p><code>fixed-export</code> seleciona um ID de produtor autorizado e o hash esperado da definição. O servidor controla o produtor; clientes não podem enviar comandos remotos, caminhos ou credenciais.</p></article>
+      <article class="card accent"><div class="icon">02</div><h3>Validar, confirmar, publicar</h3><p>Arquivo parcial privado, verificações independentes de SHA-256 e formato, sincronização em disco e confirmação vinculada a novo desafio precedem a publicação sem substituir um arquivo existente.</p></article>
+      <article class="card cyan"><div class="icon">03</div><h3>Limpeza de sessões</h3><p>O encerramento do transporte fecha canais em espera, limpa respostas tardias de aberturas canceladas e encerra processos PTY e conexões de agente encaminhado no cancelamento da sessão.</p></article>
+      <article class="card"><div class="icon">04</div><h3>Guias em EN + pt-BR</h3><p>Instalação atual, toolchain e dependências fixadas, rótulos SHA-256 corretos, configuração de exportações e recuperação estão documentados em inglês e português brasileiro.</p></article>
+    </div>
+    <div class="callout"><strong>Implantação Linux dedicada.</strong> Exportações fixas exigem Landlock ABI v3 totalmente aplicado antes do runtime, autorização explícita e diretório privado no receptor. Não podem compartilhar uma instância com shell/cópia habilitados. O arquivo Forgejo omite configurações sensíveis e arquivos de banco; sozinho não é um backup completo. <a href="https://github.com/cristiancmoises/evelin/blob/master/docs/pt-br/fixed-export.md" target="_blank" rel="noopener noreferrer">Leia o guia de exportações fixas.</a></div>
+
+    <div class="section-head" style="margin-top:56px"><div class="kicker">Lançamento histórico</div><h2>A v4.2.0 reforçou documentação e caminhos quentes sem inventar ganhos de benchmark.</h2></div>
+    <div class="grid-3">
+      <article class="card"><div class="card-top"><h3>Documentação em EN + pt-BR</h3><span class="badge">v4.2</span></div><p>Documentos de governança e cinco guias de operação foram adicionados em inglês e espelhados em português do Brasil. Em divergências, o inglês permanece como fonte de resolução.</p></article>
+      <article class="card"><div class="card-top"><h3>Menos cópias e alocações</h3><span class="badge cyan">escopo medido</span></div><p>Descriptografia in-place, reserva da tag AEAD, menor duração do lock do mux e estado SHA-256 clonado no resume removem trabalho. O projeto declara explicitamente que isso não é uma alegação de throughput.</p></article>
+      <article class="card"><div class="card-top"><h3>Avisos resolvidos</h3><span class="badge">checagens históricas de dependências</span></div><p><code>crossbeam-epoch</code> e <code>anyhow</code> foram atualizados para avisos RustSec de 2026. O release de código-fonte passou 439 testes e os gates de audit/deny.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="positioning">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Posicionamento</div><h2>Uma ferramenta estreita para um modelo de ameaça específico — não um substituto universal do SSH.</h2><p>A pergunta responsável não é “qual tabela tem mais células verdes?”. É se autenticação pós-quântica e uma implementação Rust pequena justificam os custos de ecossistema e maturidade no seu ambiente.</p></div>
+    <div class="grid-2">
+      <article class="card accent"><h3>Onde o Evelin faz sentido</h3><ul><li>Você controla as duas pontas e pode operar uma porta separada.</li><li>A confidencialidade de tráfego gravado precisa durar muitos anos.</li><li>Você quer autenticação pós-quântica agora, não apenas KEX pós-quântica.</li><li>Você valoriza suíte fixa, pins explícitos, política estrita e uma base menor.</li><li>Você consegue avaliar um protocolo jovem e operar lado a lado com o OpenSSH durante a migração.</li></ul></article>
+      <article class="card warn"><h3>Onde o OpenSSH continua sendo o padrão mais seguro</h3><ul><li>Você precisa de interoperabilidade universal, SFTP, certificados, PAM, GSSAPI, Kerberos, X11 ou ControlMaster.</li><li>Você depende de clouds, forges ou clientes SSH de terceiros.</li><li>Você precisa de décadas de implantação e revisão independente ampla.</li><li>Você não pode aceitar uma única implementação sem auditoria externa concluída.</li><li>Você exige paridade de segurança madura em Windows, macOS ou BSD hoje.</li></ul></article>
+    </div>
+    <div class="callout red"><strong>Status de auditoria:</strong> o Evelin é autolançado e não tem auditoria criptográfica independente concluída. Testes, modelos e verificações de dependências do projeto têm escopo limitado e não certificam o protocolo ou os sistemas implantados.</div>
+  </div>
+</section>
+
+<section id="architecture">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Arquitetura</div><h2>Três voos autenticados, depois uma camada de record com ratchet e canais multiplexados.</h2><p>A suíte de algoritmos é fixa. O protocolo v2 negocia capacidades operacionais dentro do transcript assinado; ele não negocia cifras.</p></div>
+    <div class="flow" aria-label="Fluxo de conexão do Evelin">
+      <div class="flow-step"><b>1 · Identidade</b><span>Identidades ML-DSA-87 de longo prazo. Fingerprints SHA-256. Pin explícito ou known_hosts.</span></div>
+      <div class="flow-step"><b>2 · HelloClient</b><span>Chave de encapsulamento ML-KEM-1024 efêmera, identidade do cliente, nonce e oferta v2 opcional.</span></div>
+      <div class="flow-step"><b>3 · HelloServer</b><span>Ciphertext ML-KEM, identidade do servidor, nonce e assinatura ML-DSA-87 vinculada ao transcript.</span></div>
+      <div class="flow-step"><b>4 · Finish</b><span>Assinatura ML-DSA-87 do cliente sobre o transcript completo e separado por domínio.</span></div>
+      <div class="flow-step"><b>5 · Chaves</b><span>HKDF-SHA-512 deriva chaves ChaCha20-Poly1305 independentes de 32 bytes por direção.</span></div>
+      <div class="flow-step"><b>6 · Canais</b><span>Records AEAD carregam exec, shell PTY, filecopy, forwards, SOCKS, jump e agente.</span></div>
+    </div>
+
+    <div class="grid-3" style="margin-top:22px">
+      <article class="card"><h3>Camada de record</h3><p>Cada record é um comprimento big-endian mais ciphertext autenticado. Contadores por direção constroem os nonces. Falha de autenticação encerra a conexão em vez de tentar recuperação.</p></article>
+      <article class="card"><h3>Ratchet simétrico sempre ativo</h3><p>Depois de 1 GiB por direção, por padrão, o HKDF avança a chave daquela direção, zera a chave antiga e reinicia o contador. Isso não é um rekey assimétrico ML-KEM completo.</p></article>
+      <article class="card"><h3>Política antes da conveniência</h3><p>Chaves TOML desconhecidas falham fechado. Exec usa allow-list, filecopy usa raízes e flags por direção, e a identidade do servidor deve ser fixada antes da conexão.</p></article>
+    </div>
+
+    <div class="grid-2" style="margin-top:16px">
+      <article class="card accent"><div class="card-top"><h3>Protocolo v2: negociação opt-in</h3><span class="badge">distribuído</span></div><p>As duas pontas definem <code>max_protocol_version = 2</code>. As ofertas vivem dentro do transcript assinado. <code>MAX_FRAME_LOG2</code> negocia o menor teto entre 16 KiB e 1 MiB. Adulteração muda o transcript e quebra a autenticação.</p></article>
+      <article class="card warn"><div class="card-top"><h3>Maquinaria reservada e dormente</h3><span class="badge warn">não ativa</span></div><p>O flag v2 <code>REKEY</code> está reservado para futuro rekey assimétrico ML-KEM. O código de tickets existe e é testado, mas a extensão antiga nunca foi ligada ao handshake vivo; trate retomada como maquinaria dormente, não como recurso atual de fio.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="toolchain">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Toolchain real</div><h2>Os binários atuais e os fluxos que eles expõem.</h2><p>A página anterior listava vários nomes que não são binários independentes atuais. A entrada pública é <code>evelin-client</code>; cópia, forwarding, trust e shell são subcomandos dele.</p></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Binário</th><th>Papel mais próximo no OpenSSH</th><th>Finalidade atual</th></tr></thead>
+        <tbody>
+          <tr><td><code>evelin-server</code></td><td><code>sshd</code></td><td>Daemon, aplicação de política, limites, log de auditoria e integração Linux com Landlock/seccomp.</td></tr>
+          <tr><td><code>evelin-client</code></td><td><code>ssh</code> + <code>scp</code></td><td><code>exec</code>, <code>shell</code>, <code>cp</code>, <code>fixed-export</code> no Linux, <code>pipe</code>, forwards local/reverso, SOCKS, jump hosts, proxy-command e gerenciamento de trust.</td></tr>
+          <tr><td><code>evelin-keygen</code></td><td><code>ssh-keygen</code></td><td>Gera arquivos de identidade ML-DSA-87, opcionalmente envolvidos com Argon2id.</td></tr>
+          <tr><td><code>evelin-agent</code></td><td><code>ssh-agent</code></td><td>Mantém identidades desbloqueadas em memória por socket Unix e oferece agent forwarding.</td></tr>
+          <tr><td><code>evelin-keyscan</code></td><td><code>ssh-keyscan</code></td><td>Descobre a fingerprint apresentada pelo servidor. Descoberta não é confiança; verifique fora de banda.</td></tr>
+          <tr><td><code>evelin-multisig-verify</code></td><td>—</td><td>Verifica manifestos de release com múltiplos signatários.</td></tr>
+          <tr><td><code>evelin-sandbox-probe</code></td><td>—</td><td>Verifica suporte a Landlock no host.</td></tr>
+          <tr><td><code>evelin-seccomp-probe</code></td><td>—</td><td>Verifica o comportamento do seccomp no host.</td></tr>
+          <tr><td><code>evelin-fixed-export-*</code></td><td>—</td><td>Auxiliares Linux de backend PostgreSQL/Forgejo e validador de arquivo sem extração.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="security">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Postura de segurança</div><h2>Blocos fortes, fronteiras explícitas e garantia externa incompleta.</h2><p>A propriedade de segurança mais importante desta página é manter “implementado”, “testado”, “provado” e “planejado” como rótulos diferentes.</p></div>
+    <div class="grid-3">
+      <article class="card accent"><div class="card-top"><h3>Fronteira de segurança de memória</h3><span class="badge">Rust</span></div><p>Codecs de protocolo usam Rust seguro. Fronteiras unsafe explícitas permanecem na ABI C e em código de baixo nível do sistema operacional/auxiliares; revise suas invariantes sem presumir que o workspace inteiro está livre de unsafe.</p></article>
+      <article class="card"><div class="card-top"><h3>Suíte criptográfica fixa</h3><span class="badge cyan">categoria 5</span></div><p>ML-KEM-1024, ML-DSA-87, ChaCha20-Poly1305, HKDF-SHA-512, Argon2id para proteção opcional da chave e zeroização de segredos.</p></article>
+      <article class="card"><div class="card-top"><h3>Confiança explícita</h3><span class="badge">sem TOFU automático</span></div><p>Identidades de clientes devem aparecer em <code>authorized_keys</code>. Fingerprints do servidor são SHA-256 e devem ser fixadas na configuração ou adicionadas explicitamente ao <code>known_hosts</code>.</p></article>
+      <article class="card"><div class="card-top"><h3>Sandbox Linux</h3><span class="badge">Landlock + seccomp</span></div><p>Instâncias de exportação fixa exigem Landlock antes do runtime e mantêm seccomp legado desligado. Instâncias comuns com shell pulam Landlock; seccomp pós-runtime não filtra todos os workers existentes. Avalie o suporte por modo.</p></article>
+      <article class="card"><div class="card-top"><h3>Gates de supply chain</h3><span class="badge">evidência de release</span></div><p>O lançamento versiona Cargo.lock e fixa Rust 1.93.0. Formatação, Clippy, testes do workspace e gates de dependências acompanham os manifestos SHA-256; consulte as notas do lançamento para os resultados reais.</p></article>
+      <article class="card danger"><div class="card-top"><h3>Lacuna conhecida</h3><span class="badge danger">sem auditoria externa</span></div><p>Modelos formais e revisão interna são de autoria do projeto. Uma auditoria criptográfica independente ainda é item de roadmap.</p></article>
+    </div>
+
+    <div class="grid-2" style="margin-top:18px">
+      <article class="card"><h3>Resultados formais da v4.4.0</h3><ul><li>Modelo Tamarin primário: <strong>5 PROVEN</strong>, 3 STATED.</li><li>Modelo ProVerif primário: <strong>8 PROVEN</strong>, 2 STATED.</li><li>Negociação do protocolo v2: 4 lemas Tamarin + 3 consultas ProVerif estão <strong>STATED, não PROVEN</strong>.</li><li>Um modelo STATED expressa o projeto pretendido; não é uma propriedade verificada da implementação.</li></ul></article>
+      <article class="card warn"><h3>Ameaças fora da garantia</h3><ul><li>Análise de comprimento e tempo; não há padding nem tráfego de cobertura.</li><li>Endpoints comprometidos ou atacante root residente.</li><li>Negação de serviço determinada, apesar de limites de conexão e frame.</li><li>Canais laterais físicos/de hardware e vazamentos não cobertos por auditoria externa.</li><li>PQ puro não tem backstop clássico X25519 se o ML-KEM for quebrado de modo catastrófico.</li></ul></article>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="performance">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Evidência medida</div><h2>Os números carregam o método; comparações ausentes continuam ausentes.</h2><p>O OpenSSH não foi medido no mesmo host de teste do Evelin, então esta página não afirma que o Evelin é mais rápido ou mais lento ponta a ponta.</p></div>
+    <div class="grid-4">
+      <article class="card"><h3>17.662 bytes</h3><p>Custo de fio derivado do handshake v1: HelloClient de 4.200 B, HelloServer de 8.827 B e Finish de 4.635 B; três mensagens, 1,5 RTT.</p></article>
+      <article class="card"><h3>11,7 ms de mediana</h3><p>Conexão + handshake ML-KEM/ML-DSA + exec + encerramento, cinco execuções em loopback e um núcleo. É piso de CPU, não latência WAN.</p></article>
+      <article class="card"><h3>1,13 GiB/s no seal</h3><p>Teto isolado do ChaCha20-Poly1305 em blocos de 1 MiB, um núcleo com AVX2; open mediu 924 MiB/s.</p></article>
+      <article class="card"><h3>~50–75 MiB/s</h3><p>Faixa de filecopy em massa com um núcleo e variação relevante entre sessões. Um número real multi-core e entre dois hosts segue pendente.</p></article>
+    </div>
+    <div class="callout teal"><strong>A validação ao vivo da v4.1.1 continua como baseline ponta a ponta publicado:</strong> upload de 1 MiB a 21,6 MB/s e download a 45,8 MB/s por frames negociados de 64 KiB, com ida e volta byte a byte idêntica.</div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Comparação verificada · 6 de setembro de 2026</div><h2>Evelin @@STABLE_VERSION@@ vs OpenSSH 10.5.</h2><p>O OpenSSH 10.5 foi lançado em 11 de agosto de 2026 com correções de segurança e outros ajustes. Assinaturas compostas experimentais ML-DSA44+Ed25519, introduzidas na 10.4, continuam exigindo habilitação explícita. <a href="https://www.openssh.org/releasenotes.html" target="_blank" rel="noopener noreferrer">Notas oficiais do OpenSSH.</a></p></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Critério</th><th>Evelin @@STABLE_VERSION@@</th><th>OpenSSH 10.5</th><th>Leitura operacional</th></tr></thead>
+        <tbody>
+          <tr><td>Troca de chaves</td><td>ML-KEM-1024 puro, fixo, categoria 5 do NIST.</td><td>ML-KEM-768 + X25519 híbrido é o padrão.</td><td>O Evelin usa categoria PQ maior; o OpenSSH mantém um backstop clássico.</td></tr>
+          <tr><td>Autenticação</td><td>Autenticação mútua ML-DSA-87 é o padrão fixo.</td><td>A 10.4 adiciona ML-DSA44+Ed25519 composto experimental, não habilitado por padrão; métodos clássicos maduros permanecem.</td><td>O Evelin torna autenticação PQ obrigatória; o OpenSSH oferece caminho híbrido experimental opt-in.</td></tr>
+          <tr><td>Linguagem</td><td>Rust; fronteiras unsafe explícitas na ABI C e no código de baixo nível do SO.</td><td>C, com décadas de hardening, separação de privilégios e sandbox atual.</td><td>Segurança de memória favorece a escolha do Evelin; histórico favorece o OpenSSH.</td></tr>
+          <tr><td>Ecossistema de fio</td><td>Protocolo próprio; uma implementação; sem compatibilidade SSH.</td><td>Ecossistema SSH-2 universal, com muitas implementações e serviços.</td><td>O OpenSSH vence decisivamente em interoperabilidade.</td></tr>
+          <tr><td>Recursos</td><td>Exec, PTY, cópia, forwarding, SOCKS, jump, agente e métricas.</td><td>Todos eles, mais SFTP, certificados, PAM/GSSAPI/Kerberos, X11, ControlMaster e amplo ecossistema de configuração.</td><td>Use OpenSSH quando integração estabelecida com SSH importa.</td></tr>
+          <tr><td>Sandbox</td><td>Confinamento Linux por modo; exportações exigem Landlock antes do runtime.</td><td>Separação de privilégios madura e sandbox por plataforma; falhas de seccomp no Linux são fatais na 10.4.</td><td>Ambos tratam sandbox com seriedade; OpenSSH tem maturidade operacional mais ampla.</td></tr>
+          <tr><td>Tamanho do handshake</td><td>17.662 bytes, derivados de constantes do protocolo.</td><td>Menor; a estimativa antiga de 3–4 KB era para tamanhos de objetos da 10.2 e não captura de pacotes.</td><td>Em enlaces restritos ou de alta latência, o OpenSSH tem vantagem de custo no fio.</td></tr>
+          <tr><td>Garantia externa</td><td>Nenhuma auditoria criptográfica de terceiros concluída.</td><td>Décadas de implantação pública, revisão independente e histórico CVE documentado.</td><td>OpenSSH é a escolha de menor risco de maturidade.</td></tr>
+          <tr><td>Licença</td><td>AGPL-3.0-or-later ou comercial.</td><td>Estilo BSD.</td><td>O encaixe depende de distribuição e integração proprietária.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-note">Não existe benchmark comparativo no mesmo host. A tabela não nomeia um vencedor universal.</p>
+  </div>
+</section>
+
+<section class="alt" id="platforms">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Artefatos do release</div><h2>Há artefatos para várias plataformas; paridade de segurança em produção, não.</h2><p>Consulte a lista de artefatos e as notas de validação da v@@STABLE_VERSION@@ para a cobertura real de compilação e execução. Compilação cruzada não comprova aplicação equivalente do sandbox.</p></div>
+    <div class="grid-3">
+      <article class="card accent"><div class="card-top"><h3>Linux x86_64</h3><span class="badge">alvo Linux principal</span></div><p>Tarball musl estático, pacotes Debian e RPM. Os binários musl evitam dependências da glibc e permitem instalação por usuário no GNU Guix. Exportações fixas exigem kernel Linux compatível e política dedicada.</p></article>
+      <article class="card"><div class="card-top"><h3>Linux/Android aarch64</h3><span class="badge cyan">compilação cruzada</span></div><p>Use os artefatos Linux e Android específicos da arquitetura na lista do lançamento. Builds Android usam seu próprio runtime; binários Linux musl e Android não são intercambiáveis. A cobertura de execução é registrada separadamente.</p></article>
+      <article class="card danger"><div class="card-top"><h3>Windows x86_64</h3><span class="badge danger">não exponha o servidor</span></div><p>Quatro executáveis centrais PE32+ são publicados, sem DLL da API C. Não foram testados em execução no Windows, e o backend de sandbox Windows continua como esqueleto não implementado.</p></article>
+      <article class="card warn"><div class="card-top"><h3>macOS x86_64 / arm64</h3><span class="badge warn">sem Developer ID</span></div><p>Arquivos Mach-O não têm assinatura Apple Developer ID nem notarização. A biblioteca arm64 mantém a assinatura ad hoc gerada pelo linker; isso não é aprovação de distribuição da Apple. A validação no macOS é separada.</p></article>
+      <article class="card warn"><div class="card-top"><h3>FreeBSD 14 amd64</h3><span class="badge warn">falha de formato no pacote 4.4.0</span></div><p>O .pkg 4.4.0 publicado falha no pkg nativo 2.5.1 porque os caminhos diferem do manifesto. O pacote 4.5.0 de desenvolvimento passou em testes loopback delimitados no FreeBSD 14.4; continua não publicado e não comprova paridade com sandbox Linux.</p></article>
+      <article class="card"><div class="card-top"><h3>Checksums</h3><span class="badge">obrigatório</span></div><p>Use @@CHECKSUM_LINK@@ para verificar os arquivos baixados antes da instalação. @@SIGNING_NOTE@@</p></article>
+    </div>
+  </div>
+@@DOWNLOAD_TABLE@@
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Quickstart seguro</div><h2>De chaves novas ao primeiro comando autenticado.</h2><p>Use caminhos absolutos, modo <code>0600</code> para identidades e arquivos de trust, cabeçalho exato no <code>authorized_keys</code> e verificação fora de banda da fingerprint do servidor. Não há confiança automática no primeiro uso.</p></div>
+    <div class="code-grid">
+      <div class="code-card"><div class="code-title">1 · Identidade e configuração mínima do servidor</div><pre><span class="comment"># Gerar identidade do servidor</span>
+sudo install -d -m 0700 /etc/evelin
+sudo <span class="cmd">evelin-keygen</span> <span class="flag">--out</span> /etc/evelin/server.key
+sudo chmod 0600 /etc/evelin/server.key
+
+<span class="comment"># /etc/evelin/authorized_keys</span>
+# evelin-authorized-keys v1
+&lt;fingerprint-SHA256-do-cliente-com-64-hex&gt;  alice@laptop
+
+<span class="comment"># /etc/evelin/server.toml</span>
+bind = "0.0.0.0:2200"
+identity_key = "/etc/evelin/server.key"
+authorized_keys = "/etc/evelin/authorized_keys"
+log_format = "json"
+log_level = "info"
+max_protocol_version = 2
+max_frame_kib = 1024
+
+[exec]
+allow = ["uptime", "uname"]
+
+[shell]
+enable = true
+command = "/bin/sh"
+
+[filecopy]
+roots = ["/srv/uploads", "/srv/data"]
+allow_upload = true
+allow_download = true</pre></div>
+      <div class="code-card"><div class="code-title">2 · Validar e iniciar o servidor</div><pre><span class="comment"># Analisa política e chaves sem fazer bind TCP</span>
+sudo <span class="cmd">evelin-server</span> \
+  <span class="flag">--config</span> /etc/evelin/server.toml <span class="flag">--check</span>
+
+<span class="comment"># Iniciar pelo serviço do pacote</span>
+sudo systemctl enable --now evelin-server
+sudo systemctl status evelin-server
+
+<span class="comment"># Descobrir o que o servidor apresenta</span>
+<span class="cmd">evelin-keyscan</span> server.example.com:2200
+<span class="warn"># Verifique essa fingerprint SHA-256 fora de banda.</span></pre></div>
+      <div class="code-card"><div class="code-title">3 · Identidade e pin do cliente</div><pre>mkdir -p ~/.config/evelin
+<span class="cmd">evelin-keygen</span> <span class="flag">--out</span> ~/.config/evelin/id.evelin
+chmod 0600 ~/.config/evelin/id.evelin
+
+<span class="comment"># ~/.config/evelin/client.toml</span>
+server_addr = "server.example.com:2200"
+identity_key = "/home/alice/.config/evelin/id.evelin"
+server_fingerprint = "&lt;fingerprint-SHA256-do-servidor-com-64-hex&gt;"
+log_format = "text"
+log_level = "info"
+max_protocol_version = 2</pre></div>
+      <div class="code-card"><div class="code-title">4 · Conectar, abrir shell e copiar</div><pre><span class="comment"># stdout limpo por padrão</span>
+<span class="cmd">evelin-client</span> <span class="flag">--config</span> ~/.config/evelin/client.toml exec uptime
+
+<span class="comment"># PTY interativo</span>
+<span class="cmd">evelin-client</span> <span class="flag">--config</span> ~/.config/evelin/client.toml shell
+
+<span class="comment"># Upload / download</span>
+<span class="cmd">evelin-client</span> <span class="flag">--config</span> ~/.config/evelin/client.toml \
+  cp ./local.txt remote:/srv/uploads/local.txt
+<span class="cmd">evelin-client</span> <span class="flag">--config</span> ~/.config/evelin/client.toml \
+  cp remote:/srv/data/report.pdf ./report.pdf</pre></div>
+    </div>
+    <div class="callout teal"><strong>Antes de expor a porta:</strong> mantenha o OpenSSH como recuperação, teste cliente não autorizado, teste pin errado, restrinja cada allow-list/raiz, valide Landlock e seccomp no host real e arquive os checksums exatos do release.</div>
+  </div>
+</section>
+
+<section class="alt" id="sdk">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">libevelin e SDKs</div><h2>Uma base C ABI estável com bindings de maturidade diferente.</h2><p>O <code>evelin-capi</code> expõe ABI major 1, minor 0 e promete mudanças aditivas dentro da v1; quebras exigem ABI v2 e mudança de SONAME.</p></div>
+    <div class="grid-3">
+      <article class="card accent"><h3>Contrato C ABI</h3><p>Símbolos <code>evln_*</code> documentados, status codes estáveis, buffers do chamador, handles da biblioteca, inicialização idempotente e modelo de threads documentado.</p></article>
+      <article class="card"><h3>12 diretórios de linguagem</h3><p>C, Rust, Python, Go, Node.js, Ruby, Java, Swift, .NET, Elixir, OCaml e Guile. Rust é nativo; os demais usam a superfície C.</p></article>
+      <article class="card warn"><h3>Maturidade não é uniforme</h3><p>Avalie README e testes de cada binding. O diretório Swift atual é apenas shim/empacotamento, sem fonte Swift, e deve ser tratado como esqueleto, não SDK completo.</p></article>
+    </div>
+  </div>
+</section>
+
+<section id="docs">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">Documentação e roadmap</div><h2>Leia a fonte de verdade, não texto de marketing herdado.</h2><p>Os documentos em inglês são canônicos quando traduções divergem. O roadmap não promete datas nem versões e separa código atual de trabalho futuro.</p></div>
+    <div class="source-list">
+      <a class="source-link" href="https://github.com/cristiancmoises/evelin/blob/master/docs/pt-br/fixed-export.md" target="_blank" rel="noopener noreferrer"><b>Exportações fixas</b><span>Serviço Linux dedicado, formatos PostgreSQL/Forgejo, validação, limites e recuperação.</span></a>
+      <a class="source-link" href="https://github.com/cristiancmoises/evelin/blob/master/README.pt-BR.md" target="_blank" rel="noopener noreferrer"><b>README.pt-BR.md</b><span>Versão atual, resumo do release, toolchain e instalação.</span></a>
+      <a class="source-link" href="https://github.com/cristiancmoises/evelin/blob/master/docs/pt-br/getting-started.md" target="_blank" rel="noopener noreferrer"><b>Primeiros passos</b><span>Chaves, configuração, pin, exec, shell, cópia e troubleshooting.</span></a>
+      <a class="source-link" href="https://github.com/cristiancmoises/evelin/blob/master/docs/pt-br/architecture.md" target="_blank" rel="noopener noreferrer"><b>Arquitetura</b><span>20 crates, ciclo de conexão, v1/v2, confiança e tickets dormentes.</span></a>
+      <a class="source-link" href="https://github.com/cristiancmoises/evelin/blob/master/verification/VERIFICATION_STATUS.md" target="_blank" rel="noopener noreferrer"><b>Status de verificação</b><span>Manifesto por lema: PROVEN vs STATED.</span></a>
+      <a class="source-link" href="https://github.com/cristiancmoises/evelin/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer"><b>Política de segurança</b><span>Escopo, divulgação, auditoria e canal de relato.</span></a>
+      <a class="source-link" href="https://github.com/cristiancmoises/evelin/blob/master/ROADMAP.md" target="_blank" rel="noopener noreferrer"><b>Roadmap</b><span>Modelos formais, benchmark em dois hosts, rekey assimétrico e auditoria externa.</span></a>
+    </div>
+
+    <div class="section-head" style="margin-top:56px"><div class="kicker">Histórico recente</div><h2>O histórico de lançamentos v4.</h2></div>
+    <div class="timeline">
+      <article class="tl"><small>09/06/2026 · v4.0.0</small><h3>Protocolo v2 chega a GA</h3><p>Negociação opt-in vinculada ao transcript, limites de frame negociados, testes de downgrade e modelos formais v2 marcados como STATED.</p></article>
+      <article class="tl"><small>10/06/2026 · v4.1.0 / v4.1.1</small><h3>Erratas, parsing estrito e validação ao vivo</h3><p>Quatro defeitos foram publicados e corrigidos; os binários completos passaram T1–T7, incluindo fallback v1, auth negativa, frames de 64 KiB e filecopy idêntica.</p></article>
+      <article class="tl"><small>20/07/2026 · v4.2.0</small><h3>Docs EN + pt-BR e limpeza de hot paths</h3><p>Guias de governança/uso, descriptografia in-place, menos cópias/alocações, advisories atualizados e 439 testes sem alegação de throughput.</p></article>
+      <article class="tl"><small>24/07/2026 · v4.3.0</small><h3>Cliente silencioso e cópia no molde do scp</h3><p>stdout limpo, logs somente em stderr, verbosidade familiar, percentual explícito, 440 testes e nenhuma mudança de fio/servidor.</p></article>
+      <article class="tl"><small>06/09/2026 · v@@STABLE_VERSION@@</small><h3>Exportações fixas e ciclo de sessões</h3><p>Exportações Linux dedicadas PostgreSQL/Forgejo, publicação durável validada, limpeza de conexões, entradas de build fixadas e guias EN/pt-BR atualizados.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="faq">
+  <div class="wrap">
+    <div class="section-head"><div class="kicker">FAQ</div><h2>Perguntas que a página de implantação precisa responder diretamente.</h2></div>
+    <div class="faqs">
+      <details class="faq"><summary>O Evelin é um substituto drop-in do SSH?</summary><div class="faq-body"><p>Não. Os fluxos são familiares de propósito, mas protocolo, identidades, arquivos de trust e ecossistema são diferentes. As duas pontas precisam executar Evelin.</p></div></details>
+      <details class="faq"><summary>Posso usar em produção?</summary><div class="faq-body"><p>O projeto publica suas próprias evidências de compilação e execução. Elas não são certificação independente; não há auditoria criptográfica de terceiros concluída. Use onde você controla as pontas, mantém OpenSSH como recuperação e consegue avaliar o modelo de ameaça.</p></div></details>
+      <details class="faq"><summary>Como as fingerprints são calculadas?</summary><div class="faq-body"><p>SHA-256 da chave pública ML-DSA-87 codificada, exibido como 64 caracteres hexadecimais minúsculos. O README e os guias da v@@STABLE_VERSION@@ usam essa mesma definição.</p></div></details>
+      <details class="faq"><summary>Há retomada de sessão ou 0-RTT?</summary><div class="faq-body"><p>Não como recurso de fio vivo negociado. A maquinaria de tickets existe e é testada, mas a extensão da qual dependia nunca foi conectada ao handshake. Dados de aplicação 0-RTT reais foram explicitamente rejeitados.</p></div></details>
+      <details class="faq"><summary>Por que PQ puro em vez de híbrido?</summary><div class="faq-body"><p>O design fixo e PQ puro reduz negociação e usa parâmetros de categoria 5, mas remove o fallback X25519 clássico que protege a KEX híbrida do OpenSSH caso ML-KEM falhe. É uma concessão explícita, não vantagem incondicional.</p></div></details>
+      <details class="faq"><summary>Como reporto uma vulnerabilidade?</summary><div class="faq-body"><p>Envie e-mail para <a href="mailto:sac@securityops.co">sac@securityops.co</a>. Envie um relato inicial mínimo e combine um canal privado adequado antes de compartilhar material sensível de exploit. A janela padrão é 90 dias após o reconhecimento.</p></div></details>
+      <details class="faq"><summary>Qual é a licença?</summary><div class="faq-body"><p>AGPL-3.0-or-later ou licença comercial. Leia <code>NOTICE</code> para a interpretação do projeto e contate a SecurityOps para integração proprietária incompatível com obrigações da AGPL.</p></div></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-grid">
+      <div><a class="brand" href="#top"><span class="mark">E</span><span>Evelin @@STABLE_VERSION@@</span></a><p>Túnel seguro pós-quântico com ML-KEM-1024 + ML-DSA-87 fixos, implementação Rust e alerta explícito de maturidade.</p></div>
+      <div><h3>Projeto</h3><ul><li><a href="https://git.securityops.co/cristiancmoises/evelin" target="_blank" rel="noopener noreferrer">Forgejo canônico</a></li><li><a href="https://github.com/cristiancmoises/evelin" target="_blank" rel="noopener noreferrer">Mirror público</a></li><li><a href="https://github.com/cristiancmoises/evelin/releases/tag/v@@STABLE_VERSION@@" target="_blank" rel="noopener noreferrer">Release @@STABLE_VERSION@@</a></li></ul></div>
+      <div><h3>Segurança</h3><ul><li><a href="https://github.com/cristiancmoises/evelin/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">Política de segurança</a></li><li><a href="mailto:sac@securityops.co">sac@securityops.co</a></li><li>Sem auditoria criptográfica externa concluída</li></ul></div>
+      <div><h3>Idioma</h3><ul><li><a href="index.html" hreflang="en">English</a></li><li>Fatos revisados em 06/09/2026</li><li>Página estática · sem JavaScript</li></ul></div>
+    </div>
+    <div class="footer-bottom"><span>© SecurityOps · Cristian Cezar Moisés</span><span>AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial</span></div>
+  </div>
+</footer>
+
+</body>
+</html>

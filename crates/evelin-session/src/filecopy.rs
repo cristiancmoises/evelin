@@ -10,11 +10,12 @@
 //! Open params (opaque blob in the Open message):
 //!
 //! ```text
-//!     u8   op:  0 = upload-to-server, 1 = download-from-server
+//!     u8   op:  0 = upload, 1 = download, 2 = resume upload
 //!     u32  path_len  (BE)
 //!     u8[] path  (UTF-8, server-side absolute path)
 //!     u64  size  (BE; 0 for download = "tell me the size")
-//!     u32  mode  (BE; POSIX bits; 0 = use default 0644)
+//!     u32  mode  (BE; POSIX bits; 0 = default)
+//!     for op 2 only: u64 resume_offset (BE), [u8; 32] prefix SHA-256
 //! ```
 //!
 //! After Open is accepted (server replies OpenOk), the side
@@ -31,9 +32,7 @@
 //! The receiver computes its own digest and replies Success
 //! iff they match, Failure otherwise. Both sides then Close.
 //!
-//! No directory copy, no glob, no resume. This is the minimum
-//! that lets you `evelin-client cp foo /etc/foo` on a fresh
-//! deployment. SFTP-protocol-completeness is a v0.2 goal.
+//! Uploads can resume from a verified prefix in the destination directory.
 
 // v2.4: MAX_FILE_SIZE is u64::MAX, so `if size > MAX_FILE_SIZE`
 // is mathematically always-false. We keep the checks in place
@@ -61,7 +60,7 @@ pub enum FileCopyOp {
     /// Server → client: client asks the server to send a file.
     Download = 1,
     /// Client → server: resume a previously-interrupted upload.
-    /// Server expects a `.evelin.partial` file at `<dest>.tmp.<sha-of-dest>`
+    /// Server expects a sibling named `.<filename>.evelin.partial`
     /// with at least `offset` bytes; client sends `prefix_sha` of
     /// the local file's first `offset` bytes; server validates by
     /// hashing its `.partial` file's first `offset` bytes and
@@ -363,6 +362,7 @@ pub async fn handle_filecopy_server(
     req: &FileCopyRequest,
     policy: &FileCopyPolicy,
 ) -> Result<(), FileCopyError> {
+    let mut pending = PendingFileCopy::new(mux, handle.local_id);
     let real_path = policy.check(req.op, Path::new(&req.path))?;
     // v2.6: enforce policy-level max_file_size cap for uploads.
     // The absolute MAX_FILE_SIZE ceiling (u64::MAX) is checked
@@ -378,11 +378,55 @@ pub async fn handle_filecopy_server(
             req.size, policy.max_file_size
         )));
     }
-    match req.op {
+    let result = match req.op {
         FileCopyOp::Upload => server_receive_upload(mux, handle, &real_path, req).await,
         FileCopyOp::Download => server_send_download(mux, handle, &real_path).await,
         FileCopyOp::UploadResume => {
             server_receive_upload_resume(mux, handle, &real_path, req).await
+        }
+    };
+    if result.is_ok() {
+        pending.channel = None;
+    }
+    result
+}
+
+struct PendingFileCopy<'a> {
+    mux: &'a Mux,
+    channel: Option<u32>,
+}
+
+impl<'a> PendingFileCopy<'a> {
+    fn new(mux: &'a Mux, channel: u32) -> Self {
+        Self {
+            mux,
+            channel: Some(channel),
+        }
+    }
+
+    async fn finish_upload(
+        mut self,
+        handle: &mut ChannelHandle,
+        digest: [u8; 32],
+    ) -> Result<(), FileCopyError> {
+        self.mux
+            .send_request(handle.local_id, "sha256", true, digest.to_vec())
+            .await?;
+        let accepted = handle.reply_rx.recv().await.unwrap_or(false);
+        let _ = self.mux.send_eof(handle.local_id).await;
+        self.mux.send_close(handle.local_id).await?;
+        self.channel = None;
+        if !accepted {
+            return Err(FileCopyError::PeerRejected);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for PendingFileCopy<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.channel {
+            self.mux.abort_channel(id);
         }
     }
 }
@@ -454,6 +498,35 @@ fn resume_tmp_path(real_path: &Path) -> Option<std::path::PathBuf> {
     Some(parent.join(format!(".{file_name}.evelin.partial")))
 }
 
+/// Hash the prefix and leave the file positioned at the first remaining byte.
+async fn hash_resume_prefix(file: &mut fs::File, offset: u64) -> Result<Sha256, FileCopyError> {
+    let mut prefix = file.take(offset);
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0; offset.min(COPY_CHUNK_SIZE as u64) as usize];
+    while prefix.limit() > 0 {
+        let n = prefix.read(&mut buf).await?;
+        if n == 0 {
+            return Err(FileCopyError::Truncated {
+                got: offset - prefix.limit(),
+                expected: offset,
+            });
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher)
+}
+
+fn upload_end_offset(
+    current: u64,
+    chunk_len: usize,
+    announced_size: u64,
+) -> Result<u64, FileCopyError> {
+    current
+        .checked_add(chunk_len as u64)
+        .filter(|&end| end <= announced_size)
+        .ok_or_else(|| FileCopyError::PolicyDenied("upload exceeds its announced size".into()))
+}
+
 /// Server-side handler for the `UploadResume` op. Validates the
 /// client's prefix-SHA matches the server's `.partial` file's
 /// prefix, seeks to `offset`, then continues writing.
@@ -483,25 +556,32 @@ async fn server_receive_upload_resume(
         let _ = std::fs::remove_file(p);
     };
 
-    // The .partial must already exist (otherwise the client
-    // shouldn't have asked for a resume) and must be at least
-    // `resume_offset` bytes long. We open it with O_NOFOLLOW
-    // and validate the prefix SHA.
-    let existing_meta = match tokio::fs::symlink_metadata(&tmp_path).await {
-        Ok(m) if m.file_type().is_file() => m,
-        Ok(_) => {
-            return Err(FileCopyError::PolicyDenied(format!(
-                "partial path is not a regular file: {}",
-                tmp_path.display()
-            )));
-        }
-        Err(_) => {
+    let not_regular = || {
+        FileCopyError::PolicyDenied(format!(
+            "partial path is not a regular file: {}",
+            tmp_path.display()
+        ))
+    };
+    match fs::symlink_metadata(&tmp_path).await {
+        Ok(m) if m.is_file() => {}
+        Ok(_) => return Err(not_regular()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
             return Err(FileCopyError::PolicyDenied(format!(
                 "no .partial file to resume; expected {}",
                 tmp_path.display()
             )));
         }
-    };
+        Err(e) => return Err(e.into()),
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true).write(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY);
+    let mut file = options.open(&tmp_path).await?;
+    let existing_meta = file.metadata().await?;
+    if !existing_meta.is_file() {
+        return Err(not_regular());
+    }
     if existing_meta.len() < req.resume_offset {
         return Err(FileCopyError::PolicyDenied(format!(
             "partial file is shorter ({}) than requested resume offset ({})",
@@ -510,95 +590,30 @@ async fn server_receive_upload_resume(
         )));
     }
 
-    // Hash the existing .partial's first `resume_offset` bytes
-    // and compare constant-time with the client's claimed
-    // prefix SHA.
-    let mut prefix_hasher = Sha256::new();
-    {
-        use tokio::io::AsyncReadExt;
-        let mut f = safe_open_options().open(&tmp_path).await?;
-        let mut remaining = req.resume_offset;
-        let mut buf = vec![0u8; COPY_CHUNK_SIZE];
-        while remaining > 0 {
-            let want = std::cmp::min(remaining as usize, buf.len());
-            let n = f.read(&mut buf[..want]).await?;
-            if n == 0 {
-                return Err(FileCopyError::Truncated {
-                    got: req.resume_offset - remaining,
-                    expected: req.resume_offset,
-                });
-            }
-            prefix_hasher.update(&buf[..n]);
-            remaining -= n as u64;
-        }
-    }
-    // Fork the full-file hasher from the verified-prefix state
-    // before finalizing, so the final digest covers prefix + new
-    // bytes (matching a non-resumed upload) without a second read of
-    // the `.partial` prefix. The later `set_len(resume_offset)` only
-    // truncates bytes at index >= resume_offset, so bytes
-    // [0, resume_offset) — the ones hashed here — are unchanged.
-    let mut full_hasher = prefix_hasher.clone();
-    let server_prefix_sha: [u8; 32] = prefix_hasher.finalize_reset().into();
+    let mut full_hasher = hash_resume_prefix(&mut file, req.resume_offset).await?;
+    let server_prefix_sha: [u8; 32] = full_hasher.clone().finalize().into();
     if !constant_time_eq_32(&server_prefix_sha, &req.resume_prefix_sha) {
-        // Drain any in-flight data so the client's send_data
-        // doesn't deadlock on a full mpsc; then signal Close
-        // so the client's reply_rx returns None promptly.
-        let _ = mux.send_close(handle.local_id).await;
-        // Best-effort drain with a short deadline.
-        let drain_deadline = tokio::time::Instant::now() + Duration::from_millis(500);
-        while let Ok(Some(_)) = tokio::time::timeout_at(drain_deadline, handle.data_rx.recv()).await
-        {
-            // Just consume; deadline aborts the loop.
-        }
         return Err(FileCopyError::ChecksumMismatch {
             sender: hex::encode(req.resume_prefix_sha),
             receiver: hex::encode(server_prefix_sha),
         });
     }
 
-    // Re-open the .partial in append mode + O_NOFOLLOW; truncate
-    // to exactly resume_offset so any post-offset bytes from a
-    // previous half-write are discarded.
-    #[cfg(unix)]
-    let mut file = {
-        let mut o = tokio::fs::OpenOptions::new();
-        o.write(true)
-            .read(false)
-            .truncate(false)
-            .custom_flags(libc::O_NOFOLLOW);
-        let f = o.open(&tmp_path).await?;
-        f.set_len(req.resume_offset).await?;
-        f
-    };
-    #[cfg(not(unix))]
-    let mut file = {
-        let mut o = tokio::fs::OpenOptions::new();
-        o.write(true).read(false).truncate(false);
-        let f = o.open(&tmp_path).await?;
-        f.set_len(req.resume_offset).await?;
-        f
-    };
-    {
-        use tokio::io::AsyncSeekExt;
-        file.seek(std::io::SeekFrom::Start(req.resume_offset))
-            .await?;
-    }
-
-    // `full_hasher` was forked from the verified prefix state above,
-    // so it already covers the first `resume_offset` bytes; no second
-    // read of the `.partial` prefix is needed here.
+    // Discard a stale suffix only after verifying the prefix on this handle.
+    // set_len preserves the cursor left by hash_resume_prefix.
+    file.set_len(req.resume_offset).await?;
 
     let mut total: u64 = req.resume_offset;
     while total < req.size {
         match tokio::time::timeout(Duration::from_secs(30), handle.data_rx.recv()).await {
             Ok(Some(chunk)) => {
+                let end = upload_end_offset(total, chunk.len(), req.size)?;
                 if let Err(e) = file.write_all(&chunk).await {
                     cleanup(&tmp_path);
                     return Err(FileCopyError::Io(e));
                 }
                 full_hasher.update(&chunk);
-                total += chunk.len() as u64;
+                total = end;
             }
             Ok(None) => break,
             Err(_) => {
@@ -735,7 +750,7 @@ async fn server_receive_upload(
     while total < req.size {
         match tokio::time::timeout(Duration::from_secs(30), handle.data_rx.recv()).await {
             Ok(Some(chunk)) => {
-                let chunk_len = chunk.len();
+                let end = upload_end_offset(total, chunk.len(), req.size)?;
                 // Share the received buffer with the hash worker via
                 // Arc; identical bytes, no per-chunk deep copy of the
                 // (up to 1 MiB) chunk.
@@ -764,7 +779,7 @@ async fn server_receive_upload(
                         ))));
                     }
                 };
-                total += chunk_len as u64;
+                total = end;
 
                 // Progress log
                 let now = std::time::Instant::now();
@@ -998,6 +1013,27 @@ pub async fn client_upload(
     client_upload_inner(mux, local_path, remote_path, mode, None).await
 }
 
+async fn open_upload_source(path: &Path) -> Result<(fs::File, u64), FileCopyError> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    let file = options.open(path).await?;
+    let meta = file.metadata().await?;
+    if !meta.is_file() {
+        return Err(FileCopyError::PolicyDenied(
+            "upload requires a regular local file".into(),
+        ));
+    }
+    let size = meta.len();
+    if size > MAX_FILE_SIZE {
+        return Err(FileCopyError::PolicyDenied(format!(
+            "file too large: {size} > {MAX_FILE_SIZE}"
+        )));
+    }
+    Ok((file, size))
+}
+
 async fn client_upload_inner(
     mux: &Mux,
     local_path: &Path,
@@ -1005,13 +1041,7 @@ async fn client_upload_inner(
     mode: u32,
     progress_cb: Option<ProgressCb>,
 ) -> Result<(), FileCopyError> {
-    let meta = fs::metadata(local_path).await?;
-    let size = meta.len();
-    if size > MAX_FILE_SIZE {
-        return Err(FileCopyError::PolicyDenied(format!(
-            "file too large: {size} > {MAX_FILE_SIZE}"
-        )));
-    }
+    let (file, size) = open_upload_source(local_path).await?;
     let req = FileCopyRequest {
         op: FileCopyOp::Upload,
         path: remote_path.to_string(),
@@ -1023,25 +1053,8 @@ async fn client_upload_inner(
     let params = encode_request(&req)?;
     let mut handle = mux.open(FILECOPY_CHANNEL_TYPE, params).await?;
 
-    let mut file = fs::File::open(local_path).await?;
-    // v2.4.1: revert v2.4's producer/consumer pipeline. The
-    // tokio::spawn-based read-ahead caused a regression where the
-    // producer task closed before the consumer could pull
-    // anything, manifesting as "writer task is dead" with 0 bytes
-    // sent. Root cause: the channel close ordering interacted
-    // poorly with the mux's writer-task lifecycle.
-    //
-    // What v2.4.1 KEEPS from v2.4:
-    //   - async SHA-256 via spawn_blocking (overlaps hash CPU
-    //     with the network send await)
-    //
-    // What v2.4.1 DROPS:
-    //   - producer/consumer pipelined reads
-    //
-    // The async hash alone provides ~15-25% throughput gain on
-    // typical hardware; the read-ahead pipeline added another
-    // ~10% but introduced the regression. v2.5 will reintroduce
-    // pipelined reads with proper task lifetime management.
+    let pending = PendingFileCopy::new(mux, handle.local_id);
+    let mut file = file.take(size);
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; COPY_CHUNK_SIZE];
     let start = std::time::Instant::now();
@@ -1116,6 +1129,12 @@ async fn client_upload_inner(
         }
     }
 
+    if bytes_sent != size {
+        return Err(FileCopyError::Truncated {
+            got: bytes_sent,
+            expected: size,
+        });
+    }
     let total_elapsed = start.elapsed();
     let avg_mb_per_sec = if total_elapsed.as_secs_f64() > 0.0 {
         (size as f64 / total_elapsed.as_secs_f64()) / (1024.0 * 1024.0)
@@ -1129,19 +1148,11 @@ async fn client_upload_inner(
         "filecopy upload complete"
     );
     let digest: [u8; 32] = hasher.finalize().into();
-    mux.send_request(handle.local_id, "sha256", true, digest.to_vec())
-        .await?;
-    let server_ok = handle.reply_rx.recv().await.unwrap_or(false);
-    let _ = mux.send_eof(handle.local_id).await;
-    let _ = mux.send_close(handle.local_id).await;
-    if !server_ok {
-        return Err(FileCopyError::PeerRejected);
-    }
-    Ok(())
+    pending.finish_upload(&mut handle, digest).await
 }
 
-/// Client-side: resume a previously-interrupted upload at byte
-/// `offset`. The server expects a `.partial` file already
+/// Resume an upload from a regular local file at byte `offset`.
+/// The server expects a `.partial` file already
 /// present at the canonical location and validates the prefix
 /// SHA-256 before accepting more bytes.
 ///
@@ -1155,46 +1166,15 @@ pub async fn client_upload_resume(
     mode: u32,
     offset: u64,
 ) -> Result<(), FileCopyError> {
-    let meta = fs::metadata(local_path).await?;
-    let size = meta.len();
-    if size > MAX_FILE_SIZE {
-        return Err(FileCopyError::PolicyDenied(format!(
-            "file too large: {size} > {MAX_FILE_SIZE}"
-        )));
-    }
+    let (mut file, size) = open_upload_source(local_path).await?;
     if offset > size {
         return Err(FileCopyError::PolicyDenied(format!(
             "resume offset {offset} > file size {size}"
         )));
     }
 
-    // Hash the local file's first `offset` bytes — this is what
-    // the server compares against its `.partial`. Keep the file
-    // open and positioned at `offset`, and fork the hasher, so the
-    // streaming loop below needs no second open + prefix re-read.
-    let mut file = fs::File::open(local_path).await?;
-    let mut prefix_hasher = Sha256::new();
-    {
-        let mut remaining = offset;
-        let mut buf = vec![0u8; COPY_CHUNK_SIZE];
-        while remaining > 0 {
-            let want = std::cmp::min(remaining as usize, buf.len());
-            let n = file.read(&mut buf[..want]).await?;
-            if n == 0 {
-                return Err(FileCopyError::Truncated {
-                    got: offset - remaining,
-                    expected: offset,
-                });
-            }
-            prefix_hasher.update(&buf[..n]);
-            remaining -= n as u64;
-        }
-    }
-    // Fork the full-file hasher from the prefix state before
-    // finalizing, so the final digest still covers prefix + tail
-    // (matching the non-resume path) without re-reading the prefix.
-    let mut full_hasher = prefix_hasher.clone();
-    let prefix_sha: [u8; 32] = prefix_hasher.finalize().into();
+    let mut full_hasher = hash_resume_prefix(&mut file, offset).await?;
+    let prefix_sha: [u8; 32] = full_hasher.clone().finalize().into();
 
     let req = FileCopyRequest {
         op: FileCopyOp::UploadResume,
@@ -1207,6 +1187,9 @@ pub async fn client_upload_resume(
     let params = encode_request(&req)?;
     let mut handle = mux.open(FILECOPY_CHANNEL_TYPE, params).await?;
 
+    let pending = PendingFileCopy::new(mux, handle.local_id);
+    let mut file = file.take(size - offset);
+
     // Stream bytes from `offset` onward; `file` is already
     // positioned there and `full_hasher` already contains the prefix.
     let mut buf = vec![0u8; COPY_CHUNK_SIZE];
@@ -1218,16 +1201,14 @@ pub async fn client_upload_resume(
         full_hasher.update(&buf[..n]);
         mux.send_data(handle.local_id, &buf[..n]).await?;
     }
-    let digest: [u8; 32] = full_hasher.finalize().into();
-    mux.send_request(handle.local_id, "sha256", true, digest.to_vec())
-        .await?;
-    let server_ok = handle.reply_rx.recv().await.unwrap_or(false);
-    let _ = mux.send_eof(handle.local_id).await;
-    let _ = mux.send_close(handle.local_id).await;
-    if !server_ok {
-        return Err(FileCopyError::PeerRejected);
+    if file.limit() != 0 {
+        return Err(FileCopyError::Truncated {
+            got: size - file.limit(),
+            expected: size,
+        });
     }
-    Ok(())
+    let digest: [u8; 32] = full_hasher.finalize().into();
+    pending.finish_upload(&mut handle, digest).await
 }
 
 /// Client-side: open a filecopy download channel and write the
@@ -1531,6 +1512,47 @@ fn constant_time_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upload_end_offset_respects_length_and_integer_boundaries() {
+        assert_eq!(upload_end_offset(0, 0, 0).unwrap(), 0);
+        assert_eq!(upload_end_offset(2, 4, 6).unwrap(), 6);
+        assert_eq!(
+            upload_end_offset(u64::MAX - 1, 1, u64::MAX).unwrap(),
+            u64::MAX
+        );
+        assert!(upload_end_offset(2, 5, 6).is_err());
+        assert!(upload_end_offset(u64::MAX, 1, u64::MAX).is_err());
+    }
+
+    #[tokio::test]
+    async fn resume_prefix_hash_stops_at_offset() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source");
+        let bytes = b"abcdef";
+        fs::write(&path, bytes).await.unwrap();
+        for offset in [0, 3, bytes.len()] {
+            let mut file = fs::File::open(&path).await.unwrap();
+            let state = hash_resume_prefix(&mut file, offset as u64).await.unwrap();
+            assert_eq!(state.finalize(), Sha256::digest(&bytes[..offset]));
+            let mut tail = Vec::new();
+            file.read_to_end(&mut tail).await.unwrap();
+            assert_eq!(tail, &bytes[offset..]);
+        }
+    }
+
+    #[tokio::test]
+    async fn resume_prefix_reports_bytes_read_at_large_offset() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source");
+        fs::write(&path, b"abc").await.unwrap();
+        let mut file = fs::File::open(path).await.unwrap();
+        let offset = 1u64 << 32;
+        assert!(matches!(
+            hash_resume_prefix(&mut file, offset).await,
+            Err(FileCopyError::Truncated { got: 3, expected }) if expected == offset
+        ));
+    }
 
     // v3.9: a peer-supplied path_len near u32::MAX must be rejected
     // cleanly (Err), never panic. Before v3.9 the length check

@@ -18,7 +18,7 @@
 # Exit codes:
 #   0 — clean
 #   1 — unresolved advisory found
-#   2 — cargo-audit not installed and not --dry-run
+#   2 — missing tool, failed scan, or invalid audit report
 #   3 — Cargo.lock missing
 
 set -euo pipefail
@@ -76,24 +76,49 @@ cd "$ROOT"
 
 echo "[cargo-audit-blocking] running cargo audit ..."
 
-# Capture advisory output for parsing.
-AUDIT_OUT="$(mktemp)"
-trap 'rm -f "$AUDIT_OUT"' EXIT
-
-if cargo audit "${ignore_args[@]}" --json > "$AUDIT_OUT" 2>&1; then
-  echo "[cargo-audit-blocking] PASS — no unresolved advisories"
-  exit 0
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "[cargo-audit-blocking] ERROR — python3 is required to read the audit report" >&2
+  exit 2
 fi
 
-# Non-zero exit from cargo audit. Distinguish "advisories found"
-# from "tool failed to run".
+exec python3 -I -B - "${ignore_args[@]}" <<'PYTHON'
+import json
+import subprocess
+import sys
 
-if grep -q 'vulnerabilities' "$AUDIT_OUT"; then
-  echo "[cargo-audit-blocking] FAIL — unresolved advisory(ies):" >&2
-  cat "$AUDIT_OUT" >&2
-  exit 1
-fi
+try:
+    scan = subprocess.run(["cargo", "audit", *sys.argv[1:], "--json"], stdout=subprocess.PIPE)
+    report = json.loads(scan.stdout)
+    for section, key in (("database", "advisory-count"), ("lockfile", "dependency-count")):
+        size = report[section][key]
+        if type(size) is not int or size < 1:
+            raise ValueError(f"empty or invalid {section} in workspace audit")
+    vulnerabilities = report["vulnerabilities"]
+    findings = vulnerabilities["list"]
+    count = vulnerabilities["count"]
+    if (not isinstance(findings, list) or type(count) is not int or count != len(findings)
+            or vulnerabilities["found"] is not bool(findings)):
+        raise ValueError("inconsistent vulnerability counts")
+    for category, notices in report["warnings"].items():
+        if not isinstance(notices, list):
+            raise ValueError("expected a list of advisory warnings")
+        for notice in notices:
+            package = notice["package"]
+            advisory = notice.get("advisory") or {}
+            summary = dict(kind=category, package=package["name"], version=package["version"])
+            if advisory.get("id"):
+                summary["advisory"] = advisory["id"]
+            print("[cargo-audit-blocking] WARNING", json.dumps(summary), file=sys.stderr)
+except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
+    print(f"[cargo-audit-blocking] ERROR — cannot read cargo audit result ({error})", file=sys.stderr)
+    sys.exit(2)
 
-echo "[cargo-audit-blocking] ERROR — cargo-audit tool failure:" >&2
-cat "$AUDIT_OUT" >&2
-exit 2
+if findings:
+    print("[cargo-audit-blocking] FAIL — unresolved advisories", file=sys.stderr)
+    print(json.dumps(findings, indent=2), file=sys.stderr)
+    sys.exit(1)
+if scan.returncode:
+    print(f"[cargo-audit-blocking] ERROR — cargo audit exited with status {scan.returncode}", file=sys.stderr)
+    sys.exit(2)
+print("[cargo-audit-blocking] PASS — no unresolved advisories")
+PYTHON

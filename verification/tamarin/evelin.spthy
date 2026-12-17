@@ -1,150 +1,173 @@
 /*
  * SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
  *
- * Evelin handshake protocol -- Tamarin Prover model.
+ * Symbolic model of the v1 handshake and selected post-handshake operations.
+ * A public registry represents the configured peer identities. Asymmetric
+ * encryption abstracts the ephemeral KEM. Signatures, transcript hashing,
+ * HKDF and authenticated records are ideal primitives. The final transcript
+ * includes the client signature. The server signs the unsigned hello bodies.
  *
- * Three-message AKE:
- *
- *   C -> S:  HelloClient { ek_eph, pk_C, n_C }
- *   S -> C:  HelloServer { pk_S, ct, n_S, sig_S(transcript_partial) }
- *   C -> S:  Finish      { sig_C(transcript_full) }
- *
- * Symbolic abstractions:
- *   - ML-KEM-1024  -> generic IND-CCA KEM via aenc/adec
- *   - ML-DSA-87    -> generic UF-CMA signatures via builtins: signing
- *   - HKDF-SHA-512 -> random oracle (kdf with no equational theory)
- *
- * Lemmas proved:
- *   - exec                : protocol can complete (sanity)
- *   - secret_session_key  : session key is secret from the network adversary
- *                           (under non-compromise of either identity)
- *   - agreement_server    : server's view of agreement implies client started
- *   - agreement_client    : client's view of agreement implies server started
- *   - perfect_forward_secrecy : past keys remain secret even after compromise
- *
- * Verify:
- *   tamarin-prover --prove evelin.spthy
- *
- * Expected: every lemma "verified".
+ * C_Finished means that the client produced Finish. S_Finished means the
+ * server verified it. C_PeerAccepted is a later, optional observation of
+ * authenticated server traffic. Network delivery is under adversary control.
+ * See verification/VERIFICATION_STATUS.md for measured results.
  */
 
 theory EvelinHandshake
 begin
 
-builtins: asymmetric-encryption, signing
+builtins: asymmetric-encryption, signing, hashing, symmetric-encryption
 
-functions: kdf/1
-
-// ============================================================
-// Long-term identity-key registration.
-// ============================================================
+functions: kdf/1, expand/2, hkdf/3
 
 rule Register_Identity:
     [ Fr(~ltk) ]
   --[ Once($A) ]->
-    [ !Ltk($A, ~ltk),
-      !Pk($A, pk(~ltk)),
-      Out(pk(~ltk)) ]
+    [ !Ltk($A, ~ltk), !Pk($A, pk(~ltk)), Out(pk(~ltk)) ]
 
-// Adversary may compromise an identity key (used to model PFS).
 rule Reveal_Ltk:
     [ !Ltk($A, ltk) ]
   --[ Reveal($A) ]->
     [ Out(ltk) ]
 
-// ============================================================
-// Client side of the handshake.
-// ============================================================
-
-// C generates an ephemeral KEM keypair, sends HelloClient.
-rule C_Send_Hello:
-    let ek = pk(~ekC)
-        hc = <'HC', ek, pk(ltkC), ~nC>
-    in
-    [ !Ltk($C, ltkC),
-      Fr(~ekC),
-      Fr(~nC) ]
-  --[ C_Started($C, ek) ]->
-    [ Out(hc),
-      St_C1($C, ltkC, ~ekC, ek, ~nC) ]
-
-// C receives HelloServer, checks server signature, sends Finish.
-rule C_Recv_Hello_Send_Finish:
-    let hc          = <'HC', ek, pk(ltkC), nC>
-        partial_tx  = <hc, 'HS', pk(ltkS), ct, nS>
-        full_tx     = <partial_tx, sigS>
-        ss          = adec(ct, ekC)
-        sk_session  = kdf(<ss, full_tx>)
-        sigC        = sign(<'CFIN', full_tx>, ltkC)
-    in
-    [ St_C1($C, ltkC, ekC, ek, nC),
-      In(<'HS', pk(ltkS), ct, nS, sigS>),
-      !Pk($S, pk(ltkS)) ]
-  --[ C_Finished($C, $S, sk_session),
-      C_Eq(verify(sigS, <'SHELLO', partial_tx>, pk(ltkS)), true) ]->
-    [ Out(<'CFIN', sigC>),
-      !ClientSession($C, $S, sk_session) ]
-
-// ============================================================
-// Server side of the handshake.
-// ============================================================
-
-// S receives HelloClient, encapsulates, signs partial transcript.
-rule S_Recv_Hello_Send_Hello:
-    let hc         = <'HC', ek, pk(ltkC), nC>
-        ct         = aenc(~ss, ek)
-        partial_tx = <hc, 'HS', pk(ltkS), ct, ~nS>
-        sigS       = sign(<'SHELLO', partial_tx>, ltkS)
-    in
-    [ !Ltk($S, ltkS),
-      In(hc),
-      !Pk($C, pk(ltkC)),
-      Fr(~ss),
-      Fr(~nS) ]
-  --[ S_Started($S, $C) ]->
-    [ Out(<'HS', pk(ltkS), ct, ~nS, sigS>),
-      St_S1($S, $C, ltkS, ltkC, ~ss, ek, ct, ~nS, nC) ]
-
-// S receives Finish, checks client signature, derives session key.
-rule S_Recv_Finish:
-    let hc          = <'HC', ek, pk(ltkC), nC>
-        partial_tx  = <hc, 'HS', pk(ltkS), ct, nS>
-        sigS        = sign(<'SHELLO', partial_tx>, ltkS)
-        full_tx     = <partial_tx, sigS>
-        sk_session  = kdf(<ss, full_tx>)
-    in
-    [ St_S1($S, $C, ltkS, ltkC, ss, ek, ct, nS, nC),
-      In(<'CFIN', sigC>) ]
-  --[ S_Finished($S, $C, sk_session),
-      S_Eq(verify(sigC, <'CFIN', full_tx>, pk(ltkC)), true) ]->
-    [ !ServerSession($S, $C, sk_session) ]
-
-// ============================================================
-// Restrictions
-// ============================================================
-
 restriction Once:
     "All A #i #j. Once(A) @ #i & Once(A) @ #j ==> #i = #j"
 
-restriction VerifyTrueClient:
-    "All x #i. C_Eq(x, true) @ #i ==> x = true"
+// Select the server's pinned public key before sending HelloClient.
+rule C_Send_Hello:
+    let hc = <'HC', pk(~eph), pk(ltkC), ~nC>
+    in
+    [ !Ltk($C, ltkC), !Pk($S, pkS), Fr(~eph), Fr(~nC) ]
+  --[ C_Started($C, pk(~eph)) ]->
+    [ Out(hc), St_C1($C, $S, ltkC, pkS, ~eph, hc) ]
 
-restriction VerifyTrueServer:
-    "All x #i. S_Eq(x, true) @ #i ==> x = true"
+rule S_Recv_Hello_Send_Hello:
+    let hc = <'HC', ek, pkC, nC>
+        hs = <'HS', pk(ltkS), aenc(~ss, ek), ~nS>
+        hellos = <hc, hs>
+    in
+    [ !Ltk($S, ltkS), !Pk($C, pkC), In(hc), Fr(~ss), Fr(~nS) ]
+  --[ S_Started($S, $C) ]->
+    [ Out(<hs, sign(h(hellos), ltkS)>),
+      St_S1($S, $C, pkC, ~ss, hellos) ]
 
-// ============================================================
-// Lemmas
-// ============================================================
+rule C_Recv_Hello_Send_Finish:
+    let hs = <'HS', pkS, ct, nS>
+        hellos = <hc, hs>
+        sigC = sign(h(<hellos, 'CFIN', 'empty'>), ltkC)
+        tx = h(<hellos, 'CFIN', sigC>)
+        root = kdf(<adec(ct, eph), tx>)
+    in
+    [ St_C1($C, $S, ltkC, pkS, eph, hc), In(<hs, sigS>) ]
+  --[ Eq(verify(sigS, h(hellos), pkS), true), C_Finished($C, $S, root),
+      EpochCreated($C, root, 'c2s', expand(root, 'c2s')) ]->
+    [ Out(<'CFIN', sigC>), St_C_First($C, $S, root, tx),
+      Epoch($C, root, 'c2s', expand(root, 'c2s')) ]
 
-// Sanity: a complete client-server pair exists.
+rule S_Recv_Finish:
+    let tx = h(<hellos, 'CFIN', sigC>)
+        root = kdf(<ss, tx>)
+    in
+    [ St_S1($S, $C, pkC, ss, hellos), In(<'CFIN', sigC>) ]
+  --[ Eq(verify(sigC, h(<hellos, 'CFIN', 'empty'>), pkC), true),
+      S_Finished($S, $C, root),
+      EpochCreated($S, root, 's2c', expand(root, 's2c')) ]->
+    [ St_S_First($S, $C, root, tx),
+      Epoch($S, root, 's2c', expand(root, 's2c')) ]
+
+restriction Equality:
+    "All x y #i. Eq(x, y) @ #i ==> x = y"
+
+// One successful first server application record. Its application trigger
+// and payload are abstracted. There is no fourth handshake message.
+// Each record tag identifies its operation and position in this bounded
+// flow. The record layer's byte framing and nonce arithmetic are elided.
+rule S_Send_First_Record:
+    [ St_S_First(s, c, root, tx) ]
+  --[ S_Sent_Record(s, c, root) ]->
+    [ Out(senc('first-server-record', expand(root, 's2c'))),
+      St_S_Agent(s, c, root), St_S_Copy(s, c, root, tx) ]
+
+rule C_Receive_First_Record:
+    [ St_C_First(c, s, root, tx),
+      In(senc('first-server-record', expand(root, 's2c'))) ]
+  --[ C_PeerAccepted(c, s, root) ]->
+    [ St_C_Agent(c, s, root), St_C_Copy(c, s, root, tx) ]
+
+// A single sending epoch per direction. The public boundary term abstracts
+// the positive AEAD counter when the configured byte threshold is crossed.
+// Only the current key can be disclosed; disclosure does not halt traffic.
+// The post-ratchet epoch starts at zero. Further epochs, receiver copies,
+// record scheduling and physical key erasure are outside this model.
+rule Reveal_Current_Epoch:
+    [ Epoch(party, root, dir, old) ]
+  --[ Reveal_Key(party, root, dir, old), CurrentEpochRevealed(party, root, dir, old) ]->
+    [ Out(old), Epoch(party, root, dir, old) ]
+
+rule Ratchet_Step:
+    let next = hkdf('evelin-ratchet-v1', old, <dir, 'boundary-counter'>)
+    in
+    [ Epoch(party, root, dir, old) ]
+  --[ Ratcheted(party, root, dir, old, next) ]->
+    [ NextEpoch(party, root, dir, next) ]
+
+rule Reveal_Next_Epoch:
+    [ NextEpoch(party, root, dir, next) ]
+  --[ Reveal_Key(party, root, dir, next) ]->
+    [ Out(next) ]
+
+// For one enabled forwarding channel, the server opens the reverse channel
+// and the client accepts it on its mux. Public wire IDs may repeat across
+// sessions. Socket access, agent messages and signing are outside the model.
+rule S_Open_Agent_Channel:
+    [ St_S_Agent(s, c, root) ]
+  --[ AgentForward_Open(s, c, root, $chid) ]->
+    [ Out(senc(<'agent-open', $chid>, expand(root, 's2c'))) ]
+
+rule C_Accept_Agent_Channel:
+    [ St_C_Agent(c, s, root),
+      In(senc(<'agent-open', chid>, expand(root, 's2c'))) ]
+  --[ AgentForward_Bound(c, s, root, chid) ]-> [ ]
+
+// One ordinary upload on an open channel, with one aggregate plaintext
+// payload. Data and the sender's SHA-256 request travel separately. The
+// receiver hashes the bytes it received and compares that hash with the
+// request. A transcript plus a public mux ID identifies the logical copy.
+// Channel-open bookkeeping, byte lengths, resume and filesystem I/O are
+// abstracted. This does not model the fixed-export subsystem.
+rule Filecopy_Sender_Commit:
+    let key = expand(root, 'c2s')
+    in
+    [ St_C_Copy(c, s, root, tx), In(bytes) ]
+  --[ Filecopy_Transfer(root, tx),
+      Filecopy_Sender_Sha(c, s, <tx, 'copy-id'>, h(bytes)) ]->
+    [ Out(senc(<'copy-data', 'copy-id', bytes>, key)),
+      Out(senc(<'copy-sha', 'copy-id', h(bytes)>, key)) ]
+
+rule Filecopy_Receiver_Verified:
+    let key = expand(root, 'c2s')
+    in
+    [ St_S_Copy(s, c, root, tx),
+      In(senc(<'copy-data', 'copy-id', bytes>, key)),
+      In(senc(<'copy-sha', 'copy-id', h(bytes)>, key)) ]
+  --[ Filecopy_Recv_Sha(c, s, <tx, 'copy-id'>, h(bytes)) ]-> [ ]
+
+// The four historical security obligations refer to the handshake extract
+// secret, represented by kdf. expand derives the two traffic keys from it.
+// Revealing the current epoch retains it for subsequent records and
+// disclosures. Every such disclosure still originates in a completed
+// handshake for the same party, direction and traffic key.
+lemma current_epoch_origin [sources]:
+    "All party root dir key #i.
+        CurrentEpochRevealed(party, root, dir, key) @ #i
+      ==> (Ex #j. EpochCreated(party, root, dir, key) @ #j & #j < #i)"
+
 lemma exec:
     exists-trace
     "Ex C S k #i #j.
-        C_Finished(C, S, k) @ #i &
-        S_Finished(S, C, k) @ #j"
+        C_Finished(C, S, k) @ #i & S_Finished(S, C, k) @ #j
+      & #i < #j & not (C = S) & not (Ex A #r. Reveal(A) @ #r)"
 
-// Session key secrecy: derived key is unknown to the network
-// adversary unless an identity was compromised before completion.
 lemma secret_session_key:
     "All C S k #i.
         C_Finished(C, S, k) @ #i
@@ -153,8 +176,6 @@ lemma secret_session_key:
         | (Ex #r. Reveal(C) @ #r & #r < #i)
         | (Ex #r. Reveal(S) @ #r & #r < #i)"
 
-// Server agreement: if the server completes thinking it spoke
-// to C, then C started a session.
 lemma agreement_server:
     "All S C k #i.
         S_Finished(S, C, k) @ #i
@@ -162,8 +183,6 @@ lemma agreement_server:
         (Ex ek #j. C_Started(C, ek) @ #j & #j < #i)
         | (Ex #r. Reveal(C) @ #r)"
 
-// Client agreement: if the client completes thinking it spoke
-// to S, then S started a session targeting C.
 lemma agreement_client:
     "All C S k #i.
         C_Finished(C, S, k) @ #i
@@ -171,8 +190,6 @@ lemma agreement_client:
         (Ex #j. S_Started(S, C) @ #j & #j < #i)
         | (Ex #r. Reveal(S) @ #r)"
 
-// Perfect forward secrecy: if both identities are compromised
-// only AFTER a session completes, the session key stays secret.
 lemma perfect_forward_secrecy:
     "All C S k #i.
         C_Finished(C, S, k) @ #i
@@ -181,113 +198,87 @@ lemma perfect_forward_secrecy:
         ==>
         not ( Ex #j. K(k) @ #j )"
 
-// ============================================================
-// v0.2 additions: ratchet, agent-forward, filecopy-integrity.
-// ============================================================
-//
-// These rules and lemmas were added in evelin v0.2.0. The
-// existing v0.1 proofs above are unaffected (rules are
-// additive). Re-run with:
-//   tamarin-prover --prove verification/tamarin/evelin.spthy
-//
-// Each new lemma is named with a `v02_` prefix for clarity.
-
-// ---- Model the HKDF ratchet as a fresh derivation ----
-//
-// Aead::ratchet() computes
-//   new_key = HKDF-SHA256(salt = "evelin-ratchet-v1",
-//                          ikm  = current_key,
-//                          info = direction || counter)
-// We model HKDF as a one-way function `hkdf` taking
-// (salt, ikm, info), so the adversary who learns `new_key`
-// learns nothing about `current_key` — that's the
-// forward-secrecy property we want.
-
-functions: hkdf/3
-
-rule Ratchet_Step:
-    let
-        new_key = hkdf(<'evelin-ratchet-v1', old_key, <dir, ctr>>)
-    in
-    [ Aead_Key(party, dir, ctr, old_key) ]
-    --[ Ratcheted(party, dir, ctr) ]->
-    [ Aead_Key(party, dir, '0', new_key) ]   // counter resets
-
-rule Reveal_Aead_Key:
-    [ Aead_Key(party, dir, ctr, k) ]
-    --[ Reveal_Key(party, dir, ctr) ]->
-    [ Out(k) ]
-
-// Forward secrecy across ratchet: if the post-ratchet key is
-// compromised, the pre-ratchet key remains secret. (Modeled
-// by hkdf being a one-way function — the adversary can't
-// invert it to recover `old_key`.)
+// Historical ratchet obligation: no prior-key disclosure. Post-key exposure
+// is permitted, and no identity-compromise exception is silently added.
 lemma v02_ratchet_forward_secrecy:
-    "All party dir ctr_pre old_k #i #j.
-        Aead_Key(party, dir, ctr_pre, old_k) @ #i
-        & Ratcheted(party, dir, ctr_pre) @ #j
-        & #i < #j
-        & ( All ctr_pre #r. Reveal_Key(party, dir, ctr_pre) @ #r ==> F )
-        ==>
-        not ( Ex #k. K(old_k) @ #k )"
+    "All party root dir old next #i.
+        Ratcheted(party, root, dir, old, next) @ #i
+      & not (Ex #r. Reveal_Key(party, root, dir, old) @ #r)
+      ==> not (Ex #j. K(old) @ #j)"
 
-// ---- Agent forwarding: the per-session socket is bound to
-//      the channel ID, so an attacker on a *different* session
-//      cannot redirect signing requests to the wrong agent.
-// ----
-
-rule Open_Agent_Forward_Channel:
-    [ Session(c, s, sid), Fr(~chid) ]
-    --[ AgentForward_Bound(c, s, sid, ~chid) ]->
-    [ Agent_Channel(c, s, sid, ~chid) ]
-
-// Agent binding: if a sign-on-behalf-of-channel-X happens, that
-// channel was opened by the same client + session that holds
-// the agent.
 lemma v02_agent_binding:
     "All c s sid chid #i.
         AgentForward_Bound(c, s, sid, chid) @ #i
-        ==>
-        Ex #j. C_Finished(c, s, sid) @ #j & #j < #i"
+        ==> Ex #j. C_Finished(c, s, sid) @ #j & #j < #i"
 
-// ---- Filecopy integrity: SHA-256 over the streamed plaintext
-//      bytes is bound to the channel; tampering anywhere in the
-//      record stream breaks the AEAD before the SHA check
-//      completes.
-// ----
-//
-// We model this at the level of "if the receiver computes a SHA
-// equal to the sender's claimed SHA AND the channel did not
-// fail AEAD verification, then the bytes match." Modeling
-// the underlying ChaCha20-Poly1305 is out of scope (we trust
-// the AEAD primitive); modeling the SHA comparison being
-// constant-time is also out of scope (zeroize correctness).
-
-rule Filecopy_Channel_Open:
-    [ Session(c, s, sid), Fr(~fid) ]
-    --[ Filecopy_Started(c, s, sid, ~fid) ]->
-    [ Filecopy(c, s, sid, ~fid) ]
-
-rule Filecopy_Sender_Commit:
-    [ Filecopy(c, s, sid, fid) ]
-    --[ Filecopy_Sender_Sha(c, s, fid, ~bytes_sha) ]->
-    [ ]
-
-rule Filecopy_Receiver_Verified:
-    [ Filecopy(c, s, sid, fid) ]
-    --[ Filecopy_Recv_Sha(c, s, fid, ~bytes_sha) ]->
-    [ ]
-
-// If sender and receiver both report the same SHA, they observed
-// the same byte stream. (The AEAD's authenticity guarantee is
-// what makes this hold; we model that as "no Adversary path
-// can desynchronize the two SHAs without an AEAD verify
-// failure dropping the connection first").
 lemma v02_filecopy_content_integrity:
     "All c s fid sha_s sha_r #i #j.
         Filecopy_Sender_Sha(c, s, fid, sha_s) @ #i
-        & Filecopy_Recv_Sha(c, s, fid, sha_r) @ #j
-        ==>
-        sha_s = sha_r"
+      & Filecopy_Recv_Sha(c, s, fid, sha_r) @ #j
+      ==> sha_s = sha_r"
+
+// Controls require distinct roles, matching handshake secrets and honest
+// delivery. Ratchet reachability includes actual knowledge of the new key.
+lemma v02_ratchet_exec:
+    exists-trace
+    "Ex c s root old next #i #j #a #r #k.
+        C_Finished(c, s, root) @ #i & S_Finished(s, c, root) @ #j
+      & Ratcheted(c, root, 'c2s', old, next) @ #a
+      & Reveal_Key(c, root, 'c2s', next) @ #r & K(next) @ #k
+      & #i < #j & #j < #a & #a < #r & #r < #k & not (c = s)
+      & not (Ex A #x. Reveal(A) @ #x)
+      & not (Ex #x. Reveal_Key(c, root, 'c2s', old) @ #x)"
+
+lemma v02_agent_exec:
+    exists-trace
+    "Ex c s root chid #i #j #p #a #b.
+        C_Finished(c, s, root) @ #i & S_Finished(s, c, root) @ #j
+      & C_PeerAccepted(c, s, root) @ #p
+      & AgentForward_Open(s, c, root, chid) @ #a
+      & AgentForward_Bound(c, s, root, chid) @ #b
+      & #i < #j & #j < #p & #p < #a & #a < #b & not (c = s)
+      & not (Ex A #x. Reveal(A) @ #x)
+      & not (Ex A key d secret #x. Reveal_Key(A, key, d, secret) @ #x)"
+
+lemma v02_filecopy_exec:
+    exists-trace
+    "Ex c s root tx digest #i #j #p #a #b.
+        C_Finished(c, s, root) @ #i & S_Finished(s, c, root) @ #j
+      & C_PeerAccepted(c, s, root) @ #p
+      & Filecopy_Transfer(root, tx) @ #a
+      & Filecopy_Sender_Sha(c, s, <tx, 'copy-id'>, digest) @ #a
+      & Filecopy_Recv_Sha(c, s, <tx, 'copy-id'>, digest) @ #b
+      & #i < #j & #j < #p & #p < #a & #a < #b & not (c = s)
+      & not (Ex A #x. Reveal(A) @ #x)
+      & not (Ex A key d secret #x. Reveal_Key(A, key, d, secret) @ #x)"
+
+
+// Supplemental diagnostic claims under an explicitly matched handshake.
+// No change to any protocol rule, original claim or release criterion.
+lemma matched_ratchet_previous_key:
+    "All c s root party dir old next #cf #sf #i.
+        C_Finished(c, s, root) @ #cf & S_Finished(s, c, root) @ #sf
+      & not (c = s) & Ratcheted(party, root, dir, old, next) @ #i
+      & not (Ex #r. Reveal_Key(party, root, dir, old) @ #r)
+      ==> not (Ex #j. K(old) @ #j)"
+
+lemma matched_upload_digest:
+    "All c s root tx sent received #cf #sf #i #j.
+        C_Finished(c, s, root) @ #cf & S_Finished(s, c, root) @ #sf
+      & not (c = s) & Filecopy_Transfer(root, tx) @ #i
+      & Filecopy_Sender_Sha(c, s, <tx, 'copy-id'>, sent) @ #i
+      & Filecopy_Recv_Sha(c, s, <tx, 'copy-id'>, received) @ #j
+      & not (Ex a disclosed #r. CurrentEpochRevealed(a, root, 'c2s', disclosed) @ #r & #r < #j)
+      ==> sent = received"
+
+lemma matched_server_ratchet_exec:
+    exists-trace
+    "Ex c s root old next #i #j #a #r #k.
+        C_Finished(c, s, root) @ #i & S_Finished(s, c, root) @ #j
+      & Ratcheted(s, root, 's2c', old, next) @ #a
+      & Reveal_Key(s, root, 's2c', next) @ #r & K(next) @ #k
+      & #i < #j & #j < #a & #a < #r & #r < #k & not (c = s)
+      & not (Ex A #x. Reveal(A) @ #x)
+      & not (Ex #x. Reveal_Key(s, root, 's2c', old) @ #x)"
 
 end

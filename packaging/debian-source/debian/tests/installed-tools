@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+evelin-client --version
+evelin-agent --version
+evelin-linux capabilities --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,dict)'
+test "$(readlink /usr/bin/ev)" = evelin-client

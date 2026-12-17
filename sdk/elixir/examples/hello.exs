@@ -2,10 +2,16 @@
 #
 # hello.exs — Elixir hello-evelin.
 #
-#   mix run examples/hello.exs /tmp/e2e/keys/client.key 127.0.0.1 22000
+#   mix run examples/hello.exs /absolute/path/client.key /absolute/path/server-pins 127.0.0.1 22000
 
-[identity, host, port_s | _] =
-  System.argv() ++ ["/tmp/evelin/id", "127.0.0.1", "22000"]
+if length(System.argv()) < 2 do
+  IO.puts(:stderr, "usage: hello.exs <identity_path> <pin_list_path> [host] [port]")
+  System.halt(2)
+end
+
+[identity, known_hosts | rest] = System.argv()
+host = Enum.at(rest, 0, "127.0.0.1")
+port_s = Enum.at(rest, 1, "22000")
 
 port = String.to_integer(port_s)
 
@@ -14,6 +20,8 @@ IO.puts("hello-evelin (Elixir SDK), libevelin #{Evelin.libevelin_version()} ABI 
 {:ok, c} = Evelin.client_new(identity)
 
 try do
+  # Independently verified fingerprint list, not CLI address/fingerprint entries.
+  :ok = Evelin.client_known_hosts(c, known_hosts)
   {:ok, s} = Evelin.connect(c, host, port)
   try do
     {:ok, fp} = Evelin.peer_fingerprint(s)

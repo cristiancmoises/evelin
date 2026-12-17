@@ -1,253 +1,194 @@
-.Dd May 2026
+.Dd September 6, 2026
 .Dt EVELIN.CONF 5
 .Os
 .Sh NAME
-.Nm evelin.conf ,
-.Nm server.toml
-.Nd configuration file format for evelin-server(8)
+.Nm evelin.conf
+.Nd Evelin server TOML configuration
 .Sh SYNOPSIS
 .Pa /etc/evelin/server.toml
 .Sh DESCRIPTION
-The evelin-server daemon reads its configuration from a TOML file
-specified with
-.Fl c .
-This page documents every directive recognized by the v1.4.0 server.
+This manual describes the Evelin 4.5.0 development source (unreleased).
+The published stable release is 4.4.0.
 .Pp
-The file is parsed strictly: unknown keys cause startup failure
-(this is intentional — typos in security-relevant config must
-not silently widen policy). All paths are absolute or relative
-to the daemon's working directory.
+The server reads TOML from the path passed with --config. Unknown fields are
+rejected. This page summarizes common settings in the 4.5.0 development source;
+crates/evelin-config/src/lib.rs defines the complete schema. Use absolute paths
+for service-managed files; relative paths depend on the working directory.
 .Sh DIRECTIVES
 .Ss Top-level
-.Bl -tag -width "authorized_keys"
-.It Cm bind Ar host:port
-TCP listen address.  Required.  Bind to
-.Sq 127.0.0.1
-for local-only;
-.Sq 0.0.0.0
-for all interfaces.
-.It Cm max_protocol_version Ar 1|2
-Maximum handshake protocol version.  Optional; default
-.Sq 1 .
-.Sq 1
-accepts only protocol-v1 clients (byte-identical to pre-v4.0 on the
-wire).
-.Sq 2
-additionally accepts opt-in protocol-v2 clients, which negotiate a
-transcript-bound, downgrade-resistant capability block (e.g. the
-maximum record frame size); v1 clients still complete a v1
-handshake.  Values other than 1 or 2 are rejected at startup.  Both
-client and server must set
-.Sq 2
-to use protocol v2.
-.It Cm max_frame_kib Ar kib
-Largest record frame this side will accept, in KiB, advertised in
-the protocol-v2 capability offer; the live value becomes
-min(ours, peer's).  Optional; default
-.Sq 1024 .
-Must be a power of two in [16, 1024]; anything else is rejected at
-startup.  Only meaningful with
-.Sq max_protocol_version = 2
-\(a non-default value under v1 logs a startup warning\).
-Set below 1024 only when BOTH peers run Evelin 4.1.0 or newer: a
-4.0.0 peer that negotiates a frame below 1 MiB has a known defect
-\(v4.0.0 ERRATA E-2\) and drops the connection on bulk transfer.
-.It Cm identity_key Ar path
-Server long-term ML-DSA-87 identity key file.  Required.
-Mode must be
-.Li 0600
-or stricter.
-.It Cm authorized_keys Ar path
-Path to the per-server allowlist of client identity fingerprints.
-Format documented under
-.Sx authorized_keys
-below.
-.It Cm log_format Ar text|json
-Output format for tracing logs.  Default: text.
-.It Cm log_level Ar trace|debug|info|warn|error
-Log filter; default info.
+.Bl -tag -width authorized_keys
+.It Cm bind
+Listen address; default "0.0.0.0:2200". Choose loopback for local-only access.
+.It Cm identity_key
+Required private ML-DSA-87 identity file, mode 0600 or stricter.
+.It Cm authorized_keys
+Required path to the public client-fingerprint allowlist.
+.It Cm log_format , log_level
+Defaults "json" and "info"; text is also supported, with tracing-style filters.
+.It Cm max_protocol_version
+1 by default; set 2 on both peers to opt into signed capability negotiation.
+A v2-capable server accepts v1 clients; a v2 client needs a v2-capable server.
+.It Cm max_frame_kib
+Protocol-v2 frame advertisement, power of two from 16 through 1024, default
+1024. The negotiated size is the minimum of the two offers. This setting does
+not tune v1, whose shipped build default is 1 MiB.
 .El
 .Ss [limits]
-.Bl -tag -width "max_connections"
-.It Cm max_connections Ar N
-Global cap on concurrent active sessions.  Default: 64.
-.El
+max_connections defaults to 64 and caps simultaneous server connections,
+including handshakes.
+max_concurrent_channels defaults to 64 and caps combined local and peer mux
+channels per connection. Pending opens, established channels and workers draining
+orderly Close retain their slots. The same value sets a separate per-connection
+budget shared by inbound handlers and accepted reverse-forward jobs. A reverse
+control handler occupies one slot; each accepted job holds another through its
+pending open and established bridge. Full budgets reject excess channel work or
+drop newly accepted reverse sockets before spawning a job.
+.Pp
+Both max_connections and max_concurrent_channels must be nonzero and at most
+the architecture-dependent Tokio Semaphore::MAX_PERMITS; startup and --check
+reject values outside this range. These quotas are local, not negotiated;
+raising the server value does not raise the default client's 64-channel quota.
+They do not promise a total-memory or throughput bound.
+.Pp
+max_handshake_failures_per_min and channel_window_bytes remain parsed legacy
+fields, defaulting to 1000 and 16777216 (16 MiB), but are unused by the server.
+They do not change banning, flow control or queue sizes. Configure handshake
+failures under [ratelimit].
+.Pp
+Previous servers reject max_concurrent_channels as an unknown key. Restore the
+saved compatible configuration with the previous binary during rollback and
+validate it with that binary's --check before restarting.
 .Ss [exec]
-.Bl -tag -width "allow"
-.It Cm allow Ar [glob, ...]
-Glob patterns of permitted exec commands.  An empty list
-disables exec entirely.  Examples:
-.Sq echo *
-,
-.Sq /usr/bin/uptime
-.El
-.Ss [forward]
-.Bl -tag -width "allow_dst"
-.It Cm allow_dst Ar [host:port, ...]
-Destinations a client may forward TCP to.  Default: empty
-(forwarding disabled).
-.El
+allow contains exact executable names or paths matching argv[0]. It is not a
+list of globs or whole command strings. Empty means deny. The server splits
+commands on whitespace without shell quoting; remote stdout/stderr are merged.
+.Ss [forward] and [reverse_forward]
+allow contains permitted host:port destinations or reverse bind targets.
+Empty means deny. Forward wildcard interpretation is disabled by default.
+.Pp
+EOF or Close on a reverse-forward control ends its listener and cancels accepted
+jobs whose channel opens are still pending. After the pending-to-established
+handoff, bridges retain their independent lifetime and existing half-close
+behavior. Cleanup guards require their owning futures to begin polling; they
+do not establish a pre-first-poll cleanup or active-I/O teardown deadline.
 .Ss [filecopy]
-.Bl -tag -width "max_file_size"
-.It Cm enabled Ar bool
-Enable filecopy channel type.  Default: false.
-.It Cm chroot Ar path
-Optional chroot for filecopy operations.
-.It Cm max_file_size Ar bytes
-v2.6: Per-transfer upload size cap enforced by the server.
-.Ar 0
-(the default) means no policy-level limit; the receiver's disk
-space is the only bound.  Non-zero rejects uploads where the
-declared file size exceeds this value with
-.Em PolicyDenied .
-Operators on shared/multi-tenant hosts should set this to a
-tight value, e.g. 5_000_000_000 for 5 GB.
-.El
+roots lists permitted filesystem roots. allow_upload and allow_download both
+default to false. max_file_size defaults to 0 (no policy-level size cap);
+set a bound appropriate to disk capacity and deployment policy. There are no
+enabled or chroot fields in this section.
+.Ss [shell]
+enable defaults to false. command selects the shell executable; args is its
+argument list. Empty login_user uses the service identity; a configured user
+requires account resolution and an available trusted su executable with
+appropriate privileges. This is separate from ordinary exec policy.
+.Ss [agent_forward]
+enable defaults to false. Enabling it permits authorized remote sessions to
+use a forwarded client signing agent while the session remains active.
+.Ss [seccomp]
+mode is "off" (default), "log" or "kill". Inspect the integration guide and
+actual process behavior before claiming runtime enforcement across all threads.
 .Ss [ratelimit]
-.Bl -tag -width "ban_duration_seconds"
-.It Cm per_ip_cps Ar rate
-Connections per second per peer IP.  Default: 5.
-.It Cm per_ip_max_failures_per_min Ar N
-Failed handshakes triggering a ban.  Default: 10.
-.It Cm ban_duration_seconds Ar secs
-How long a banned IP stays banned.  Default: 300.
-.El
+per_ip_connect_per_sec defaults to 50;
+per_ip_handshake_failures_per_min to 100;
+ban_duration_seconds to 60; max_tracked_ips to 65536;
+handshake_timeout_seconds to 30.
+max_tracked_ips is the pruning target; the table can temporarily retain one
+additional 1024-entry eviction batch.
 .Ss [network_acl]
-.Bl -tag -width "deny"
-.It Cm deny Ar [CIDR, ...]
-Deny-listed CIDR blocks.  Strict parser: rejects entries with
-non-zero host bits.  Default: empty.
-.It Cm allow Ar [CIDR, ...]
-Allow-listed CIDR blocks.  When non-empty, peers must match
-or be rejected.  Default: empty (permissive).
-.El
+deny and allow are CIDR arrays. Deny has precedence. A nonempty allow list
+requires a match. Entries with nonzero host bits are rejected.
 .Ss [identity_limits]
-.Bl -tag -width "max_sessions_per_identity"
-.It Cm max_sessions_per_identity Ar N
-Concurrent sessions per identity fingerprint.  Default: 8;
-0 disables the cap entirely.
-.El
+max_sessions_per_identity defaults to 8; 0 disables this cap.
 .Ss [session_rate]
-.Bl -tag -width "burst_multiplier"
-.It Cm exec_per_sec Ar N
-Token-bucket rate for exec channel-opens.  Default: 10.
-.It Cm filecopy_per_sec Ar N
-Default: 5.
-.It Cm forward_per_sec Ar N
-Default: 20.
-.It Cm burst_multiplier Ar N
-Bucket capacity = rate * burst_multiplier.  Default: 3.
-.El
+exec_per_sec defaults to 10, filecopy_per_sec to 5,
+forward_per_sec to 20, and burst_multiplier to 3. Direct and reverse
+forward channel opens share the forward_per_sec bucket.
 .Ss [audit_log]
-.Bl -tag -width "keep_rotated"
-.It Cm path Ar file
-Append-only audit log path.  Empty (default) disables.
-.It Cm max_bytes Ar bytes
-Rotate when the active file exceeds this.  Default: 1 MiB.
-.It Cm keep_rotated Ar N
-Number of rotated files to retain.  Default: 7.
-.It Cm honeypot Ar bool
-When true,
-.Sq handshake_fail
-events log the attacker-presented client fingerprint
-(default: redacted).  Default: false.
-.El
-.Ss authorized_keys
-File format:
+Omitting path disables the separate audit file. max_bytes defaults to 52428800;
+keep_rotated to 7. honeypot defaults to false; enabling it records presented
+fingerprints in handshake-failure events instead of redacting them.
+.Pp
+In 4.5.0 development, a Linux server with shell disabled requires path to name
+a file in an existing dedicated directory. The directory must be owned by root
+or the service UID and must not be group/other writable; mode 0700 is recommended.
+Its canonical ancestors have the same ownership/write restrictions, except
+root-owned sticky shared ancestors are permitted. The canonical path is used.
+.Pp
+The directory may contain only the active log and positive-number rotations
+such as audit.log.1. Existing logs must be regular, singly linked, root/service
+owned and not group/other writable; symlinks and hardlinks are rejected.
+Configured identity, authorized-keys and configuration paths must remain outside
+the directory, including future paths and resolved aliases. Unresolved protected
+symlink paths are rejected. Startup and --check fail closed before --init creates
+an identity when these requirements are not met.
+.Pp
+Migrate a log in a shared state/configuration directory to a dedicated location
+such as /var/log/evelin/audit.log before upgrading. Prepare that directory for
+the service account and review service-manager write restrictions. Keep tracing
+and service-manager console logs elsewhere. The Landlock rule grants only
+write/create/remove rights for regular log files and rotation, not read or
+execute rights. Root and the service UID remain trusted to mutate the directory.
+This change does not alter shell-enabled or non-Linux audit behavior.
+.Ss [runtime], [resume] and [reuseport]
+These sections contain runtime tuning and extension-related configuration.
+A recognized field alone is not evidence of an active wire feature. Consult
+crates/evelin-config/src/lib.rs and docs/en/linux-integration.md for defaults,
+feature gating and implemented versus reserved behavior. There is no [metrics]
+server configuration section.
+.Ss [fixed_export]
+enabled defaults to false, max_concurrent to 1, and exporters to an empty list.
+Enabled fixed exports require a dedicated instance with generic session features
+disabled. Each exporter pins its ID, Unix socket owner/peer constraints, format,
+definition hash, client fingerprints and limits. See docs/en/fixed-export.md
+for the complete policy and producer configuration. This mode rejects --init
+and a nonempty audit_log.path; use tracing output instead.
+Strict helper executable checks can reject the writable /gnu/store ancestor;
+do not relax the check or change store permissions.
+.Sh AUTHORIZED KEYS
+The file has the required header followed by public fingerprint records:
 .Bd -literal -offset indent
 # evelin-authorized-keys v1
-<64-hex-char fingerprint>  optional comment
+<64 hexadecimal fingerprint characters> optional comment
 .Ed
-The first non-blank, non-comment line must be the literal header.
-Each subsequent line is one peer.  File mode must be
-.Li 0600 .
+Keep the file writable only by its intended administrator and readable by the
+server account. These are public fingerprints; this is not a private key file.
+An empty allowlist authorizes no clients. Never enroll an unverified fingerprint.
 .Sh EXAMPLES
-A minimal but production-ready server config:
+A loopback configuration with optional channel operations disabled:
 .Bd -literal -offset indent
-bind            = "0.0.0.0:22000"
-identity_key    = "/etc/evelin/server.key"
+bind = "127.0.0.1:2200"
+identity_key = "/var/lib/evelin/identity.key"
 authorized_keys = "/etc/evelin/authorized_keys"
-log_format      = "json"
-log_level       = "info"
+log_format = "json"
+log_level = "info"
 
 [exec]
-allow = ["/usr/bin/uptime", "/usr/bin/hostname"]
+allow = []
 
-[network_acl]
-deny  = ["10.0.0.0/8"]
-allow = ["192.0.2.0/24"]
+[forward]
+allow = []
 
-[audit_log]
-path         = "/var/log/evelin/audit.log"
-max_bytes    = 16777216
-keep_rotated = 30
-honeypot     = false
+[shell]
+enable = false
+
+[filecopy]
+roots = []
+allow_upload = false
+allow_download = false
 .Ed
+The administrator must provision the files and review each capability before
+allowing it. Validate with evelin-server --config PATH --check before starting.
 .Sh SEE ALSO
-.Xr evelin-server 8 ,
+.Xr evelin-client 1 ,
 .Xr evelin-keygen 1 ,
-.Xr evelin-client 1
+.Xr evelin-agent 1 ,
+.Xr evelin-linux 1 ,
+.Xr evelin-server 8 ,
+.Xr evelin.conf 5
 .Sh HISTORY
-v1.0.0: bind, identity_key, authorized_keys.
-.Pp
-v1.2.0: ratelimit.
-.Pp
-v1.3.0: network_acl, identity_limits, session_rate, audit_log.
-.Pp
-v1.4.0: no new directives; backward-compatible.
-.Pp
-v1.5.0:
-.Bl -dash -compact
-.It
-.Sy [runtime]
-.Sy worker_threads ,
-.Sy max_blocking_threads .
-.It
-.Sy [reuseport]
-.Sy enabled .
-.El
-.Pp
-v1.6.0:
-.Bl -dash -compact
-.It
-.Sy [resume]
-.Sy enabled ,
-.Sy max_age_secs ,
-.Sy key_rotation_secs ,
-.Sy replay_window_secs .
-.It
-.Sy [runtime]
-.Sy allow_big_frame ,
-.Sy pipeline_depth .
-.It
-.Sy [metrics]
-.Sy enabled ,
-.Sy bind .
-.El
-.Pp
-v1.7.0: no new directives; security hardening sprint.
-.Pp
-v1.8.0:
-.Bl -dash -compact
-.It
-.Sy [resume]
-.Sy max_age_secs
-default lowered from 604800 (7 days) to 172800 (48 hours). Operators
-who need the previous behaviour set it explicitly.
-.It
-.Sy [runtime]
-.Sy io_uring_profile
-reserved for v1.9+; non-"off" values produce a startup error.
-.El
-v4.1.0:
-.Sy max_frame_kib
-\(operator-tunable v2 frame advertisement; default 1024, byte-identical offer\).
-.Pp
-v4.0.0:
-.Sy max_protocol_version
-\(opt-in protocol v2 capability negotiation; default 1, byte-identical v1\).
-.Pp
+Linux fixed exports were introduced in Evelin 4.4.0.
+See the packaged CHANGELOG.md for release history and limitations.
 .Sh AUTHORS
 .An SecurityOps Aq Mt sac@securityops.co
 .Sh BUGS
-Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .
+Follow SECURITY.md for vulnerability reporting; contact sac@securityops.co.

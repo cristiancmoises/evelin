@@ -79,6 +79,7 @@ impl AbortAgentListenerOnDrop {
         self.task.abort();
     }
 
+    #[cfg(unix)]
     fn is_finished(&self) -> bool {
         self.task.is_finished()
     }
@@ -97,8 +98,8 @@ static NEXT_AGENT_SOCKET_NONCE: AtomicU64 = AtomicU64::new(1);
 #[cfg(unix)]
 fn unique_agent_socket_path(local_id: u32) -> std::path::PathBuf {
     let nonce = NEXT_AGENT_SOCKET_NONCE.fetch_add(1, Ordering::Relaxed);
-    std::path::PathBuf::from(format!(
-        "/tmp/evelin-agent-fwd-{}-{nonce}-{local_id}.sock",
+    std::env::temp_dir().join(format!(
+        "evelin-agent-fwd-{}-{nonce}-{local_id}.sock",
         std::process::id()
     ))
 }
@@ -150,8 +151,14 @@ pub async fn handle_session_server(
     // Optional per-session state set by pre-exec requests.
     // For now: an `EVELIN_AUTH_SOCK` path if forward-agent
     // was requested AND the server policy allows it.
+    #[cfg(unix)]
     let mut forwarded_agent_sock: Option<std::path::PathBuf> = None;
+    #[cfg(not(unix))]
+    let forwarded_agent_sock: Option<std::path::PathBuf> = None;
+    #[cfg(unix)]
     let mut agent_listener_task: Option<AbortAgentListenerOnDrop> = None;
+    #[cfg(not(unix))]
+    let agent_listener_task: Option<AbortAgentListenerOnDrop> = None;
 
     // Process pre-exec requests in a loop until exec/shell
     // arrives. Cap at a small number to prevent a malicious
@@ -183,10 +190,9 @@ pub async fn handle_session_server(
                     }
                     continue;
                 }
-                // Allocate a per-session socket. We use
-                // /tmp/evelin-agent-<pid>-<chan>.sock — the
-                // operator's responsibility to clean up /tmp,
-                // but we also rm-on-success.
+                // Allocate a per-session socket in the OS temporary
+                // directory, honoring the operator's TMPDIR setting.
+                // The listener guard removes its socket on teardown.
                 #[cfg(unix)]
                 {
                     // A repeated request for this session is idempotent:
@@ -373,7 +379,7 @@ pub async fn handle_session_server(
 
 async fn run_exec(
     mux: Mux,
-    handle: ChannelHandle,
+    mut handle: ChannelHandle,
     exec: ExecRequest,
     forwarded_agent_sock: Option<std::path::PathBuf>,
 ) -> Result<(), SessionError> {
@@ -397,10 +403,13 @@ async fn run_exec(
     let mut stdin = child.stdin.take();
 
     let local_id = handle.local_id;
+    // The owning exec future cancels all pipe tasks on any early return or
+    // cancellation, so they cannot retain this channel independently.
+    let mut io_tasks = tokio::task::JoinSet::new();
 
     // Forward client->process stdin in a task; the channel's
     // data_rx becomes the process's stdin.
-    let stdin_task = tokio::spawn(async move {
+    let stdin_task = io_tasks.spawn(async move {
         let mut data_rx = handle.data_rx;
         if let Some(mut stdin) = stdin.take() {
             while let Some(chunk) = data_rx.recv().await {
@@ -414,7 +423,7 @@ async fn run_exec(
 
     // Forward stdout to the channel.
     let mux_stdout = mux.clone();
-    let stdout_task = tokio::spawn(async move {
+    io_tasks.spawn(async move {
         let mut buf = vec![0u8; 8 * 1024];
         let mut r = stdout;
         loop {
@@ -434,7 +443,7 @@ async fn run_exec(
     // stdout; v0.2 will introduce an extended-data channel like
     // SSH's `extended_data type=stderr`.
     let mux_stderr = mux.clone();
-    let stderr_task = tokio::spawn(async move {
+    io_tasks.spawn(async move {
         let mut buf = vec![0u8; 8 * 1024];
         let mut r = stderr;
         loop {
@@ -450,14 +459,24 @@ async fn run_exec(
         }
     });
 
-    let exit_status = child.wait().await?;
-    let _ = stdout_task.await;
-    let _ = stderr_task.await;
-    // Do NOT await stdin_task: the client may never EOF its
-    // input side (e.g. for non-interactive `/bin/echo`). The
-    // task drops cleanly when its data_rx receiver-pipe drops
-    // along with this handle.
+    let exit_status = tokio::select! {
+        status = child.wait() => status?,
+        _ = &mut handle.closed_rx => {
+            // Terminate and reap only this directly owned child. This does
+            // not claim supervision of jobs that detached from the command.
+            child.kill().await?;
+            return Err(SessionError::ClientGone);
+        }
+    };
+    // The client may leave input open after a noninteractive command exits.
+    // Cancel its stdin task while preserving ordinary stdout/stderr draining.
     stdin_task.abort();
+    while !io_tasks.is_empty() {
+        tokio::select! {
+            _ = &mut handle.closed_rx => return Err(SessionError::ClientGone),
+            _ = io_tasks.join_next() => {}
+        }
+    }
 
     let code = exit_status.code().unwrap_or(-1);
     let exit_msg = ExitStatus { code };
@@ -501,6 +520,15 @@ pub enum SessionError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn forwarded_agent_socket_uses_the_configured_temporary_directory() {
+        let first = unique_agent_socket_path(7);
+        let second = unique_agent_socket_path(7);
+        assert_eq!(first.parent(), Some(std::env::temp_dir().as_path()));
+        assert_ne!(first, second);
+    }
 
     #[test]
     fn allow_list_denies_by_default() {

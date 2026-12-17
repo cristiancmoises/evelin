@@ -1,57 +1,59 @@
-.Dd May 2026
+.Dd September 6, 2026
 .Dt EVELIN-KEYGEN 1
 .Os
 .Sh NAME
 .Nm evelin-keygen
-.Nd generate evelin identity keys
+.Nd generate an Evelin ML-DSA-87 identity
 .Sh SYNOPSIS
 .Nm
-.Op [OPTIONS] --out <OUT>
+.Fl o Ar path
+.Op Ar options
 .Sh DESCRIPTION
-generate evelin identity keys
+This manual describes the Evelin 4.5.0 development source (unreleased).
+The published stable release is 4.4.0.
 .Pp
-evelin-keygen is part of the evelin v1.4.0 post-quantum secure communication suite.
-It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for
-digital signatures, both at NIST security level 5.
+Generate a new private identity and print its SHA-256 public-key fingerprint.
+The command refuses to overwrite an existing identity. Run it once per
+independent identity and preserve the key during upgrades.
 .Sh OPTIONS
 .Bl -tag -width Ds
-.It  
---passphrase-from-env <PASSPHRASE_FROM_ENV> Read passphrase from this environment variable. If neither --passphrase-from-env nor --passphrase-from-fd is given, the file is written unencrypted (v1 format)
-.It  
---passphrase-from-fd <PASSPHRASE_FROM_FD> Read passphrase (terminated by newline or EOF) from this file descriptor. Pass 0 for stdin
-.It  
---argon2-m <ARGON2_M> Argon2id memory cost in KiB (default 65536 = 64 MiB) [default: 65536]
-.It  
---argon2-t <ARGON2_T> Argon2id time cost / iterations (default 3) [default: 3]
-.It  
---argon2-p <ARGON2_P> Argon2id parallelism (default 1) [default: 1] Print help Print version
-.El
-.Sh EXIT STATUS
-.Ex -std
-.Sh ENVIRONMENT
-.Bl -tag -width Ds
-.It Ev EVELIN_LIB
-Override library path for SDK consumers.
-.It Ev RUST_LOG
-Standard tracing-subscriber filter.
+.It Fl o , Fl Fl out Ar path
+Required destination for the private key file.
+.It Fl Fl passphrase-from-env Ar variable
+Read a wrapping passphrase from the named environment variable.
+.It Fl Fl passphrase-from-fd Ar number
+Read the passphrase up to newline or EOF from this descriptor; 0 means stdin.
+.It Fl Fl argon2-m Ar kib
+Argon2id memory cost; default 65536 KiB.
+.It Fl Fl argon2-t Ar iterations
+Argon2id iteration count; default 3.
+.It Fl Fl argon2-p Ar lanes
+Argon2id parallelism; default 1.
+.It Fl h , Fl Fl help
+Print help.
+.It Fl V , Fl Fl version
+Print the version.
 .El
 .Sh SECURITY
-evelin uses post-quantum cryptography (ML-KEM-1024 + ML-DSA-87).
-Identity files are read-only by owner; the daemon refuses to
-start if mode is broader than 0600. See evelin.conf(5) for
-the operator security model.
+Without a passphrase option the key is stored unencrypted, protected by file
+permissions. Keep it mode 0600 or stricter and protect its parent directory.
+The normal client/server identity-file transport uses unwrapped keys; the agent
+can load a passphrase-wrapped identity for client signing. Do not place private
+keys or passphrases in release artifacts, container images or command arguments.
+Verify the printed server fingerprint independently before client enrollment.
+.Sh EXIT STATUS
+.Ex -std
 .Sh SEE ALSO
-.Xr evelin-agent 1 ,
 .Xr evelin-client 1 ,
-.Xr evelin-keyscan 1 ,
-.Xr evelin-multisig-verify 1 ,
+.Xr evelin-keygen 1 ,
+.Xr evelin-agent 1 ,
+.Xr evelin-linux 1 ,
 .Xr evelin-server 8 ,
 .Xr evelin.conf 5
-.Sh STANDARDS
-FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
 .Sh HISTORY
-Protocol v1 first appeared in evelin 1.0.0.
+Linux fixed exports were introduced in Evelin 4.4.0.
+See the packaged CHANGELOG.md for release history and limitations.
 .Sh AUTHORS
 .An SecurityOps Aq Mt sac@securityops.co
 .Sh BUGS
-Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .
+Follow SECURITY.md for vulnerability reporting; contact sac@securityops.co.

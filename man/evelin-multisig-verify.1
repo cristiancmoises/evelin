@@ -1,55 +1,51 @@
-.Dd May 2026
+.Dd September 6, 2026
 .Dt EVELIN-MULTISIG-VERIFY 1
 .Os
 .Sh NAME
 .Nm evelin-multisig-verify
-.Nd verify a multi-signed evelin release artifact
+.Nd verify one ML-DSA-87 signature
 .Sh SYNOPSIS
 .Nm
-.Op [OPTIONS] --pubkey <PUBKEY> --message <MESSAGE> --signature <SIGNATURE>
+.Fl Fl pubkey Ar file
+.Fl Fl message Ar file
+.Fl Fl signature Ar file
+.Op Fl Fl expected-fingerprint Ar hex
 .Sh DESCRIPTION
-verify a multi-signed evelin release artifact
+This manual describes the Evelin 4.5.0 development source (unreleased).
+The published stable release is 4.4.0.
 .Pp
-evelin-multisig-verify is part of the evelin v1.4.0 post-quantum secure communication suite.
-It uses ML-KEM-1024 for key encapsulation and ML-DSA-87 for
-digital signatures, both at NIST security level 5.
+Verify a raw ML-DSA-87 signature over the supplied message using the supplied
+raw public key. Despite its historical name, one invocation verifies one
+signature; it does not implement a multiparty quorum or release approval policy.
 .Sh OPTIONS
 .Bl -tag -width Ds
-.It  
---pubkey <PUBKEY> Path to the raw ML-DSA-87 public key
-.It  
---message <MESSAGE> Path to the message that was signed
-.It  
---signature <SIGNATURE> Path to the raw ML-DSA-87 signature
-.It  
---expected-fingerprint <EXPECTED_FINGERPRINT> If set, reject when the pubkey's SHA-256 fingerprint differs from this hex string Print help Print version
+.It Fl Fl pubkey Ar file
+Required raw ML-DSA-87 public key.
+.It Fl Fl message Ar file
+Required exact signed message bytes.
+.It Fl Fl signature Ar file
+Required raw ML-DSA-87 signature.
+.It Fl Fl expected-fingerprint Ar hex
+Reject a public key whose SHA-256 fingerprint differs from this expected value.
+Obtain that fingerprint independently; a supplied key alone establishes no trust.
+.It Fl h , Fl Fl help
+Print help.
+.It Fl V , Fl Fl version
+Print the version.
 .El
 .Sh EXIT STATUS
 .Ex -std
-.Sh ENVIRONMENT
-.Bl -tag -width Ds
-.It Ev EVELIN_LIB
-Override library path for SDK consumers.
-.It Ev RUST_LOG
-Standard tracing-subscriber filter.
-.El
-.Sh SECURITY
-evelin uses post-quantum cryptography (ML-KEM-1024 + ML-DSA-87).
-Identity files are read-only by owner; the daemon refuses to
-start if mode is broader than 0600. See evelin.conf(5) for
-the operator security model.
 .Sh SEE ALSO
-.Xr evelin-agent 1 ,
 .Xr evelin-client 1 ,
 .Xr evelin-keygen 1 ,
-.Xr evelin-keyscan 1 ,
+.Xr evelin-agent 1 ,
+.Xr evelin-linux 1 ,
 .Xr evelin-server 8 ,
 .Xr evelin.conf 5
-.Sh STANDARDS
-FIPS 203 (ML-KEM); FIPS 204 (ML-DSA); RFC 9106 (Argon2).
 .Sh HISTORY
-Protocol v1 first appeared in evelin 1.0.0.
+Linux fixed exports were introduced in Evelin 4.4.0.
+See the packaged CHANGELOG.md for release history and limitations.
 .Sh AUTHORS
 .An SecurityOps Aq Mt sac@securityops.co
 .Sh BUGS
-Email reports to sac@securityops.co (the Forgejo instance is private; mirror with read-only access at https://github.com/cristiancmoises) .
+Follow SECURITY.md for vulnerability reporting; contact sac@securityops.co.

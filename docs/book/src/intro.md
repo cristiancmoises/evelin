@@ -1,40 +1,26 @@
 # Evelin
 
-> A post-quantum secure communication protocol — an SSH replacement at NIST security level 5.
+[Português brasileiro](pt-br/intro.md)
 
-Evelin replaces SSH with a modern protocol built around the new
-NIST post-quantum standards: **ML-KEM-1024** (FIPS 203) for key
-encapsulation and **ML-DSA-87** (FIPS 204) for digital signatures.
-It runs server, client, agent, multisig verification, and a stable
-**libevelin** C ABI that 12 language SDKs bind to.
+Evelin provides authenticated remote commands, interactive shells and file transfers.
+The handshake uses ML-KEM-1024 for key establishment and ML-DSA-87 for identity
+signatures. The record layer protects channel data with separate traffic keys
+for each direction. The operator pins the server identity and authorizes each
+client before opening a connection.
 
-## Why post-quantum, why now?
+Start with the [quick start](./quickstart.md) to run an allowed command. The
+[SDK overview](./sdk/overview.md) distinguishes the native Rust API from the C
+ABI used by the other bindings.
 
-A sufficiently capable quantum computer breaks Curve25519 and
-RSA. We don't know when one will arrive, but we know that
-**adversaries record-and-decrypt-later**: anything you send today
-is collectable today and decryptable tomorrow. NIST's selection
-of ML-KEM and ML-DSA in 2024 closed the algorithm question. The
-operational question — how to deploy them — is why evelin exists.
+## Published documentation
 
-## What's in v1.4.0
+These links refer to the published 4.4.0 release. The 4.5.0 source checkout
+contains the corresponding development guides under `docs/en/` and
+`docs/pt-br/`.
 
-- Full **libevelin** C ABI v1 — stable foundation for the SDK matrix.
-- **12 language SDKs** binding to libevelin: C, Rust, Python, Go, Node,
-  Ruby, Java (FFM), Swift, .NET (LibraryImport), Elixir (Rustler NIF),
-  OCaml (ctypes), Guile Scheme.
-- New **filecopy progress UX** with bytes/percent/ETA/rate.
-- **Man pages** for every binary plus `evelin.conf(5)`.
-- This documentation site.
-
-## What hasn't changed (and why that's good)
-
-The crypto core is unchanged byte-for-byte from v1.3. The wire
-protocol is wire-compatible with v1.2 and v1.3 clients. Tamarin
-and ProVerif models, all formal lemmas, six fuzz targets, MIRI
-cleanliness, `forbid(unsafe_code)` across the whole workspace —
-all preserved.
-
-> **Quantum-secured!** — every successful connection logs this
-> banner. It's both a sanity check and a reminder of what the
-> protocol is for.
+| Topic | English | Português brasileiro |
+| --- | --- | --- |
+| Installation, identities and first connection | [Getting started](https://git.securityops.co/cristiancmoises/evelin/src/tag/v4.4.0/docs/en/getting-started.md) | [Primeiros passos](https://git.securityops.co/cristiancmoises/evelin/src/tag/v4.4.0/docs/pt-br/getting-started.md) |
+| Protocol and trust boundaries | [Architecture](https://git.securityops.co/cristiancmoises/evelin/src/tag/v4.4.0/docs/en/architecture.md) | [Arquitetura](https://git.securityops.co/cristiancmoises/evelin/src/tag/v4.4.0/docs/pt-br/architecture.md) |
+| Configuration and commands | [Examples](https://git.securityops.co/cristiancmoises/evelin/src/tag/v4.4.0/docs/en/examples.md) | [Exemplos](https://git.securityops.co/cristiancmoises/evelin/src/tag/v4.4.0/docs/pt-br/examples.md) |
+| Platform coverage | [Platform builds](https://git.securityops.co/cristiancmoises/evelin/src/tag/v4.4.0/docs/PLATFORM_BUILDS.md) | [Compilações por plataforma](https://git.securityops.co/cristiancmoises/evelin/src/tag/v4.4.0/docs/pt-br/PLATFORM_BUILDS.md) |

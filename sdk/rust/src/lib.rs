@@ -231,6 +231,14 @@ pub struct Session {
     _rejector: tokio::task::JoinHandle<()>,
 }
 
+impl Drop for Session {
+    fn drop(&mut self) {
+        // Release the rejector's Mux owner without aborting the pumps used
+        // by independently owned streaming Channels.
+        self._rejector.abort();
+    }
+}
+
 /// The output of [`Session::run`].
 #[derive(Debug, Clone)]
 pub struct ExecOutput {
@@ -385,8 +393,36 @@ impl Channel {
 #[cfg(test)]
 mod handshake_tests {
     use super::*;
-    use evelin_handshake::{FINISH_LEN, HELLO_CLIENT_LEN, ServerHandshake};
+    use evelin_handshake::{FINISH_LEN, HELLO_CLIENT_LEN, HandshakeOutput, ServerHandshake};
     use tokio::net::TcpListener;
+    use tokio::task::AbortHandle;
+
+    const OBSERVE: Duration = Duration::from_secs(1);
+
+    async fn server_handshake(
+        socket: &mut TcpStream,
+        identity: SigSecretKey,
+    ) -> Option<HandshakeOutput> {
+        let mut hello = vec![0; HELLO_CLIENT_LEN];
+        socket.read_exact(&mut hello).await.unwrap();
+        let expected_client = SigSecretKey::from_seed(&[1; 32]).public_key().fingerprint();
+        let authorize = |fingerprint: &[u8; 32]| {
+            if fingerprint == &expected_client {
+                Ok(())
+            } else {
+                Err(evelin_core::Error::Unauthorized)
+            }
+        };
+        let (state, response) =
+            ServerHandshake::respond(identity, &hello, &authorize, None).unwrap();
+        socket.write_all(&response).await.unwrap();
+        let mut finish = vec![0; FINISH_LEN];
+        match socket.read_exact(&mut finish).await {
+            Ok(_) => Some(state.finalize(&finish).unwrap()),
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => None,
+            Err(error) => panic!("reading client Finish: {error}"),
+        }
+    }
 
     async fn handshake_server() -> (u16, [u8; 32], tokio::task::JoinHandle<Option<[u8; 32]>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -396,18 +432,9 @@ mod handshake_tests {
         let task = tokio::spawn(async move {
             tokio::time::timeout(Duration::from_secs(5), async move {
                 let (mut socket, _) = listener.accept().await.unwrap();
-                let mut hello = vec![0; HELLO_CLIENT_LEN];
-                socket.read_exact(&mut hello).await.unwrap();
-                let authorize = |_: &[u8; 32]| Ok(());
-                let (state, response) =
-                    ServerHandshake::respond(identity, &hello, &authorize, None).unwrap();
-                socket.write_all(&response).await.unwrap();
-                let mut finish = vec![0; FINISH_LEN];
-                match socket.read_exact(&mut finish).await {
-                    Ok(_) => Some(state.finalize(&finish).unwrap().peer_identity.fingerprint()),
-                    Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => None,
-                    Err(error) => panic!("reading client Finish: {error}"),
-                }
+                server_handshake(&mut socket, identity)
+                    .await
+                    .map(|output| output.peer_identity.fingerprint())
             })
             .await
             .expect("handshake timed out")
@@ -421,6 +448,164 @@ mod handshake_tests {
             pinned: vec![fingerprint],
             connect_timeout: Duration::from_secs(5),
         }
+    }
+
+    async fn connected_session_and_peer() -> (Session, TcpStream, HandshakeOutput) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let identity = SigSecretKey::from_seed(&[2; 32]);
+        let client = test_client(identity.public_key().fingerprint());
+        let (session, (socket, output)) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(client.connect("127.0.0.1", port), async {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let output = server_handshake(&mut socket, identity).await.unwrap();
+                (socket, output)
+            })
+        })
+        .await
+        .expect("fixture handshake timed out");
+        (session.unwrap(), socket, output)
+    }
+
+    fn session_tasks(session: &Session) -> [AbortHandle; 3] {
+        [
+            session._tasks.reader.abort_handle(),
+            session._tasks.writer.abort_handle(),
+            session._rejector.abort_handle(),
+        ]
+    }
+
+    async fn tasks_finished(tasks: &[AbortHandle]) -> bool {
+        tokio::time::timeout(OBSERVE, async {
+            while tasks.iter().any(|task| !task.is_finished()) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .is_ok()
+    }
+
+    #[tokio::test]
+    async fn native_session_drop_releases_idle_authenticated_transport() {
+        let (session, mut peer, _output) = connected_session_and_peer().await;
+        // AbortHandles observe task lifetime without retaining an extra Mux owner.
+        let tasks = session_tasks(&session);
+        let mut byte = [0; 1];
+        let connected_before_drop =
+            tokio::time::timeout(Duration::from_millis(25), peer.read(&mut byte))
+                .await
+                .is_err();
+
+        drop(session);
+        let peer_eof = matches!(
+            tokio::time::timeout(OBSERVE, peer.read(&mut byte)).await,
+            Ok(Ok(0))
+        );
+        let ended_after_drop = tasks_finished(&tasks).await;
+
+        // Complete explicit cleanup before asserting the normal-Drop result.
+        for task in &tasks {
+            task.abort();
+        }
+        let cleanup_eof = matches!(
+            tokio::time::timeout(OBSERVE, peer.read(&mut byte)).await,
+            Ok(Ok(0))
+        );
+        let cleaned_up = tasks_finished(&tasks).await;
+        drop(peer);
+        assert!(
+            connected_before_drop,
+            "fixture peer was already disconnected"
+        );
+        assert!(cleanup_eof, "explicit abort did not disconnect the fixture");
+        assert!(cleaned_up, "fixture tasks survived explicit abort");
+        assert!(
+            peer_eof,
+            "native Session Drop retained its idle peer transport"
+        );
+        assert!(
+            ended_after_drop,
+            "native Session Drop detached session tasks"
+        );
+    }
+
+    #[tokio::test]
+    async fn native_owned_channel_survives_session_drop() {
+        let (session, socket, output) = connected_session_and_peer().await;
+        let client_tasks = session_tasks(&session);
+        let (read_half, write_half) = socket.into_split();
+        let (peer_mux, mut inbound, peer_tasks) = Mux::spawn(
+            RecordSender::new(write_half, output.outbound),
+            RecordReceiver::new(read_half, output.inbound),
+        );
+        let (channel, handle) = tokio::time::timeout(OBSERVE, async {
+            tokio::join!(session.open_exec("owned-channel-control"), async {
+                let open = inbound.recv().await.unwrap();
+                assert_eq!(open.channel_type, "session");
+                let mut handle = peer_mux.accept_inbound(open.peer_id, vec![]).await.unwrap();
+                let request = handle.request_rx.recv().await.unwrap();
+                assert_eq!(request.request_type, "exec");
+                assert_eq!(
+                    ExecRequest::decode(&request.params).unwrap().command,
+                    "owned-channel-control"
+                );
+                peer_mux.reply_success(open.peer_id).await.unwrap();
+                handle
+            })
+        })
+        .await
+        .expect("fixture exec open timed out");
+        let mut channel = channel.unwrap();
+        let mut peer_handle = handle;
+        drop(session);
+
+        let traffic = tokio::time::timeout(OBSERVE, async {
+            channel
+                .write(b"stdin-after-session-drop")
+                .await
+                .map_err(|error| error.to_string())?;
+            let stdin = peer_handle
+                .data_rx
+                .recv()
+                .await
+                .ok_or("peer channel disconnected")?;
+            peer_mux
+                .send_data(peer_handle.local_id, b"stdout-after-session-drop")
+                .await
+                .map_err(|error| error.to_string())?;
+            let stdout = channel
+                .read_chunk()
+                .await
+                .map_err(|error| error.to_string())?
+                .ok_or("owned channel disconnected")?;
+            Ok::<_, String>((stdin, stdout))
+        })
+        .await;
+
+        // This control tests owned-channel traffic, not final-owner teardown.
+        drop(channel);
+        for task in &client_tasks {
+            task.abort();
+        }
+        let cleaned_up = tasks_finished(&client_tasks).await;
+        peer_tasks.reader.abort();
+        peer_tasks.writer.abort();
+        let peer_tasks_ended = tokio::time::timeout(OBSERVE, async {
+            let _ = tokio::join!(peer_tasks.reader, peer_tasks.writer);
+        })
+        .await
+        .is_ok();
+        drop(peer_handle);
+        drop(peer_mux);
+        assert!(
+            cleaned_up && peer_tasks_ended,
+            "fixture task cleanup timed out"
+        );
+        let (stdin, stdout) = traffic
+            .expect("owned channel traffic timed out")
+            .expect("owned channel stopped after Session Drop");
+        assert_eq!(stdin, b"stdin-after-session-drop");
+        assert_eq!(stdout, b"stdout-after-session-drop");
     }
 
     #[tokio::test]

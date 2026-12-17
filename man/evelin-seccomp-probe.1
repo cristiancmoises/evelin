@@ -1,0 +1,22 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+.TH EVELIN-SECCOMP-PROBE 1 "September 2026" "Evelin 4.5.0" "User Commands"
+.SH NAME
+evelin-seccomp-probe \- check representative x86_64 seccomp filter application
+.SH SYNOPSIS
+.B evelin-seccomp-probe
+.RB [ off | log | kill ]
+.SH DESCRIPTION
+Separate-process Linux x86_64 test helper. With log or kill, it compiles and
+applies a small deny-list containing mount, then reads /etc/hostname to
+confirm that a benign operation remains available. The default mode is off.
+.PP
+The probe does not attempt mount or another denied syscall. It does not use
+the server's full policy or verify confinement of other threads or processes.
+Run it only as a separate process: an applied filter is irreversible there.
+.SH EXIT STATUS
+42 indicates filter application and the benign read succeeded; 1 invalid
+mode, filter failure or failed read; 3 off mode or a non-Linux build.
+Exit 3 is not a successful filter application.
+.SH SEE ALSO
+.BR evelin-sandbox-probe (1),
+.BR evelin-server (8)

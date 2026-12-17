@@ -1,0 +1,157 @@
+--- a/crates/evelin-client/src/fixed_export_sandbox_probe.rs
++++ b/crates/evelin-client/src/fixed_export_sandbox_probe.rs
+@@ -5,6 +5,7 @@
+ use crate::fixed_export_sandbox;
+
+ use std::os::fd::AsRawFd;
++use std::os::unix::process::CommandExt;
+ use std::process::{Command, Stdio};
+ use std::sync::Arc;
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+@@ -142,6 +143,8 @@
+     });
+     let pinned_validator = format!("/proc/self/fd/{}", validator_file.as_raw_fd());
+     let status = Command::new(pinned_validator)
++        // Preserve the applet name when true is provided by a multicall binary.
++        .arg0("true")
+         .env_clear()
+         .stdin(Stdio::null())
+         .stdout(Stdio::null())
+--- a/crates/evelin-session/tests/fixed_export_backpressure.rs
++++ b/crates/evelin-session/tests/fixed_export_backpressure.rs
+@@ -491,6 +491,21 @@
+         .unwrap_or_else(|| panic!("root-owned test program {name:?} not found"))
+ }
+
++fn successful_validator() -> PathBuf {
++    let program = trusted_program("true");
++    if matches!(
++        program.file_name().and_then(|name| name.to_str()),
++        Some("coreutils" | "busybox")
++    ) {
++        // The production validator uses fd execution with --list, which cannot
++        // select a multicall true applet. These hosts require root-owned native
++        // Cargo on PATH (not a rustup shim); cargo --list succeeds with no env.
++        trusted_program("cargo")
++    } else {
++        program
++    }
++}
++
+ fn private_tempdir() -> tempfile::TempDir {
+     let directory = tempfile::tempdir().expect("tempdir");
+     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
+@@ -502,7 +517,7 @@
+     FixedExportClientSpec {
+         request: fixed_open(1_000_000),
+         destination_path: destination,
+-        validator_program: Some(trusted_program("true")),
++        validator_program: Some(successful_validator()),
+         open_timeout: Duration::from_secs(2),
+         idle_timeout: Duration::from_secs(2),
+         max_runtime: Duration::from_secs(10),
+--- a/crates/evelin-session/tests/fixed_export_client_e2e.rs
++++ b/crates/evelin-session/tests/fixed_export_client_e2e.rs
+@@ -79,6 +79,21 @@
+         .unwrap_or_else(|| panic!("root-owned test program {name:?} not found"))
+ }
+
++fn successful_validator() -> PathBuf {
++    let program = trusted_program("true");
++    if matches!(
++        program.file_name().and_then(|name| name.to_str()),
++        Some("coreutils" | "busybox")
++    ) {
++        // The production validator uses fd execution with --list, which cannot
++        // select a multicall true applet. These hosts require root-owned native
++        // Cargo on PATH (not a rustup shim); cargo --list succeeds with no env.
++        trusted_program("cargo")
++    } else {
++        program
++    }
++}
++
+ fn private_tempdir() -> tempfile::TempDir {
+     let directory = tempfile::tempdir().unwrap();
+     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+@@ -440,7 +455,7 @@
+ async fn success_drains_fragmented_stream_validates_commits_then_promotes() {
+     let directory = private_tempdir();
+     let destination = directory.path().join("forgejo.dump");
+-    let validator = trusted_program("true");
++    let validator = successful_validator();
+     let mut payloads = vec![b"P".to_vec(), b"GD".to_vec(), b"MP".to_vec()];
+     // Enough separately queued data to exercise independent data/request
+     // draining when the terminal request reaches its own queue first.
+@@ -478,7 +493,7 @@
+     let mut script = PeerScript::success(vec![archive[..101].to_vec(), archive[101..].to_vec()]);
+     script.format = FixedExportFormat::ForgejoTarPax;
+
+-    let mut client_spec = spec(destination.clone(), trusted_program("true"), 1_000_000);
++    let mut client_spec = spec(destination.clone(), successful_validator(), 1_000_000);
+     client_spec.request.producer_id = "forgejo-files-v1".into();
+     client_spec.request.expected_format = FixedExportFormat::ForgejoTarPax;
+     client_spec.validator_program = None;
+@@ -508,7 +523,7 @@
+     let mut script = PeerScript::success(vec![archive]);
+     script.format = FixedExportFormat::ForgejoTarPax;
+
+-    let mut client_spec = spec(destination.clone(), trusted_program("true"), 1_000_000);
++    let mut client_spec = spec(destination.clone(), successful_validator(), 1_000_000);
+     client_spec.request.producer_id = "forgejo-files-v1".into();
+     client_spec.request.expected_format = FixedExportFormat::ForgejoTarPax;
+     client_spec.validator_program = None;
+@@ -535,7 +550,7 @@
+     for case in 0..3 {
+         let directory = private_tempdir();
+         let destination = directory.path().join("forgejo.dump");
+-        let validator = trusted_program("true");
++        let validator = successful_validator();
+         let mut script = PeerScript::success(vec![b"PGDMPpayload".to_vec()]);
+         match case {
+             0 => script.result_hash = Some([0x44; 32]),
+@@ -601,7 +616,7 @@
+     ] {
+         let directory = private_tempdir();
+         let destination = directory.path().join("forgejo.dump");
+-        let validator = trusted_program("true");
++        let validator = successful_validator();
+         let mut script = PeerScript::success(vec![b"PGDMPpayload".to_vec()]);
+         script.commit_reply = reply;
+
+@@ -625,7 +640,7 @@
+     for case in 0..3 {
+         let directory = private_tempdir();
+         let destination = directory.path().join("forgejo.dump");
+-        let validator = trusted_program("true");
++        let validator = successful_validator();
+         let mut script = PeerScript::success(vec![b"PGDMPpayload".to_vec()]);
+         let max_bytes = match case {
+             0 => 5,
+@@ -661,7 +676,7 @@
+ async fn open_timeout_cleans_the_precreated_partial() {
+     let directory = private_tempdir();
+     let destination = directory.path().join("forgejo.dump");
+-    let validator = trusted_program("true");
++    let validator = successful_validator();
+     let mut client_spec = spec(destination.clone(), validator, 1_000_000);
+     client_spec.open_timeout = Duration::from_millis(50);
+     let (client, client_tasks, _server, _inbound, server_tasks) = wire_muxes();
+@@ -684,7 +699,7 @@
+     let directory = private_tempdir();
+     let destination = directory.path().join("forgejo.dump");
+     std::fs::write(&destination, b"existing").unwrap();
+-    let validator = trusted_program("true");
++    let validator = successful_validator();
+     let (client, client_tasks, _server, mut inbound, server_tasks) = wire_muxes();
+
+     let result =
+@@ -738,7 +753,7 @@
+
+     let result = receive_fixed_export(
+         &client,
+-        &spec(destination.clone(), trusted_program("true"), 1_000_000),
++        &spec(destination.clone(), successful_validator(), 1_000_000),
+     )
+     .await;
+     let recovery_path = match result {

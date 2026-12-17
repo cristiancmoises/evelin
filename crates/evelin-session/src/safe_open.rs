@@ -27,6 +27,7 @@
 use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
 #[cfg(target_os = "linux")]
 use std::os::fd::OwnedFd;
+#[cfg(target_os = "linux")]
 use std::path::Path;
 
 /// Result of a strict open. The kernel returned an `OwnedFd`

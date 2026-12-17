@@ -132,8 +132,7 @@ pub fn write_identity_file_passphrase(
 /// if the file is malformed, the version is unsupported, or
 /// the passphrase is incorrect (Poly1305 tag mismatch).
 pub fn load_identity_file_passphrase(path: &Path, passphrase: &str) -> Result<SigSecretKey> {
-    super::enforce_secure_perms(path)?;
-    let s = fs::read_to_string(path)?;
+    let s = super::read_secure_identity_file(path)?;
     let mut lines = s.lines();
 
     let header = lines
@@ -326,6 +325,24 @@ mod tests {
 
         let loaded = load_identity_file_passphrase(&path, "correct horse battery staple").unwrap();
         assert_eq!(loaded.public_key().fingerprint(), pk_fp);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wrapped_identity_loader_rejects_symlink_path() {
+        use std::os::unix::fs::symlink;
+
+        let dir = super::super::test_support::tempdir();
+        let identity = dir.path().join("identity");
+        let sk = generate_keypair_os();
+        write_identity_file_passphrase(&identity, &sk, "passphrase", fast_params()).unwrap();
+        let alias = dir.path().join("identity-link");
+        symlink(&identity, &alias).unwrap();
+
+        assert!(matches!(
+            load_identity_file_passphrase(&alias, "passphrase"),
+            Err(Error::Config(_))
+        ));
     }
 
     #[test]

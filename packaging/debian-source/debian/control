@@ -1,0 +1,39 @@
+Source: evelin
+Section: net
+Priority: optional
+Maintainer: SecurityOps <sac@securityops.co>
+Build-Depends: debhelper-compat (= 13), dh-cargo, cargo (= 1.96.1+dfsg1-2~bpo13+1), rustc (= 1.96.1+dfsg1-2~bpo13+1), gcc-14 (= 14.2.0-19), libc6-dev (= 2.41-12+deb13u4), python3, pkg-config
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://evelin.securityops.co/
+Vcs-Git: https://git.securityops.co/cristiancmoises/evelin.git
+Vcs-Browser: https://git.securityops.co/cristiancmoises/evelin
+
+Package: evelin-client
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Evelin authenticated tunnel client
+ Client for authenticated commands, interactive sessions, forwarding and
+ file transfer over Evelin's userspace record protocol.
+
+Package: evelin-server
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, adduser
+Description: Evelin authenticated tunnel server
+ Server and identity tools. Management operations require explicit
+ configuration and authorization. Installation does not create identities
+ or enable the service. Linux PTY support is included.
+
+Package: evelin-agent
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Evelin per-user identity agent
+ Holds an unlocked identity in memory and serves signing requests over
+ a Unix socket. The user service is not enabled during installation.
+
+Package: evelin-linux
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Evelin stock Linux transport diagnostics
+ Capability diagnostics and bounded loopback record benchmarks with
+ explicit buffered and vectored backends. Contains no kernel module.

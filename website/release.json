@@ -1,0 +1,256 @@
+{
+  "schema_version": 1,
+  "stable": {
+    "version": "4.4.0",
+    "status": "PUBLISHED",
+    "release_url": "https://git.securityops.co/cristiancmoises/evelin/releases/tag/v4.4.0",
+    "mirror_release_url": "https://github.com/cristiancmoises/evelin/releases/tag/v4.4.0",
+    "signing": "UNSIGNED",
+    "assets": [
+      {
+        "name": "CARGO_AUDIT-v4.4.0.txt",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/CARGO_AUDIT-v4.4.0.txt",
+        "size": 1051,
+        "sha256": "cdf45ff28acb9d05e4b9ccd3ec99462ebb2ee9e864555e3d166030dbb2ca0ae9"
+      },
+      {
+        "name": "CARGO_DENY-v4.4.0.txt",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/CARGO_DENY-v4.4.0.txt",
+        "size": 104314,
+        "sha256": "6dac32bf9db69a46a87e4744efc2d0dd5f59dde1fee9359af8b0b31c708bb42e"
+      },
+      {
+        "name": "SHA256SUMS",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/SHA256SUMS",
+        "size": 1834,
+        "sha256": "2584db72a8641472b6147001ab2b88044dcc62c753f2ad81747c58d2eb85cc6d"
+      },
+      {
+        "name": "SHA256SUMS-v4.4.0",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/SHA256SUMS-v4.4.0",
+        "size": 1834,
+        "sha256": "2584db72a8641472b6147001ab2b88044dcc62c753f2ad81747c58d2eb85cc6d"
+      },
+      {
+        "name": "VALIDATION-v4.4.0.txt",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/VALIDATION-v4.4.0.txt",
+        "size": 2285,
+        "sha256": "7b3f491a5663570a07d9eae495ada02e5dfda7c3547ddb7ac12dd28e426c52fe"
+      },
+      {
+        "name": "evelin-4.4.0-freebsd14-amd64.pkg",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-4.4.0-freebsd14-amd64.pkg",
+        "size": 12202029,
+        "sha256": "5252187799b1c420a6739a2d4c03db6bea3e4e2e8c9b8cd9906f81cab980dad2"
+      },
+      {
+        "name": "evelin-4.4.0-freebsd14-amd64.pkg.sha256",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-4.4.0-freebsd14-amd64.pkg.sha256",
+        "size": 99,
+        "sha256": "5a1f0ec1ee85498eeb984cade84c1e117ac2cd8ee12a328bce7cbb65f333ef90"
+      },
+      {
+        "name": "evelin-agent-4.4.0-1.x86_64.rpm",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-agent-4.4.0-1.x86_64.rpm",
+        "size": 705561,
+        "sha256": "4afd2ae00005c2b33234e34af11a9bb65c8076d974ef40ad77cf3c6daa05a20e"
+      },
+      {
+        "name": "evelin-agent_4.4.0-1_amd64.deb",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-agent_4.4.0-1_amd64.deb",
+        "size": 663304,
+        "sha256": "7230bc8adf9ca259a62ed03d7c44eef67945dd91d0965ca55a57d133ecf6a165"
+      },
+      {
+        "name": "evelin-client-4.4.0-1.x86_64.rpm",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-client-4.4.0-1.x86_64.rpm",
+        "size": 1209861,
+        "sha256": "a0b3f648a328d7cffb202bcd50e55fc6488639bd770d2cda89eb70d60aca2b20"
+      },
+      {
+        "name": "evelin-client_4.4.0-1_amd64.deb",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-client_4.4.0-1_amd64.deb",
+        "size": 1181544,
+        "sha256": "93ddd199d3442e12ad9add25bf92ef52dac55fe2edad8e9658bb7b282a8902cf"
+      },
+      {
+        "name": "evelin-client_4.4.0-1_arm64.deb",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-client_4.4.0-1_arm64.deb",
+        "size": 1026588,
+        "sha256": "acd2641087b2a0052201654fff715982d76d17eed8a59db026d61eb6d83d23bb"
+      },
+      {
+        "name": "evelin-server-4.4.0-1.x86_64.rpm",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-server-4.4.0-1.x86_64.rpm",
+        "size": 1792851,
+        "sha256": "f33fed55800a0d7567de7cd39cd44c29202d918ebd543a93022a35dc5d485497"
+      },
+      {
+        "name": "evelin-server_4.4.0-1_amd64.deb",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-server_4.4.0-1_amd64.deb",
+        "size": 1732720,
+        "sha256": "b8ac23ac7e7d4ca298a386a85d8e9ac6cc70cb9cf15e6b2762051930641a5c65"
+      },
+      {
+        "name": "evelin-v4.4.0-android-aarch64.tar.gz",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-android-aarch64.tar.gz",
+        "size": 13768471,
+        "sha256": "355ff50904358c1f726e7f1d72ddaadd06316b60caee821efb02ed54bcdba070"
+      },
+      {
+        "name": "evelin-v4.4.0-android-aarch64.tar.gz.sha256",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-android-aarch64.tar.gz.sha256",
+        "size": 103,
+        "sha256": "a3238929a4802723837fee3d5723ecc6a9d72e03570e98ee42c79ad89d6044d0"
+      },
+      {
+        "name": "evelin-v4.4.0-guix.scm",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-guix.scm",
+        "size": 2129,
+        "sha256": "13f684e5d5149d451f5620d0a69e38300fa5cedd3f87f9e31404a237eec4aab7"
+      },
+      {
+        "name": "evelin-v4.4.0-homebrew.rb",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-homebrew.rb",
+        "size": 1562,
+        "sha256": "681e69fb771a16b6d712e003c32bab3b2cff554c75767c6741ddc32f8010e1b3"
+      },
+      {
+        "name": "evelin-v4.4.0-linux-x86_64-musl.tar.gz",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-linux-x86_64-musl.tar.gz",
+        "size": 15516177,
+        "sha256": "0b5ec504ea8e6d4d60ecca1bca67ae6257e55519235d4d27ddf63200b2a689de"
+      },
+      {
+        "name": "evelin-v4.4.0-linux-x86_64-musl.tar.gz.sha256",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-linux-x86_64-musl.tar.gz.sha256",
+        "size": 105,
+        "sha256": "6dd59a167e54b4899bded0d8ed38b4c460269e8b10292f94f4e8e03d23559f76"
+      },
+      {
+        "name": "evelin-v4.4.0-macos-aarch64.tar.gz",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-macos-aarch64.tar.gz",
+        "size": 11969336,
+        "sha256": "a185d25db65b63138b52e341de03eadd4f0a18a9e8f9fdfa6aca2870ccf113c2"
+      },
+      {
+        "name": "evelin-v4.4.0-macos-aarch64.tar.gz.sha256",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-macos-aarch64.tar.gz.sha256",
+        "size": 101,
+        "sha256": "0330164bb331b54e00f238ff7c4dd16a94c344225dec089bf68aa3c8dd53e3c5"
+      },
+      {
+        "name": "evelin-v4.4.0-macos-x86_64.tar.gz",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-macos-x86_64.tar.gz",
+        "size": 12417073,
+        "sha256": "8c84943381fb18f6378f1978ac92922694b6cd69aa129f421784ebc6d2bdcf4f"
+      },
+      {
+        "name": "evelin-v4.4.0-macos-x86_64.tar.gz.sha256",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-macos-x86_64.tar.gz.sha256",
+        "size": 100,
+        "sha256": "b8282a4fb24b99943b38a2a7e1bfa8fa87c54d60250dd6f5ff87705bf2669dcc"
+      },
+      {
+        "name": "evelin-v4.4.0-source.tar.gz",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-source.tar.gz",
+        "size": 943478,
+        "sha256": "4112ffbf76016dc034604f9ed2fc7c1c0424ecb7f17dee52ecbfd9ceb2ec0709"
+      },
+      {
+        "name": "evelin-v4.4.0-source.tar.gz.sha256",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-source.tar.gz.sha256",
+        "size": 94,
+        "sha256": "fed6227ddaa1de22f5c19236bbeb438cb5a92ba74e10e3b4cf6e3c368b481d4f"
+      },
+      {
+        "name": "evelin-v4.4.0-windows-x86_64.zip",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-windows-x86_64.zip",
+        "size": 3337739,
+        "sha256": "518f0cf83f5efec72eae2cf12f8bdad7da11caac0e3cb90df10436afde57f40c"
+      },
+      {
+        "name": "evelin-v4.4.0-windows-x86_64.zip.sha256",
+        "url": "https://git.securityops.co/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-windows-x86_64.zip.sha256",
+        "size": 99,
+        "sha256": "410665481517b59976e024259b56ec5e5dd2eac6547490fc4547e52384ae0c44"
+      }
+    ]
+  },
+  "development": {
+    "version": "4.5.0",
+    "status": "UNRELEASED",
+    "kernel_implementation": false,
+    "upstream_submissions": 0,
+    "changes": {
+      "en": [
+        [
+          "Handshake and key updates",
+          "The first authenticated server record confirms that the server accepted the client. In eight library tests covering protocols v1 and v2, peers built from 4.4.0 and 4.5.0 exchanged encrypted records across key changes. Two formal findings about previous traffic keys and upload digests still block release."
+        ],
+        [
+          "Record cancellation",
+          "A partial read can resume. After a failed or canceled write, discard the transport. When a peer closes a channel just after acceptance, the application can still read its final bytes."
+        ],
+        [
+          "Interactive shell exit",
+          "The 4.4.0 and 4.5.0 development libraries exchanged authenticated records in all eight client/server and protocol combinations. In a separate Linux PTY test, both servers acknowledged input. The 4.5.0 client exited with both. With stdin open, the 4.4.0 client exceeded 22 seconds with both servers. The cause remains unknown."
+        ],
+        [
+          "Linux userspace integration",
+          "evelin-linux adds bounded loopback AEAD benchmarks and stock TCP capability checks. Buffered and vectored test backends are explicit; normal Evelin remains on its userspace backend. No kernel module was implemented."
+        ],
+        [
+          "Foreign SDK lifecycle",
+          "Go and Elixir wrappers keep native session handles alive during active operations while allowing cancellation to proceed. Elixir cleanup no longer waits on peer-controlled I/O from a normal BEAM scheduler."
+        ],
+        [
+          "Native packaging and documentation",
+          "The project maintains source packaging for Debian, Fedora, Arch, GNU Guix and Alpine, with English and Brazilian Portuguese guides for systemd, Shepherd and OpenRC. The Guix recipe targets the SecurityOps channel. On Fedora 44, the upstream x86_64 RPMs retained operator files through upgrade and rollback. The installation guide covers the .rpmnew and .rpmsave files left by RPM. The operator manual now has complete chapters in both languages for the first connection, file transfers and SDKs."
+        ],
+        [
+          "Debian 12 on ARM64",
+          "The client package requires libc6 2.36 or later and libgcc-s1 4.2 or later. Two packaging runs using the same executables produced identical files."
+        ],
+        [
+          "Release license archive",
+          "The archive builder checks each Cargo package in the SBOM against Cargo.lock, including its origin and recorded SHA-256. The release archive still needs runtime attribution for both macOS architectures."
+        ]
+      ],
+      "pt-br": [
+        [
+          "Handshake e troca de chaves",
+          "O primeiro registro autenticado do servidor confirma que ele aceitou o cliente. Em oito testes das bibliotecas com os protocolos v1 e v2, as vers\u00f5es 4.4.0 e 4.5.0 trocaram registros cifrados ap\u00f3s a troca de chave. Duas propriedades formais sobre o sigilo da chave anterior e os resumos dos uploads continuam refutadas e impedem a libera\u00e7\u00e3o."
+        ],
+        [
+          "Cancelamento de registros",
+          "Uma leitura parcial pode prosseguir. Descarte o transporte ap\u00f3s falha ou cancelamento de escrita. Quando o par fecha um canal logo ap\u00f3s a aceita\u00e7\u00e3o, o aplicativo ainda consegue ler os \u00faltimos bytes."
+        ],
+        [
+          "Encerramento do shell interativo",
+          "As bibliotecas 4.4.0 e 4.5.0 em desenvolvimento trocaram registros autenticados nas oito combina\u00e7\u00f5es de cliente, servidor e protocolo. Em um teste separado de PTY no Linux, ambos os servidores confirmaram a entrada. O cliente 4.5.0 encerrou com ambos. Com a entrada padr\u00e3o aberta, o cliente 4.4.0 excedeu 22 segundos com os dois servidores. A causa continua desconhecida."
+        ],
+        [
+          "Integra\u00e7\u00e3o Linux em espa\u00e7o de usu\u00e1rio",
+          "evelin-linux adiciona benchmarks AEAD loopback limitados e verifica\u00e7\u00f5es TCP comuns. Backends de teste buffered e vectored s\u00e3o expl\u00edcitos; Evelin comum mant\u00e9m seu backend em espa\u00e7o de usu\u00e1rio. Nenhum m\u00f3dulo foi implementado."
+        ],
+        [
+          "Ciclo de vida dos SDKs",
+          "Os wrappers Go e Elixir mant\u00eam os handles nativos de sess\u00e3o vivos durante opera\u00e7\u00f5es ativas e permitem que o cancelamento prossiga. A limpeza Elixir n\u00e3o aguarda E/S controlada pelo peer em um scheduler BEAM comum."
+        ],
+        [
+          "Pacotes nativos e documenta\u00e7\u00e3o",
+          "O projeto mant\u00e9m receitas de pacotes-fonte para Debian, Fedora, Arch, GNU Guix e Alpine, com guias em ingl\u00eas e portugu\u00eas brasileiro para systemd, Shepherd e OpenRC. A receita do Guix destina-se ao canal SecurityOps. No Fedora 44, os RPMs x86_64 do projeto preservaram os arquivos do operador na atualiza\u00e7\u00e3o e na revers\u00e3o. O guia de instala\u00e7\u00e3o explica como lidar com os arquivos .rpmnew e .rpmsave. O manual do operador agora tem cap\u00edtulos completos nos dois idiomas sobre a primeira conex\u00e3o, a transfer\u00eancia de arquivos e os SDKs."
+        ],
+        [
+          "Debian 12 em ARM64",
+          "O pacote do cliente exige libc6 2.36 ou posterior e libgcc-s1 4.2 ou posterior. Duas execu\u00e7\u00f5es do empacotador com os mesmos execut\u00e1veis produziram arquivos id\u00eanticos."
+        ],
+        [
+          "Arquivo de licen\u00e7as da vers\u00e3o",
+          "O empacotador confere cada pacote Cargo do SBOM com o Cargo.lock, incluindo a origem e o SHA-256 registrado. Ainda faltam os avisos de licen\u00e7a do runtime das duas arquiteturas macOS para concluir o arquivo da vers\u00e3o."
+        ]
+      ]
+    }
+  }
+}

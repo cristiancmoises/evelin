@@ -3,23 +3,11 @@
  *
  * Evelin protocol v2 capability negotiation -- ProVerif model.
  *
- * STATUS: STATED, NOT machine-checked. Written to match the SHIPPED
- * protocol-v2 handshake (v4.0.0-dev.2 .. dev.4). It has NOT been run
- * through proverif in this repository's CI (no prover binary in the
- * build environment). A STATED query is a claim about intended
- * design, not a verified property of the code. Do not call this
- * model "proved" until a release ceremony runs `proverif
- * evelin-v2-negotiation.pv` to completion and the log is referenced
- * in VERIFICATION_STATUS.md.
- *
- * Models the v2 addition: a capability block in each hello BODY,
- * bound by the signed transcript (NOT in the unauthenticated
- * header). Secrecy / authentication of the session key are the same
- * as the primary model (evelin.pv) since the KEX and signatures are
- * unchanged; the v2-specific queries below concern downgrade
- * resistance of the negotiated capabilities.
- *
- * Verify (when a prover is available):  proverif evelin-v2-negotiation.pv
+ * The model binds the offered capabilities into signed hello transcripts.
+ * Q1 checks the signed hello and Q2 the client's offer at server acceptance.
+ * Q4 checks session confirmation on the first server record. Q3 assumes ideal symmetric
+ * encryption: anyone who knows the matching key can recover the message.
+ * See VERIFICATION_STATUS.md and results-4.5.0-development.tsv.
  *)
 
 free c: channel.
@@ -50,14 +38,30 @@ const L_HC: bitstring.  (* "evelin/2/hello-client" *)
 const L_HS: bitstring.  (* "evelin/2/hello-server" *)
 const L_FIN: bitstring. (* "evelin/2/finish"        *)
 
+(* Direction labels model the separate traffic keys derived from the shared
+   secret and the transcript including the signed Finish. *)
+const C2S: bitstring.
+const S2C: bitstring.
+event FirstServerRecord(bitstring, caps, caps).
+event VerifiedFinish(bitstring, caps, caps).
+(* Signed hello observations carry the authorized signer, partial transcript
+   and both offers. The client can observe this before it sends Finish. *)
+event SignedHello(pkey, bitstring, caps, caps).
+event AuthenticatedHello(pkey, bitstring, caps, caps).
+
 (* events for the downgrade-resistance queries *)
 event ClientOffered(caps).
-event ClientAccepted(caps, caps).   (* (caps_C as sent, caps_S as received) *)
+event FinishPrepared(caps, caps).
 event ServerSawClient(caps).
 event ServerAccepted(caps, caps).   (* (caps_C as received, caps_S as sent) *)
 
 (* secrecy test value, keyed by the session key *)
 free secretMsg: bitstring [private].
+
+(* Ideal payload encryption. The record nonce, associated data, sequence
+   numbers and rekeying are outside this negotiation model. *)
+fun senc(bitstring, bitstring): bitstring.
+reduc forall m: bitstring, key: bitstring; sdec(senc(m, key), key) = m.
 
 (* ---- Client ---- *)
 let clientProc(ltkC: skey, pkS: pkey, capsC: caps) =
@@ -68,22 +72,28 @@ let clientProc(ltkC: skey, pkS: pkey, capsC: caps) =
     event ClientOffered(capsC);
     out(c, (L_HC, hcBody));
     in(c, (=L_HS, hsBody: bitstring, sigS: bitstring));
-    let (pkS2: pkey, ct: bitstring, nS: bitstring, capsS: caps) = hsBody in
+    let (=pkS, ct: bitstring, nS: bitstring, capsS: caps) = hsBody in
     let tPartial = h((L_HC, hcBody, L_HS, hsBody)) in
     (* verify server signature over the v2 partial transcript *)
-    let =tPartial = checksign(sigS, pkS) in
+    if checksign(sigS, pkS) = tPartial then
+    event AuthenticatedHello(pkS, tPartial, capsC, capsS);
     let ss = kemdecap(ct, eph) in
     let tFull = h((tPartial, L_FIN)) in
     let sigC = sign(tFull, ltkC) in
-    let sk = kdf((ss, tFull)) in
-    event ClientAccepted(capsC, capsS);
+    let binding = h((tFull, sigC)) in
+    let sk = kdf((C2S, ss, binding)) in
+    let serverKey = kdf((S2C, ss, binding)) in
+    event FinishPrepared(capsC, capsS);
     out(c, (L_FIN, sigC));
-    out(c, senc_stub(secretMsg, sk)).
+    out(c, senc(secretMsg, sk));
+    in(c, record: bitstring);
+    let payload = sdec(record, serverKey) in
+    event FirstServerRecord(binding, capsC, capsS).
 
 (* ---- Server ---- *)
 let serverProc(ltkS: skey, pkC: pkey, capsS: caps) =
     in(c, (=L_HC, hcBody: bitstring));
-    let (ek: kempk, pkC2: pkey, nC: bitstring, capsC: caps) = hcBody in
+    let (ek: kempk, =pkC, nC: bitstring, capsC: caps) = hcBody in
     event ServerSawClient(capsC);
     new nS: bitstring;
     let ct = kemencap(ek) in
@@ -91,24 +101,26 @@ let serverProc(ltkS: skey, pkC: pkey, capsS: caps) =
     let hsBody = (pk(ltkS), ct, nS, capsS) in
     let tPartial = h((L_HC, hcBody, L_HS, hsBody)) in
     let sigS = sign(tPartial, ltkS) in
+    event SignedHello(pk(ltkS), tPartial, capsC, capsS);
     out(c, (L_HS, hsBody, sigS));
     in(c, (=L_FIN, sigC: bitstring));
     let tFull = h((tPartial, L_FIN)) in
-    let =tFull = checksign(sigC, pkC) in
-    let sk = kdf((ss, tFull)) in
-    event ServerAccepted(capsC, capsS).
-
-(* trivial symmetric stub so the secret-message output typechecks *)
-fun senc_stub(bitstring, bitstring): bitstring.
+    if checksign(sigC, pkC) = tFull then
+    let binding = h((tFull, sigC)) in
+    let serverKey = kdf((S2C, ss, binding)) in
+    event ServerAccepted(capsC, capsS);
+    event VerifiedFinish(binding, capsC, capsS);
+    new payload: bitstring;
+    out(c, senc(payload, serverKey)).
 
 (* ============================================================
- * Queries (STATED -- not yet machine-checked).
+ * Queries (see the accompanying per-query results).
  * ============================================================ *)
 
-(* Q1: downgrade resistance -- if the client accepts with caps
- *     (cC, cS), a server accepted with the same caps pair. *)
-query cC: caps, cS: caps;
-    event(ClientAccepted(cC, cS)) ==> event(ServerAccepted(cC, cS)).
+(* Q1: before Finish, the authorized server has signed this partial
+ * transcript, including exactly the offers seen by the client. *)
+query s: pkey, t: bitstring, cC: caps, cS: caps;
+    event(AuthenticatedHello(s, t, cC, cS)) ==> event(SignedHello(s, t, cC, cS)).
 
 (* Q2: the server's view of the client caps matches what the client
  *     actually offered. *)
@@ -119,11 +131,15 @@ query cC: caps, cS: caps;
  *     the primary model; the caps block does not weaken it). *)
 query attacker(secretMsg).
 
+(* Q4: each client's first authenticated inbound record corresponds to a
+ * distinct server verification of Finish for this transcript and offer pair. *)
+query binding: bitstring, cC: caps, cS: caps;
+    inj-event(FirstServerRecord(binding, cC, cS)) ==> inj-event(VerifiedFinish(binding, cC, cS)).
+
 (* main *)
 process
     new ltkC: skey;
     new ltkS: skey;
-    new capsC: caps;
-    new capsS: caps;
-    ( ! clientProc(ltkC, pk(ltkS), capsC) )
-  | ( ! serverProc(ltkS, pk(ltkC), capsS) )
+    (* Public choices allow offers to vary or repeat across sessions. *)
+    ( ! in(c, capsC: caps); clientProc(ltkC, pk(ltkS), capsC) )
+  | ( ! in(c, capsS: caps); serverProc(ltkS, pk(ltkC), capsS) )

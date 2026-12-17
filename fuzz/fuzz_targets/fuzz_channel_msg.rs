@@ -5,8 +5,8 @@
 //! malicious peer is critical.
 
 #![no_main]
-use libfuzzer_sys::fuzz_target;
 use evelin_channel::wire::ChannelMsg;
+use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let _ = ChannelMsg::decode(data);

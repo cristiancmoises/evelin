@@ -15,6 +15,8 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use evelin_channel::{ChannelHandle, Mux, MuxError};
@@ -227,18 +229,25 @@ pub async fn receive_fixed_export(
     staging.flush_and_sync()?;
 
     let verification_file = staging.verification_file()?;
+    let validation_deadline = deadline_after(spec.validator_timeout)?;
     match spec.request.expected_format {
         FixedExportFormat::PostgreSqlCustom => {
             let validator = validator
                 .as_ref()
                 .ok_or(FixedExportClientError::InvalidPolicy)?;
-            validate_archive(validator, &verification_file, spec.validator_timeout).await?;
+            validate_archive(validator, &verification_file, validation_deadline).await?;
         }
         FixedExportFormat::ForgejoTarPax => {
-            validate_forgejo_archive(&verification_file, spec.validator_timeout).await?;
+            validate_forgejo_archive(&verification_file, validation_deadline).await?;
         }
     }
-    verify_staged_archive(verification_file, result.total_bytes, result.stdout_sha256).await?;
+    verify_staged_archive(
+        verification_file,
+        result.total_bytes,
+        result.stdout_sha256,
+        validation_deadline,
+    )
+    .await?;
     staging.sync_parent_directory()?;
 
     ensure_clean_before_commit(&mut handle)?;
@@ -257,6 +266,9 @@ pub async fn receive_fixed_export(
         stdout_sha256: result.stdout_sha256,
         challenge,
     };
+    if Instant::now() >= validation_deadline {
+        return Err(FixedExportClientError::ValidatorTimeout);
+    }
     let commit_deadline = deadline_after(spec.commit_timeout)?;
     timeout_at(
         commit_deadline,
@@ -510,8 +522,11 @@ fn ensure_clean_after_commit(handle: &mut ChannelHandle) -> Result<(), FixedExpo
 async fn validate_archive(
     validator_program: &File,
     archive: &File,
-    validator_timeout: Duration,
+    validator_deadline: Instant,
 ) -> Result<(), FixedExportClientError> {
+    if Instant::now() >= validator_deadline {
+        return Err(FixedExportClientError::ValidatorTimeout);
+    }
     let validator_path = PathBuf::from(format!("/proc/self/fd/{}", validator_program.as_raw_fd()));
     let archive_path = PathBuf::from(format!("/proc/self/fd/{}", archive.as_raw_fd()));
     let archive_metadata = archive
@@ -538,6 +553,9 @@ async fn validate_archive(
         .stderr(Stdio::null())
         .process_group(0)
         .kill_on_drop(true);
+    if Instant::now() >= validator_deadline {
+        return Err(FixedExportClientError::ValidatorTimeout);
+    }
     let mut child = command
         .spawn()
         .map_err(|_| FixedExportClientError::ValidatorSpawn)?;
@@ -550,7 +568,7 @@ async fn validate_archive(
         process_group: Some(process_group),
     };
 
-    let status = match timeout(validator_timeout, child.wait()).await {
+    let status = match timeout_at(validator_deadline, child.wait()).await {
         Ok(result) => result.map_err(|_| FixedExportClientError::ValidatorRejected)?,
         Err(_) => {
             let _ =
@@ -564,6 +582,9 @@ async fn validate_archive(
             return Err(FixedExportClientError::ValidatorTimeout);
         }
     };
+    if Instant::now() >= validator_deadline {
+        return Err(FixedExportClientError::ValidatorTimeout);
+    }
     if status.success() {
         Ok(())
     } else {
@@ -573,21 +594,130 @@ async fn validate_archive(
 
 async fn validate_forgejo_archive(
     archive: &File,
-    validator_timeout: Duration,
+    validator_deadline: Instant,
 ) -> Result<(), FixedExportClientError> {
-    let mut archive = reopen_pinned_archive(archive)?;
-    let validation = tokio::task::spawn_blocking(move || {
-        archive.rewind()?;
-        super::forgejo_tar::validate_forgejo_tar(
-            &mut archive,
-            super::forgejo_tar::ForgejoTarLimits::default(),
-        )
-        .map_err(std::io::Error::other)
+    if Instant::now() >= validator_deadline {
+        return Err(FixedExportClientError::ValidatorTimeout);
+    }
+    let archive = reopen_pinned_archive(archive)?;
+    validate_forgejo_reader(archive, validator_deadline).await
+}
+
+async fn validate_forgejo_reader<R: Read + Seek + Send + 'static>(
+    archive: R,
+    validator_deadline: Instant,
+) -> Result<(), FixedExportClientError> {
+    run_archive_work(
+        validator_deadline,
+        FixedExportClientError::ValidatorRejected,
+        move |control| {
+            let mut archive = ControlledArchiveReader {
+                reader: archive,
+                control,
+            };
+            archive.rewind()?;
+            super::forgejo_tar::validate_forgejo_tar(
+                &mut archive,
+                super::forgejo_tar::ForgejoTarLimits::default(),
+            )
+            .map_err(std::io::Error::other)
+        },
+    )
+    .await
+    .map(|_| ())
+}
+
+struct ArchiveWorkControl {
+    cancelled: AtomicBool,
+    deadline: Instant,
+}
+
+impl ArchiveWorkControl {
+    fn check(&self) -> std::io::Result<()> {
+        if self.cancelled.load(Ordering::Acquire) || Instant::now() >= self.deadline {
+            // Interrupted would be retried by read_exact, defeating cancellation.
+            Err(std::io::Error::from(std::io::ErrorKind::TimedOut))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+struct CancelArchiveWorkOnDrop {
+    control: Arc<ArchiveWorkControl>,
+    abort: tokio::task::AbortHandle,
+}
+
+impl CancelArchiveWorkOnDrop {
+    fn cancel(&self) {
+        self.control.cancelled.store(true, Ordering::Release);
+        // Abort prevents queued blocking work from starting. Running work stops
+        // cooperatively; Tokio cannot interrupt its current filesystem read.
+        self.abort.abort();
+    }
+}
+
+impl Drop for CancelArchiveWorkOnDrop {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+struct ControlledArchiveReader<R> {
+    reader: R,
+    control: Arc<ArchiveWorkControl>,
+}
+
+impl<R: Read> Read for ControlledArchiveReader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.control.check()?;
+        let read = self.reader.read(buffer)?;
+        self.control.check()?;
+        Ok(read)
+    }
+}
+
+impl<R: Seek> Seek for ControlledArchiveReader<R> {
+    fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.control.check()?;
+        let position = self.reader.seek(position)?;
+        self.control.check()?;
+        Ok(position)
+    }
+}
+
+async fn run_archive_work<T: Send + 'static>(
+    work_deadline: Instant,
+    failure: FixedExportClientError,
+    operation: impl FnOnce(Arc<ArchiveWorkControl>) -> std::io::Result<T> + Send + 'static,
+) -> Result<T, FixedExportClientError> {
+    if Instant::now() >= work_deadline {
+        return Err(FixedExportClientError::ValidatorTimeout);
+    }
+    let control = Arc::new(ArchiveWorkControl {
+        cancelled: AtomicBool::new(false),
+        deadline: work_deadline,
     });
-    match timeout(validator_timeout, validation).await {
-        Ok(Ok(Ok(_receipt))) => Ok(()),
-        Ok(Ok(Err(_))) | Ok(Err(_)) => Err(FixedExportClientError::ValidatorRejected),
-        Err(_) => Err(FixedExportClientError::ValidatorTimeout),
+    let worker_control = control.clone();
+    let mut worker = tokio::task::spawn_blocking(move || operation(worker_control));
+    let guard = CancelArchiveWorkOnDrop {
+        control,
+        abort: worker.abort_handle(),
+    };
+    let result = timeout_at(guard.control.deadline, &mut worker).await;
+    if result.is_err() {
+        guard.cancel();
+        // Do not return while a timed-out worker still holds the staged inode.
+        // A kernel read already in progress must finish before this join can.
+        let _ = worker.await;
+        return Err(FixedExportClientError::ValidatorTimeout);
+    }
+    if Instant::now() >= guard.control.deadline {
+        return Err(FixedExportClientError::ValidatorTimeout);
+    }
+    match result {
+        Ok(Ok(Ok(value))) => Ok(value),
+        _ => Err(failure),
     }
 }
 
@@ -612,31 +742,47 @@ fn reopen_pinned_archive(archive: &File) -> Result<File, FixedExportClientError>
 }
 
 async fn verify_staged_archive(
-    mut file: File,
+    file: File,
     expected_total: u64,
     expected_digest: [u8; 32],
+    verification_deadline: Instant,
 ) -> Result<(), FixedExportClientError> {
-    let verification = tokio::task::spawn_blocking(move || {
-        file.rewind()?;
-        let mut buffer = vec![0u8; 1024 * 1024];
-        let mut total = 0u64;
-        let mut hasher = Sha256::new();
-        loop {
-            let read = file.read(&mut buffer)?;
-            if read == 0 {
-                break;
+    verify_archive_reader(file, expected_total, expected_digest, verification_deadline).await
+}
+
+async fn verify_archive_reader<R: Read + Seek + Send + 'static>(
+    file: R,
+    expected_total: u64,
+    expected_digest: [u8; 32],
+    verification_deadline: Instant,
+) -> Result<(), FixedExportClientError> {
+    let verification = run_archive_work(
+        verification_deadline,
+        FixedExportClientError::LocalVerificationFailure,
+        move |control| {
+            let mut file = ControlledArchiveReader {
+                reader: file,
+                control,
+            };
+            file.rewind()?;
+            let mut buffer = vec![0u8; 1024 * 1024];
+            let mut total = 0u64;
+            let mut hasher = Sha256::new();
+            loop {
+                let read = file.read(&mut buffer)?;
+                if read == 0 {
+                    break;
+                }
+                total = total
+                    .checked_add(u64::try_from(read).map_err(std::io::Error::other)?)
+                    .ok_or_else(|| std::io::Error::other("fixed-export byte count overflow"))?;
+                hasher.update(&buffer[..read]);
             }
-            total = total
-                .checked_add(u64::try_from(read).map_err(std::io::Error::other)?)
-                .ok_or_else(|| std::io::Error::other("fixed-export byte count overflow"))?;
-            hasher.update(&buffer[..read]);
-        }
-        let digest: [u8; 32] = hasher.finalize().into();
-        Ok::<_, std::io::Error>((total, digest))
-    })
-    .await
-    .map_err(|_| FixedExportClientError::LocalVerificationFailure)?
-    .map_err(|_| FixedExportClientError::LocalVerificationFailure)?;
+            let digest: [u8; 32] = hasher.finalize().into();
+            Ok::<_, std::io::Error>((total, digest))
+        },
+    )
+    .await?;
 
     if verification.0 != expected_total || !constant_time_eq_32(&verification.1, &expected_digest) {
         return Err(FixedExportClientError::MetadataMismatch);
@@ -703,6 +849,243 @@ mod deadline_tests {
     use super::*;
     use std::future::{Future, poll_fn};
     use std::task::Poll;
+
+    struct GatedReader {
+        bytes: std::io::Cursor<Vec<u8>>,
+        entered: Option<tokio::sync::oneshot::Sender<()>>,
+        release: std::sync::mpsc::Receiver<()>,
+        dropped: Option<tokio::sync::oneshot::Sender<()>>,
+        reads: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Read for GatedReader {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if let Some(entered) = self.entered.take() {
+                let _ = entered.send(());
+                self.release
+                    .recv_timeout(Duration::from_secs(2))
+                    .map_err(std::io::Error::other)?;
+            }
+            self.bytes.read(buffer)
+        }
+    }
+
+    impl Seek for GatedReader {
+        fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.bytes.seek(position)
+        }
+    }
+
+    impl Drop for GatedReader {
+        fn drop(&mut self) {
+            if let Some(dropped) = self.dropped.take() {
+                let _ = dropped.send(());
+            }
+        }
+    }
+
+    fn gated_reader() -> (
+        GatedReader,
+        tokio::sync::oneshot::Receiver<()>,
+        std::sync::mpsc::Sender<()>,
+        tokio::sync::oneshot::Receiver<()>,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let (dropped_tx, dropped_rx) = tokio::sync::oneshot::channel();
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        (
+            GatedReader {
+                bytes: std::io::Cursor::new(vec![0; 1024]),
+                entered: Some(entered_tx),
+                release: release_rx,
+                dropped: Some(dropped_tx),
+                reads: reads.clone(),
+            },
+            entered_rx,
+            release_tx,
+            dropped_rx,
+            reads,
+        )
+    }
+
+    #[tokio::test]
+    async fn validation_timeout_releases_reader_before_return() {
+        let (reader, entered, release, dropped, reads) = gated_reader();
+        let job = tokio::spawn(validate_forgejo_reader(
+            reader,
+            deadline_after(Duration::from_millis(20)).unwrap(),
+        ));
+        timeout(Duration::from_secs(2), entered)
+            .await
+            .unwrap()
+            .unwrap();
+        sleep(Duration::from_millis(60)).await;
+        let returned_while_reading = job.is_finished();
+        release.send(()).unwrap();
+        let result = timeout(Duration::from_secs(2), job).await.unwrap().unwrap();
+        timeout(Duration::from_secs(2), dropped)
+            .await
+            .unwrap()
+            .unwrap();
+        let reads = reads.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            !returned_while_reading,
+            "validation returned before its reader was released"
+        );
+        assert!(matches!(
+            result,
+            Err(FixedExportClientError::ValidatorTimeout)
+        ));
+        assert_eq!(reads, 1, "timed-out parser continued reading");
+    }
+
+    #[tokio::test]
+    async fn cancelling_validation_stops_at_the_next_read_boundary() {
+        let (reader, entered, release, dropped, reads) = gated_reader();
+        let job = tokio::spawn(validate_forgejo_reader(
+            reader,
+            deadline_after(Duration::from_secs(1)).unwrap(),
+        ));
+        timeout(Duration::from_secs(2), entered)
+            .await
+            .unwrap()
+            .unwrap();
+        job.abort();
+        assert!(job.await.unwrap_err().is_cancelled());
+        release.send(()).unwrap();
+        timeout(Duration::from_secs(2), dropped)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            reads.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "cancelled parser continued reading"
+        );
+    }
+
+    #[tokio::test]
+    async fn cancelling_hash_verification_stops_at_the_next_read_boundary() {
+        let (reader, entered, release, dropped, reads) = gated_reader();
+        let job = tokio::spawn(verify_archive_reader(
+            reader,
+            1024,
+            Sha256::digest([0; 1024]).into(),
+            deadline_after(Duration::from_secs(1)).unwrap(),
+        ));
+        timeout(Duration::from_secs(2), entered)
+            .await
+            .unwrap()
+            .unwrap();
+        job.abort();
+        assert!(job.await.unwrap_err().is_cancelled());
+        release.send(()).unwrap();
+        timeout(Duration::from_secs(2), dropped)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            reads.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "cancelled hash worker continued reading"
+        );
+    }
+
+    #[tokio::test]
+    async fn hash_timeout_releases_reader_before_return() {
+        let (reader, entered, release, dropped, reads) = gated_reader();
+        let job = tokio::spawn(verify_archive_reader(
+            reader,
+            1024,
+            Sha256::digest([0; 1024]).into(),
+            deadline_after(Duration::from_millis(20)).unwrap(),
+        ));
+        timeout(Duration::from_secs(2), entered)
+            .await
+            .unwrap()
+            .unwrap();
+        sleep(Duration::from_millis(60)).await;
+        let returned_while_reading = job.is_finished();
+        release.send(()).unwrap();
+        let result = timeout(Duration::from_secs(2), job).await.unwrap().unwrap();
+        timeout(Duration::from_secs(2), dropped)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            !returned_while_reading,
+            "hash verification returned before its reader was released"
+        );
+        assert!(matches!(
+            result,
+            Err(FixedExportClientError::ValidatorTimeout)
+        ));
+        assert_eq!(
+            reads.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "timed-out hash worker continued reading"
+        );
+    }
+
+    #[tokio::test]
+    async fn hash_verification_accepts_exact_metadata_and_rejects_mismatches() {
+        let bytes = vec![0x53; 1024];
+        let digest = Sha256::digest(&bytes).into();
+        assert!(
+            verify_archive_reader(
+                std::io::Cursor::new(bytes.clone()),
+                1024,
+                digest,
+                deadline_after(Duration::from_secs(1)).unwrap()
+            )
+            .await
+            .is_ok()
+        );
+        for (total, digest) in [(1023, digest), (1024, [0; 32])] {
+            assert!(matches!(
+                verify_archive_reader(
+                    std::io::Cursor::new(bytes.clone()),
+                    total,
+                    digest,
+                    deadline_after(Duration::from_secs(1)).unwrap()
+                )
+                .await,
+                Err(FixedExportClientError::MetadataMismatch)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn expired_shared_deadline_does_not_start_another_worker() {
+        let deadline = deadline_after(Duration::from_secs(1)).unwrap();
+        run_archive_work(
+            deadline,
+            FixedExportClientError::LocalVerificationFailure,
+            |_| Ok(()),
+        )
+        .await
+        .unwrap();
+        sleep_until(deadline).await;
+        let started = Arc::new(AtomicBool::new(false));
+        let worker_started = started.clone();
+        let result = run_archive_work(
+            deadline,
+            FixedExportClientError::LocalVerificationFailure,
+            move |_| {
+                worker_started.store(true, Ordering::Release);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(matches!(
+            result,
+            Err(FixedExportClientError::ValidatorTimeout)
+        ));
+        assert!(!started.load(Ordering::Acquire));
+    }
 
     /// Start the receive phase, stop polling it until its budget has expired,
     /// then queue a complete stream. Ready data must not override the budget.

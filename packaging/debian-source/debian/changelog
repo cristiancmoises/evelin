@@ -1,0 +1,7 @@
+evelin (4.5.0-1) UNRELEASED; urgency=medium
+
+  * Prepare project-owned source builds with four separate binary packages.
+  * Include PTY support, offline Cargo sources, service integration and tests.
+  * This local vendored profile is not a Debian archive submission.
+
+ -- SecurityOps <sac@securityops.co>  Sun, 06 Sep 2026 15:00:00 -0300

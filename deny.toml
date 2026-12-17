@@ -60,6 +60,7 @@ exceptions = [
     { name = "evelin-metrics", allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-platform", allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-record",  allow = ["AGPL-3.0-or-later"] },
+    { name = "evelin-linux",   allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-server",  allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-server-fuzz-helpers", allow = ["AGPL-3.0-or-later"] },
     { name = "evelin-session", allow = ["AGPL-3.0-or-later"] },

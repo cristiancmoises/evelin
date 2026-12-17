@@ -11,10 +11,12 @@ v1, escrita contra a versão de fio `0x01`).
 
 ## Layout do workspace
 
-O workspace Cargo tem 20 crates membros sob `crates/`:
+Esta página descreve a 4.5.0 em desenvolvimento (NÃO LANÇADA); a estável é 4.4.0.
+O workspace Cargo tem 21 crates membros sob `crates/`:
 
 | Crate | Papel |
 |---|---|
+| `evelin-linux` | Diagnóstico de TCP/AsyncWrite e status de implementação; não testa aplicação de sandbox nem disponibilidade de offload do kernel. |
 | `evelin-core` | Tipos e constantes centrais do protocolo (magic bytes, versões de protocolo, limites de frame, hashing de transcript, tipos de erro). Não possui operações criptográficas próprias. |
 | `evelin-crypto` | Primitivas criptográficas pós-quânticas: uma camada fina e opinativa sobre o RustCrypto — ML-KEM-1024 (FIPS 203), ML-DSA-87 (FIPS 204), ChaCha20-Poly1305 (RFC 8439), HKDF-SHA-512 (RFC 5869). |
 | `evelin-keys` | Armazenamento e carregamento de chaves: arquivos de chave de identidade, `authorized_keys`, `known_hosts`, encapsulamento por passphrase, correspondência de fingerprint em tempo constante. |
@@ -27,10 +29,10 @@ O workspace Cargo tem 20 crates membros sob `crates/`:
 | `evelin-ext` | Primitivas de fio puramente de dados para o bitfield de extensão v1.5+ e o texto puro do ticket de retomada de sessão. Sem I/O, sem cripto — separadas para que harnesses de fuzz e ferramentas de modelo formal possam depender delas sem puxar o `evelin-server`. |
 | `evelin-ticket` | Selagem/abertura de ticket de retomada de sessão: XChaCha20-Poly1305 sobre `evelin_ext::TicketPlaintext`, com descriptografia tolerante a rotação. |
 | `evelin-agent` | Daemon de agente: mantém chaves de identidade desbloqueadas em memória e assina sobre um socket Unix; expõe seu protocolo de fio como uma biblioteca. |
-| `evelin-server` | Binário do servidor. Também compila `evelin-keygen`, `evelin-keyscan`, `evelin-multisig-verify`, `evelin-sandbox-probe` e `evelin-seccomp-probe`. |
-| `evelin-client` | Binário do cliente: `exec`, `shell`, `cp`, `forward`, `reverse-forward`, `socks`, `pipe`, jump hosts, proxy-command, gerenciamento de `trust` / known-hosts. |
+| `evelin-server` | Binário do servidor. Também compila `evelin-keygen`, `evelin-keyscan`, `evelin-multisig-verify`, `evelin-sandbox-probe`, `evelin-seccomp-probe` e auxiliares Linux de exportação fixa. |
+| `evelin-client` | Binário do cliente: `exec`, `shell`, `cp`, `fixed-export`, `forward`, `reverse-forward`, `socks`, `pipe`, jump hosts, proxy-command, gerenciamento de `trust` / known-hosts. |
 | `evelin-metrics` | Exposição Prometheus: contadores atômicos, gauges e histogramas com um codificador de texto `/metrics`; sem dependência de biblioteca externa de métricas. |
-| `evelin-platform` | Camada de abstração de plataforma (sandboxing, IPC, operações file-beneath) — implementação Linux completa, esqueleto para Windows, stubs para macOS/BSD. |
+| `evelin-platform` | Camada de abstração de plataforma (sandboxing, IPC, operações file-beneath) — implementação Linux com limites por recurso, esqueleto Windows, stubs macOS/BSD. |
 | `evelin-hsm` | Backend HSM PKCS#11 para chaves de assinatura de release. |
 | `evelin-capi` | Wrapper de C ABI (`libevelin`); base para os SDKs de linguagem. |
 | `evelin-loom-tests` | Testes de intercalação baseados em Loom para primitivas de concorrência (compilados com `RUSTFLAGS='--cfg loom'`). |
@@ -142,17 +144,52 @@ implementado em `crates/evelin-server/src/main.rs`:
    janelas explícitas de controle de fluxo na especificação v1; a
    contrapressão é fornecida pelo mpsc limitado por canal entre o demux e o
    consumidor de cada canal, acumulando-se de volta no TCP.
+   No desenvolvimento da 4.5.0, `Mux::spawn` admite até 64 canais locais e do
+   par somados. Aberturas pendentes, canais estabelecidos e workers que drenam
+   Close ordenado mantêm seus slots de admissão. A admissão precede a alocação
+   de filas/workers; aberturas locais excedentes retornam `WouldBlock`, e
+   aberturas do par recebem `OPEN_FAIL` com código de motivo `4`. Esse código
+   também cobre recusas por taxa ou pela fila de aberturas de entrada; não
+   identifica exclusivamente o esgotamento da cota concorrente nem informa
+   falha de autenticação. O servidor seleciona sua cota por
+   `[limits].max_concurrent_channels`. O limite é local, sem negociação no
+   protocolo: aumentar o valor no servidor não aumenta o limite padrão de
+   64 canais do cliente. Chamadores explícitos do SDK podem escolher outra
+   cota finita com `Mux::spawn_with_channel_limit`.
+   Depois que o mux enfileira `OPEN_OK`, o par pode enviar os últimos bytes e
+   fechar o canal antes que a tarefa de aceitação volte a executar. O handle
+   retornado preserva esses bytes em `data_rx` e sinaliza o fechamento em
+   `closed_rx`. Os demais canais continuam disponíveis.
 7. **Tráfego de canais.** O servidor despacha cada abertura de entrada por tipo
-   de canal:
+   de canal. Antes de criar um handler, obtém um slot de um orçamento separado
+   com a mesma quantidade configurada de canais (padrão 64). Todos os handlers
+   de entrada e jobs reversos aceitos naquela conexão compartilham esse
+   orçamento; os buckets de taxa continuam separados da admissão concorrente.
    - `session` — `exec`, `pty-req`/`shell` (requer a feature de build
      `pty-shell` e a configuração `[shell]`), `window-change`, requisições de
      agent-forward; o servidor envia `exit-status` de volta.
    - `direct-tcpip` — encaminhamento de porta local (`-L`) e o salto interno do
-     ProxyJump; verificado por política contra `[forward] allow`.
+     ProxyJump; verificado por política contra `[forward] allow`. Close do par
+     cancela uma leitura upstream ociosa depois de drenar os dados do canal já
+     decodificados.
    - `forwarded-tcpip` — canais iniciados pelo servidor para encaminhamento
      reverso (`-R`); o cliente solicita o bind remoto via o canal de controle
      `reverse-forward@evelin.securityops.co`, verificado contra
-     `[reverse_forward] allow`.
+     `[reverse_forward] allow`. EOF ou Close nesse canal de controle libera o
+     listener e cancela jobs aceitos que ainda aguardam a conclusão da abertura
+     do canal. Cada socket aceito obtém um slot compartilhado de job antes de
+     criar sua tarefa e o mantém durante a abertura pendente e toda a ponte
+     estabelecida; sockets excedentes são descartados. O próprio handler de
+     controle também ocupa um slot. Após a transição de pendente para
+     estabelecida, uma ponte mantém seu tempo de vida independente e o
+     comportamento existente de half-close quando o listener termina.
+     Os handlers de dados reversos estabelecidos fecham seu canal em erros de
+     conexão local ou de E/S e no cancelamento após o início do polling. As
+     proteções de limpeza entram em vigor quando seus futures começam o
+     polling, não antes do primeiro poll. O helper de compatibilidade
+     `run_reverse_forward_server` possui orçamento de 64 jobs por controle;
+     o servidor usa `run_reverse_forward_server_with_budget` para compartilhar
+     a admissão.
    - `auth-agent@evelin.securityops.co` — canais iniciados pelo servidor para
      encaminhamento de agente, roteados pelo cliente até o socket de agente
      local.
@@ -160,6 +197,14 @@ implementado em `crates/evelin-server/src/main.rs`:
      requisição final de canal `sha256`; o servidor compara digests em tempo
      constante e efetiva via `rename(2)` ou deleta o arquivo parcial.
    Tipos de canal desconhecidos são rejeitados.
+
+Essas cotas limitam trabalho próprio do mux e jobs do servidor; não comprovam um
+limite de memória total para buffers retidos por chamadores arbitrários do SDK,
+nem um prazo limitado de encerramento para E/S ativa bloqueada. O campo legado
+`[limits].channel_window_bytes` é aceito, mas não utilizado pelo servidor, e não
+ajusta controle de fluxo ou tamanhos de fila. Veja os
+[exemplos de configuração](examples.md#limits-desenvolvimento-da-450) para
+padrões, intervalos aceitos e reversão de configuração.
 
 O lado do cliente espelha isso: ele valida suas configurações de protocolo,
 resolve o fingerprint esperado do servidor (pin de configuração ou
@@ -318,8 +363,59 @@ um produtor AF_UNIX local fixado. O receptor valida bytes e formato, sincroniza
 o inode parcial e troca confirmação de commit vinculada a um novo desafio
 antes de publicar sem substituição. Veja [exportações fixas](fixed-export.md).
 
-O encerramento do mux fecha receptores de canais e aberturas pendentes;
-aberturas canceladas são fechadas após respostas tardias. A limpeza da sessão
-gerencia seu grupo de processos PTY e listener/conexões de agente encaminhado,
-propagando o cancelamento do transporte a esses recursos. Essas mudanças de
-ciclo de vida também se aplicam às sessões comuns.
+## Cancelamento e integração nativa Linux (4.5.0 em desenvolvimento)
+
+O encerramento do mux fecha receptores e aberturas pendentes; aberturas canceladas
+fecham após respostas tardias. Cancelar send/flush de registros inutiliza o
+remetente e rejeita novas escritas; o transporte deve ser descartado. A proteção
+não fecha o socket por si só nem retoma um registro parcial. Fechar o shell remoto
+interrompe o encaminhamento assíncrono da entrada e restaura o terminal; o CLI
+pode sair mesmo se sua thread de leitura de stdin continuar bloqueada. No Linux, a limpeza
+usa pidfds para membros da sessão PTY, incluindo jobs em grupos de processos
+separados; não promete controlar descendentes arbitrários que criem outra sessão.
+A limpeza do agente encaminhado revoga conexões estabelecidas e o listener.
+
+O exec remoto separa comandos por espaços em branco e confere o `argv[0]` exato.
+Não interpreta aspas de shell; stdout e stderr compartilham o canal de saída.
+Os logs próprios do cliente usam o stderr local.
+
+O SDK Go serializa `Close` com as operações comuns e com `Cancel`. Um lock
+separado permite que `Cancel` interrompa `Run` mesmo quando `Close` já aguarda,
+e mantém o handle nativo vivo até o cancelamento retornar. `Close` continua
+aguardando uma operação não cancelada; ele não a cancela implicitamente. O teste
+controlado de vida útil usa a tag `evelin_lifetime_test`, que exclui seu observador
+nativo dos builds normais do SDK. No Linux com Go 1.25 e os headers e a biblioteca
+`libevelin` instalados e acessíveis por `CGO_CFLAGS` e `CGO_LDFLAGS`, execute em
+`sdk/go`:
+
+```sh
+go test -race -tags=evelin_lifetime_test ./evelin -run '^TestSessionCancelCloseLifetime$' -count=1 -timeout=20s
+```
+
+O teste verifica a posse do handle no wrapper com um observador C controlado;
+não testa o transporte Rust autenticado nem demonstra exploração nativa.
+
+O NIF Elixir também serializa as operações comuns de cada handle nativo, mas
+mantém o cancelamento e o fechamento em um lock separado. `cancel` alcança um
+`run` ativo; `session_close` o cancela e adia a liberação nativa até a operação
+de E/S dirty retornar. `client_close` torna o cliente indisponível imediatamente
+e também adia a liberação enquanto uma conexão está ativa. A leitura do
+fingerprint pode aguardar outra operação da sessão e por isso roda no scheduler
+de E/S dirty, não em um scheduler BEAM comum.
+
+O binding .NET mantém os ponteiros de cliente e sessão em `SafeHandle`. O runtime
+retém o handle correspondente durante cada chamada P/Invoke gerada, portanto um
+descarte gerenciado concorrente adia a liberação nativa até o retorno da chamada.
+O descarte da sessão primeiro solicita o cancelamento e depois fecha seu handle.
+O descarte continua idempotente, e o binding compila no alvo net8.0 declarado sem
+depender de tipos de sincronização mais recentes. A busca da biblioteca nativa usa
+caminhos seguros do sistema. Aplicativos que mantêm `libevelin` em outro local
+devem definir `EVELIN_LIB` com o caminho absoluto da biblioteca; caminhos relativos
+são rejeitados.
+
+O [pacote de fonte GNU Guix e serviço Shepherd opcional](../../packaging/guix/README.pt-BR.md)
+mantém identidades privadas fora do store e gera uma identidade ausente somente
+no primeiro início explícito do serviço. A verificação estrita de ancestrais do
+auxiliar de exportação fixa rejeita um `/gnu/store` típico gravável com modo 1775;
+a operação falha de forma fechada. Veja [integração Linux](linux-integration.md)
+para diagnóstico e recursos do kernel implementados ou reservados.

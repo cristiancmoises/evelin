@@ -2,7 +2,7 @@
 // hello.go — Go SDK hello-evelin example.
 //
 //	cd sdk/go/examples/hello && go build .
-//	./hello /tmp/e2e/keys/client.key 127.0.0.1 22000
+//	./hello /absolute/path/client.key /absolute/path/server-pins 127.0.0.1 22000
 package main
 
 import (
@@ -15,10 +15,15 @@ import (
 )
 
 func main() {
-	identity := arg(1, "/tmp/evelin/id")
-	host := arg(2, "127.0.0.1")
+	if len(os.Args) < 3 {
+		fmt.Fprintln(os.Stderr, "usage: hello <identity_path> <pin_list_path> [host] [port]")
+		os.Exit(2)
+	}
+	identity := os.Args[1]
+	knownHosts := os.Args[2]
+	host := arg(3, "127.0.0.1")
 	port := uint16(22000)
-	if p := arg(3, ""); p != "" {
+	if p := arg(4, ""); p != "" {
 		fmt.Sscanf(p, "%d", &port)
 	}
 
@@ -29,6 +34,8 @@ func main() {
 	c, err := evelin.NewClient(identity)
 	if err != nil { die(err) }
 	defer c.Close()
+	// Configure independently verified pins before any connection attempt.
+	if err := c.SetKnownHosts(knownHosts); err != nil { die(err) }
 
 	s, err := c.Connect(host, port, 10*time.Second)
 	if err != nil { die(err) }

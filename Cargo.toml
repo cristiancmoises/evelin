@@ -5,6 +5,7 @@ members = [
     "crates/evelin-crypto",
     "crates/evelin-handshake",
     "crates/evelin-record",
+    "crates/evelin-linux",
     "crates/evelin-config",
     "crates/evelin-keys",
     "crates/evelin-channel",
@@ -24,9 +25,9 @@ members = [
 ]
 
 [workspace.package]
-version = "4.4.0"
+version = "4.5.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.87"
 license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
 authors = ["SecurityOps <sac@securityops.co>"]
 repository = "https://git.securityops.co/cristiancmoises/evelin"
@@ -50,7 +51,7 @@ doc_overindented_list_items = "allow"
 [workspace.dependencies]
 # === Post-quantum primitives (NIST level 5) ===
 ml-kem = { version = "0.3", default-features = false, features = ["zeroize"] }
-ml-dsa = { version = "0.1.0-rc.9", default-features = false, features = ["rand_core"] }
+ml-dsa = { version = "0.1.0-rc.9", default-features = false, features = ["rand_core", "zeroize"] }
 
 # === Symmetric / hashing / KDF ===
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }

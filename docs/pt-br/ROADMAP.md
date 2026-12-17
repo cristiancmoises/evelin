@@ -8,14 +8,19 @@ Ele **não traz datas nem promessas de número de versão**. Cada item abaixo es
 
 ## Curto prazo
 
-### Verificar por máquina os modelos formais DECLARADOS
+### Resolver as falhas da verificação formal
 
-`verification/VERIFICATION_STATUS.md` é a única fonte da verdade para o status dos modelos formais. Ele registra 5 lemas Tamarin e 8 consultas ProVerif verificados por máquina na cerimônia v0.1, e os seguintes como **DECLARADO, não PROVADO** (escritos e válidos sintaticamente, mas nunca executados por um provador até a conclusão no CI deste repositório):
+Os dois modelos v2 verificam a aceitação pelo servidor ao receber o
+primeiro registro autenticado. O handshake mantém as três mensagens.
+Os testes distinguem o envio de Finish de sua aceitação pelo servidor.
 
-- 3 lemas Tamarin + 2 consultas ProVerif no modelo primário de handshake (sigilo futuro do ratchet, vinculação de agente, integridade de conteúdo do filecopy), adicionados na v0.2.1;
-- 4 lemas Tamarin + 3 consultas ProVerif modelando a negociação de capacidades v2 já entregue (`evelin-v2-negotiation.spthy`, `evelin-v2-negotiation.pv`), adicionados na v4.0.
+O Tamarin refutou as propriedades de sigilo da chave anterior à
+atualização e de integridade do conteúdo copiado. Antes da liberação, os
+dois resultados precisam ser confrontados com a implementação e com as
+hipóteses do modelo. As outras nove propriedades e o lema auxiliar foram
+verificados.
 
-O caminho já está nomeado no repositório: `verification/VERIFICATION_STATUS.md` designa `.forgejo/workflows/formal-models.yaml` (que existe na árvore) como "o local pretendido para transformar lemas DECLARADOS em PROVADOS", e o changelog afirma que a promoção "precisa que `tamarin-prover`/`proverif` sejam executados até a conclusão em uma cerimônia de release", com logs de execução referenciados e o teste de manifesto mantendo as contagens honestas. Até que isso aconteça, o projeto recusa a expressão "verificado formalmente" para essas propriedades.
+[Resultados e entradas dos modelos](../../verification/VERIFICATION_STATUS.pt-BR.md).
 
 ### Uma medição real de vazão em massa multi-core / dois hosts
 

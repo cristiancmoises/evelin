@@ -61,10 +61,12 @@ event ServerSent(sig_pk_t, sig_pk_t).         (* C, S *)
 
 (* === Queries ===
 
-   Secrecy queries use the satisfiability form:
+   Reachability queries use formulas such as:
        event(E) && attacker(k).
-   ProVerif RESULT "is false." means there is no trace where the
-   event fires and the attacker holds k — i.e., k is secret.
+   ProVerif reports the negation of a reachability formula: RESULT
+   "not (event(E) && attacker(k)) is true." means no such trace exists;
+   RESULT "... is false." means the formula is reachable. Interpret each
+   result according to its query, not by treating false as a successful proof.
 
    Authentication queries use the implication form:
        event(end) ==> event(begin).
@@ -72,12 +74,12 @@ event ServerSent(sig_pk_t, sig_pk_t).         (* C, S *)
 *)
 
 (* Q1a: secrecy of c2s key from the client's perspective.
-        Expected: RESULT is false.  *)
+        Expected: RESULT is true (the attacker reachability query is false).  *)
 query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
     event(ClientFinish(c, s, tx, k1, k2)) && attacker(k1).
 
 (* Q1b: secrecy of s2c key from the client's perspective.
-        Expected: RESULT is false.  *)
+        Expected: RESULT is true (the attacker reachability query is false).  *)
 query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
     event(ClientFinish(c, s, tx, k1, k2)) && attacker(k2).
 
@@ -104,12 +106,12 @@ query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
     inj-event(ServerAccept(c, s, tx, k1, k2)) ==> inj-event(ClientStart(c, s)).
 
 (* Q6: secrecy of c2s key from the server's perspective.
-        Expected: RESULT is false. *)
+        Expected: RESULT is true (the attacker reachability query is false). *)
 query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
     event(ServerAccept(c, s, tx, k1, k2)) && attacker(k1).
 
 (* Q7: secrecy of s2c key from the server's perspective.
-        Expected: RESULT is false. *)
+        Expected: RESULT is true (the attacker reachability query is false). *)
 query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
     event(ServerAccept(c, s, tx, k1, k2)) && attacker(k2).
 
@@ -117,7 +119,7 @@ query c: sig_pk_t, s: sig_pk_t, tx: bitstring, k1: bitstring, k2: bitstring;
         events fire for the same (c,s), they agree on k1.
         (This avoids conflating liveness — ServerAccept may not
         fire if FINISH is dropped — with key agreement.)
-        Expected: RESULT is false (no trace with different k1, k1p). *)
+        Expected: RESULT is true (the mismatch reachability query is false). *)
 query c: sig_pk_t, s: sig_pk_t, tx: bitstring,
       k1: bitstring, k2: bitstring,
       k1p: bitstring, k2p: bitstring;
@@ -126,7 +128,7 @@ query c: sig_pk_t, s: sig_pk_t, tx: bitstring,
       && (k1 <> k1p).
 
 (* Q8b: agreement on the s2c key.
-        Expected: RESULT is false. *)
+        Expected: RESULT is true (the mismatch reachability query is false). *)
 query c: sig_pk_t, s: sig_pk_t, tx: bitstring,
       k1: bitstring, k2: bitstring,
       k1p: bitstring, k2p: bitstring;

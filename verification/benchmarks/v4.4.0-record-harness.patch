@@ -1,0 +1,75 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -5,6 +5,7 @@
+     "crates/evelin-crypto",
+     "crates/evelin-handshake",
+     "crates/evelin-record",
++    "crates/evelin-linux",
+     "crates/evelin-config",
+     "crates/evelin-keys",
+     "crates/evelin-channel",
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -829,6 +829,20 @@
+  "tempfile",
+  "thiserror 2.0.18",
+  "zeroize",
++]
++
++[[package]]
++name = "evelin-linux"
++version = "4.4.0"
++dependencies = [
++ "clap",
++ "evelin-core",
++ "evelin-crypto",
++ "evelin-record",
++ "getrandom 0.4.3",
++ "serde",
++ "serde_json",
++ "tokio",
+ ]
+ 
+ [[package]]
+--- a/crates/evelin-linux/src/linux.rs
++++ b/crates/evelin-linux/src/linux.rs
+@@ -11,7 +11,7 @@
+ use clap::{Parser, Subcommand, ValueEnum};
+ use evelin_core::Direction;
+ use evelin_crypto::{Aead, AeadKey};
+-use evelin_record::{RecordReceiver, RecordSender, RecordWriteBackend};
++use evelin_record::{RecordReceiver, RecordSender};
+ use serde::Serialize;
+ use tokio::io::AsyncWrite;
+ use tokio::net::{TcpListener, TcpStream};
+@@ -68,15 +68,6 @@
+     Vectored,
+ }
+ 
+-impl From<Backend> for RecordWriteBackend {
+-    fn from(value: Backend) -> Self {
+-        match value {
+-            Backend::Buffered => Self::Buffered,
+-            Backend::Vectored => Self::Vectored,
+-        }
+-    }
+-}
+-
+ #[derive(Debug, Clone, Copy, Serialize)]
+ struct BenchConfig {
+     backend: Backend,
+@@ -283,12 +274,9 @@
+         },
+         outbound,
+     );
+-    sender.set_write_backend(config.backend.into());
++    if matches!(config.backend, Backend::Vectored) { return Err("4.4.0 has no vectored record backend".into()); }
+     sender.set_ratchet_threshold(RATCHET_BYTES);
+-    let effective_backend = match sender.effective_write_backend() {
+-        RecordWriteBackend::Buffered => "buffered",
+-        RecordWriteBackend::Vectored => "vectored",
+-    };
++    let effective_backend = "buffered";
+     let mut receiver = RecordReceiver::new(server, inbound);
+     receiver.set_ratchet_threshold(RATCHET_BYTES);
+     let mut readers = JoinSet::new();

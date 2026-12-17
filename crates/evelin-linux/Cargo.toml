@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+
+[package]
+name = "evelin-linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Stock Linux transport capabilities and bounded Evelin record benchmarks"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+evelin-core.workspace = true
+evelin-crypto.workspace = true
+evelin-record.workspace = true
+tokio.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json = "1.0"
+getrandom.workspace = true
+
+[package.metadata.deb]
+name = "evelin-linux"
+maintainer = "SecurityOps <sac@securityops.co>"
+copyright = "2026 SecurityOps. AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+license-file = ["../../LICENSE-AGPL-3.0", "0"]
+extended-description = "Stock Linux capability diagnostics and bounded loopback AEAD record benchmarks. No service, kernel module, or production configuration changes."
+depends = "$auto"
+section = "net"
+priority = "optional"
+assets = [
+  ["../../LICENSE-AGPL-3.0", "usr/share/doc/evelin-linux/LICENSE-AGPL-3.0", "644"],
+  ["../../LICENSE-COMMERCIAL", "usr/share/doc/evelin-linux/LICENSE-COMMERCIAL", "644"],
+  ["../../NOTICE", "usr/share/doc/evelin-linux/NOTICE", "644"],
+  ["../../INSTALL.md", "usr/share/doc/evelin-linux/INSTALL.md", "644"],
+  ["../../INSTALL.pt-BR.md", "usr/share/doc/evelin-linux/INSTALL.pt-BR.md", "644"],
+  ["../../packaging/release-notices/THIRD-PARTY-NOTICES.txt", "usr/share/doc/evelin-linux/THIRD-PARTY-NOTICES.txt", "644"],
+  ["../../packaging/release-notices/runtime/RUNTIME-NOTICES.txt", "usr/share/doc/evelin-linux/third-party-runtime/RUNTIME-NOTICES.txt", "644"],
+  ["../../packaging/release-notices/runtime/RUNTIME-NOTICES.json", "usr/share/doc/evelin-linux/third-party-runtime/RUNTIME-NOTICES.json", "644"],
+  ["target/release/evelin-linux", "usr/bin/", "755"],
+  ["README.md", "usr/share/doc/evelin-linux/README.md", "644"],
+  ["README.pt-BR.md", "usr/share/doc/evelin-linux/README.pt-BR.md", "644"],
+  ["../../man/evelin-linux.1", "usr/share/man/man1/evelin-linux.1", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "evelin-linux"
+license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+summary = "Evelin stock Linux diagnostics and record benchmarks"
+assets = [
+  { source = "LICENSE-AGPL-3.0", dest = "/usr/share/licenses/evelin-linux/LICENSE-AGPL-3.0", mode = "644", doc = true },
+  { source = "LICENSE-COMMERCIAL", dest = "/usr/share/licenses/evelin-linux/LICENSE-COMMERCIAL", mode = "644", doc = true },
+  { source = "NOTICE", dest = "/usr/share/licenses/evelin-linux/NOTICE", mode = "644", doc = true },
+  { source = "packaging/release-notices/THIRD-PARTY-NOTICES.txt", dest = "/usr/share/licenses/evelin-linux/THIRD-PARTY-NOTICES.txt", mode = "644", doc = true },
+  { source = "packaging/release-notices/runtime/RUNTIME-NOTICES.txt", dest = "/usr/share/licenses/evelin-linux/third-party-runtime/RUNTIME-NOTICES.txt", mode = "644", doc = true },
+  { source = "packaging/release-notices/runtime/RUNTIME-NOTICES.json", dest = "/usr/share/licenses/evelin-linux/third-party-runtime/RUNTIME-NOTICES.json", mode = "644", doc = true },
+  { source = "INSTALL.md", dest = "/usr/share/doc/evelin-linux/INSTALL.md", mode = "644", doc = true },
+  { source = "INSTALL.pt-BR.md", dest = "/usr/share/doc/evelin-linux/INSTALL.pt-BR.md", mode = "644", doc = true },
+  { source = "target/release/evelin-linux", dest = "/usr/bin/evelin-linux", mode = "755" },
+  { source = "crates/evelin-linux/README.md", dest = "/usr/share/doc/evelin-linux/README.md", mode = "644", doc = true },
+  { source = "crates/evelin-linux/README.pt-BR.md", dest = "/usr/share/doc/evelin-linux/README.pt-BR.md", mode = "644", doc = true },
+  { source = "packaging/rpm/generated-man/evelin-linux.1.gz", dest = "/usr/share/man/man1/evelin-linux.1.gz", mode = "644", doc = true },
+]
+
+[lints]
+workspace = true

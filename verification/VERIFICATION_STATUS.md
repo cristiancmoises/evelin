@@ -2,18 +2,21 @@
 
 # Formal Verification Status
 
+[Português brasileiro](VERIFICATION_STATUS.pt-BR.md)
+
 This file is the **single source of truth** for the state of
-Evelin's formal models. It is reconciled against the actual model
-files in `verification/tamarin/` and `verification/proverif/`, and
-its counts are checked by the test
-`formal_status_manifest_matches_model_files` (in `evelin-core`).
+Evelin's formal models. Its model inventory is reconciled against the
+actual files in `verification/tamarin/` and `verification/proverif/`;
+counts are checked by `formal_status_manifest_matches_model_files`
+(in `evelin-core`). That test does not run a prover or validate result
+records summarized here.
 
 **Honesty note (v3.5):** prior to v3.5 the top-level `README.md`
 claimed "Tamarin formal model: 5/5 lemmas verified" and "ProVerif
 formal model: 10/10 queries proved", and `verification/README.md`
 listed lemma/query names and counts that did not match the model
 files. Those claims were inaccurate on three axes: the **counts**
-were wrong (the primary Tamarin model has 8 lemmas, not 5), the
+were wrong (the primary Tamarin model then had 8 lemmas, not 5), the
 **names** were wrong (e.g. `mutual_authentication` /
 `session_key_secrecy` are not lemmas in the model; the actual
 names are `secret_session_key`, `agreement_server`,
@@ -28,12 +31,10 @@ status. No protocol or code behaviour changed in v3.5.
 - **PROVEN** — `tamarin-prover --prove` / `proverif` was run to
   completion on this lemma/query in a release CI ceremony and
   reported success. The run log is referenced.
-- **STATED** — the lemma/query is written and the model parses,
-  but it has **not** been machine-checked in this repository's CI
-  (often because a full run is 90+ min and is deferred, or because
-  no prover is available in the current build environment). A
-  STATED lemma is a claim about intended design, **not** a
-  verified property of the code.
+- **STATED** — the lemma/query is present in a model, but no complete
+  successful solver result is recorded for it. This label alone does not
+  establish that a current tool run parses or proves the model. A STATED
+  claim is about intended design, **not** a verified property of the code.
 - **ASPIRATIONAL-MODEL** — additionally, the lemma lives in a
   model that abstracts a protocol Evelin does **not** currently
   implement (e.g. a hybrid X25519 KEX, or on-wire extension
@@ -49,31 +50,107 @@ UF-CMA signature (`builtins: signing`). **No diffie-hellman / no
 X25519** — this model matches the shipped construction (single
 ML-KEM-1024 + single ML-DSA-87).
 
-| # | Lemma | Status | Notes |
-|---|---|---|---|
-| 1 | `exec` | PROVEN (v0.1 ceremony) | sanity: protocol completes |
-| 2 | `secret_session_key` | PROVEN (v0.1 ceremony) | key secret from network adversary |
-| 3 | `agreement_server` | PROVEN (v0.1 ceremony) | server agreement ⇒ client started |
-| 4 | `agreement_client` | PROVEN (v0.1 ceremony) | client agreement ⇒ server started |
-| 5 | `perfect_forward_secrecy` | PROVEN (v0.1 ceremony) | past keys survive LTK compromise |
-| 6 | `v02_ratchet_forward_secrecy` | **STATED** | added v0.2.1; not yet machine-checked |
-| 7 | `v02_agent_binding` | **STATED** | added v0.2.1; not yet machine-checked |
-| 8 | `v02_filecopy_content_integrity` | **STATED** | added v0.2.1; not yet machine-checked |
+**Primary Tamarin: 15 lemmas.** Tamarin verified nine of the eleven original
+protocol properties, the auxiliary key-origin lemma, and all three
+additional lemmas for peers that complete the same handshake. The ratchet
+forward-secrecy and file-copy content-integrity properties were falsified.
 
-**Primary Tamarin: 8 lemmas total — 5 PROVEN, 3 STATED.**
+| Lemma | What the candidate model asks |
+|---|---|
+| `exec` | Can distinct peers finish the same session without an identity compromise? |
+| `secret_session_key` | Does the derived session root stay secret under the stated identity-compromise assumptions? |
+| `agreement_server`, `agreement_client` | Does completion imply the peer started under the corresponding compromise assumptions? |
+| `perfect_forward_secrecy` | Does the root remain secret after later identity compromise under the lemma's assumptions? |
+| `v02_ratchet_forward_secrecy` | Assuming the previous key was never disclosed, does it remain unknown even if the next key is disclosed? |
+| `v02_agent_binding` | Did the client previously finish the session to which the accepted agent channel is bound? |
+| `v02_filecopy_content_integrity` | When both sender and receiver report a digest for the same transfer, do the digests match? |
+| `v02_ratchet_exec`, `v02_agent_exec`, `v02_filecopy_exec` | Can each operation reach the events required by its security claim? |
+
+The candidate distinguishes sending Finish, verifying it and receiving the
+first authenticated server record. The directional keys use a transcript
+that includes the client signature. The secrecy lemmas about the root cover
+the modeled extraction step. The ratchet covers one sending-key update per
+direction. Timing, receiver synchronization and physical erasure are outside
+its scope. The agent rules model opening and accepting one reverse channel.
+The upload rules cover one successful digest check. Neither operation models
+OS I/O.
+
+On 2026-11-24 UTC, Tamarin 1.10.0 completed the primary theory with
+Maude 3.1 and 3.2. It returned `falsified` for
+`v02_ratchet_forward_secrecy` and `v02_filecopy_content_integrity`.
+These are release blockers in the symbolic model. The runs do not
+establish the behavior of the Rust binaries in either case.
+
+The two diagnostic claims require distinct peers that both finish with the
+same session root. In `matched_ratchet_previous_key`, the previous sending
+key stays unknown if it was never directly disclosed. The checks cover both
+directions and permit disclosure of the next sending key.
+`matched_upload_digest` verifies agreement on the digest of the modeled
+upload when its initial client-to-server key was undisclosed up to receipt.
+`matched_server_ratchet_exec` shows the server-side key update is reachable
+under the same conditions as the existing client-side control. Filesystem
+writes and physical key erasure are outside the model.
+
+Earlier full runs ended before a summary. The auxiliary lemma
+`current_epoch_origin` establishes that disclosure of the current key is
+preceded by its creation for the same party, session root and direction.
+Tamarin also checked the auxiliary lemma independently. The annotations
+leave the eleven prior formulas and all protocol transitions intact.
+[Earlier individual measurements](tamarin/primary-lemmas-4.5.0-development.tsv).
+
+With Maude 3.1 and 3.2, Tamarin 1.10.0 verified all six v2 lemmas and
+reported successful wellformedness checks. Maude 3.2 produced a tool
+version warning. The first authenticated server record requires an earlier
+verification of Finish with the same client, server, offers and server
+traffic key, subject to the stated prior identity-compromise exceptions.
+Honest executions also cover an undelivered Finish and a silent server.
+[Results and input hashes](tamarin/results-4.5.0-development.tsv).
 
 ## Primary handshake model — `verification/proverif/evelin.pv`
 
-Same protocol, ProVerif formulation. KEM as abstract CCA KEM with
-`kem_decap(kem_encap(m,ek),dk)=m`; signatures = ProVerif builtin;
-KDF = one-way function.
+This model declares 10 queries: Q1a, Q1b, Q2, Q3, Q4, Q5, Q6, Q7, Q8a and
+Q8b. Q1a/Q1b query attacker knowledge of the c2s/s2c key at client completion;
+Q2/Q3 check non-injective event correspondences; Q4/Q5 check their injective
+forms; Q6/Q7 query attacker knowledge of the two keys at server acceptance;
+Q8a/Q8b check for a c2s/s2c key mismatch when both endpoint events occur.
 
-| # | Query | Status |
-|---|---|---|
-| 1–8 | session-key secrecy (both views), s2c/c2s auth (non-injective), injective server/client auth, same-key agreement | PROVEN (v0.1 ceremony) |
-| 9–10 | v0.2 deltas (ratchet pre-key secrecy, agent-binding) appended to the model | **STATED** (new-channel modeling deferred per `runs/v0.2.1-formal-status.md`) |
+The trailing comment in the source describes ratchet secrecy, agent binding
+and file-copy integrity as future ProVerif modeling targets. The current file
+contains no corresponding `query` declarations. They are not part of its
+10-query inventory or the results below.
 
-**Primary ProVerif: 10 queries total — 8 PROVEN, 2 STATED.**
+Historical evidence: the first eight queries were machine-checked in the
+v0.1 ceremony. Candidate evidence: on 2026-11-24 UTC, ProVerif 2.05 returned
+`true` for all 10 queries in the v4.5.0 candidate primary model. This is a
+machine-checked result for that symbolic model and candidate input; it does
+not verify the Rust implementation or amount to an independent audit.
+
+| Query | Historical / candidate status |
+|---|---|
+| Q1a, Q1b, Q2–Q7 | **PROVEN (v0.1 ceremony)**; also returned `true` in the v4.5.0 candidate run |
+| Q8a–Q8b | Returned `true` in the v4.5.0 candidate run on 2026-11-24 UTC with ProVerif 2.05 |
+
+**Primary ProVerif: 10 queries.**
+
+ProVerif 2.05 returned `true` for all ten primary queries and all four v2
+queries. The ProVerif runner exited 0. The result table records its hash,
+both model hashes and the verdicts in declaration order.
+[ProVerif results](proverif/results-4.5.0-development.tsv).
+
+## v2 negotiation model — ProVerif result
+
+Q1 checks what the client knows after verifying the server's signed hello.
+The signer, both capability offers and the partial transcript match a prior
+server signature. Q2 checks the client's offer at server acceptance. Q3
+checks secrecy of the application message under ideal encryption. Q4
+requires a distinct server verification of Finish for each client's first
+authenticated server record, with the same transcript binding and offers.
+
+In earlier runs Q1 asked whether preparing Finish implied that the server
+had already accepted. ProVerif returned `false`. The control in
+`scripts/tests/test_proverif_cipher.py` still requires that claim to fail.
+It also checks progress when Finish is undelivered, the server is silent,
+or a reply arrives. Offers can vary or repeat between sessions.
 
 ## Extension models — REMOVED in v3.8
 
@@ -99,15 +176,19 @@ is implemented in a future protocol version, new models that match
 that code should be added then — not carried ahead of it. The
 `formal_status` test asserts these files stay absent.
 
-## v2 capability-negotiation models — added in v4.0 (STATED)
+## v2 capability-negotiation models — added in v4.0
+
+At introduction in v4.0, v2 negotiation: 4 Tamarin lemmas + 3 ProVerif
+queries, all STATED. This is historical status; the latest ProVerif candidate
+and Tamarin results are recorded above.
 
 v4.0 introduces an **opt-in protocol v2** that negotiates a
 transcript-bound capability block (shipped and live over the socket
 in `v4.0.0-dev.2 .. dev.4`; the binaries offer/accept it when
 configured with `max_protocol_version = 2`). Two models describe it:
 
-- `verification/tamarin/evelin-v2-negotiation.spthy` (4 lemmas)
-- `verification/proverif/evelin-v2-negotiation.pv` (3 queries)
+- `verification/tamarin/evelin-v2-negotiation.spthy` (6 lemmas)
+- `verification/proverif/evelin-v2-negotiation.pv` (4 queries in 4.5.0 development)
 
 **These are NOT the deleted aspirational models.** The crucial
 difference from the v3.8-removed files: those modeled a protocol the
@@ -122,56 +203,50 @@ the v3.8 note set for adding new models ("if transcript-bound
 extension negotiation is implemented in a future protocol version,
 new models that match that code should be added then").
 
-**They are STATED, not PROVEN.** No prover binary is available in
-this build environment, so neither model has been machine-checked
-here. The lemmas/queries are written to parse and to match the
-implementation, but a STATED claim is about intended design, not a
-verified property. **Do not describe v2 as "formally verified"**
-until a release ceremony runs the provers to completion and the run
-logs are referenced here.
+The original seven v2 properties were STATED at introduction. The current
+model distinguishes preparing Finish from confirming peer acceptance. The
+Tamarin server can send its first application record only after verifying
+Finish. The client can confirm only after authenticating that record.
 
-| Model | Lemma / query | Status |
+| Model | Lemma / query | v4.5.0 development result |
 |---|---|---|
-| tamarin v2 | `v2_exec` | **STATED** |
-| tamarin v2 | `v2_caps_agreement` (downgrade resistance) | **STATED** |
-| tamarin v2 | `v2_server_sees_client_caps` | **STATED** |
-| tamarin v2 | `v2_key_binds_caps` | **STATED** |
-| proverif v2 | `ClientAccepted ⇒ ServerAccepted` (downgrade) | **STATED** |
-| proverif v2 | `ServerAccepted ⇒ ClientOffered` | **STATED** |
-| proverif v2 | `attacker(secretMsg)` (secrecy carries over) | **STATED** |
+| Tamarin | `v2_exec` | `verified` |
+| Tamarin | `v2_caps_agreement` | `verified` |
+| Tamarin | `v2_server_sees_client_caps` | `verified` |
+| Tamarin | `v2_key_binds_caps` | `verified` |
+| Tamarin | `v2_undelivered_finish` | `verified` |
+| Tamarin | `v2_silent_server` | `verified` |
+| ProVerif | Signed hello authenticates both offers and the pinned signer (Q1) | `true` |
+| ProVerif | `ServerAccepted ⇒ ClientOffered` (Q2) | `true` |
+| ProVerif | `attacker(secretMsg)` (Q3, negated reachability) | `true` |
+| ProVerif | One distinct `VerifiedFinish` per `FirstServerRecord` for the same transcript and offers (Q4) | `true` |
 
-**v2 negotiation: 4 Tamarin lemmas + 3 ProVerif queries, all
-STATED.** The symbolic downgrade-resistance property
-(`v2_caps_agreement`) is the formal analogue of the executable
-downgrade/tamper tests; both are evidence, neither is a substitute
-for a machine-checked proof, and this file says so.
+The Rust CLI reports sending Finish once the write and flush complete. If
+the server closes before reading Finish, the first channel open fails and
+the client reports no peer confirmation. If the server verifies Finish and
+replies, the client reports confirmation once. Both cases ran with protocol
+v1 and v2. The symbolic models treat capability offers as opaque. Rust
+computes the negotiated settings from the decoded fields.
 
-## Honest one-line summary
+[Tamarin results](tamarin/results-4.5.0-development.tsv) ·
+[ProVerif results](proverif/results-4.5.0-development.tsv).
 
-> **Primary handshake (the shipping single-ML-KEM-1024 +
-> single-ML-DSA-87 protocol): 5 Tamarin lemmas and 8 ProVerif
-> queries machine-checked in the v0.1 ceremony; 3 Tamarin lemmas
-> and 2 ProVerif queries added since are STATED-but-unproven. The
-> opt-in v2 capability negotiation (v4.0) adds 4 Tamarin lemmas and
-> 3 ProVerif queries, all STATED-but-unproven, in models that DO
-> match shipping code (unlike the aspirational extension models
-> removed in v3.8).**
+## Remaining verification work
 
-Do not summarize this as "fully formally verified." The honest
-phrasing is: *"core handshake secrecy, authentication, and forward
-secrecy are machine-checked (5 Tamarin lemmas / 8 ProVerif
-queries); the ratchet/agent/filecopy lemmas are stated but not yet
-machine-checked."*
+The complete primary Tamarin run now gives a verdict for every property.
+The two falsified properties above keep the release check closed. The
+ten primary ProVerif queries and the two v2 negotiation models passed
+their respective checks. The ProVerif primary model omits ratchet,
+agent-binding and file-copy properties.
 
 ## How to actually run the proofs
 
 ```bash
 # Tamarin (≥ 1.10):
-cd verification/tamarin
-tamarin-prover --prove evelin.spthy 2>&1 | tee ../runs/tamarin-$(date +%F).log
+bash scripts/run-formal-models.sh tamarin
 
-# ProVerif (≥ 2.05):
-proverif verification/proverif/evelin.pv 2>&1 | tee verification/runs/proverif-$(date +%F).log
+# ProVerif (≥ 2.05), both primary and v2 models:
+bash scripts/run-formal-models.sh proverif
 ```
 
 The `.forgejo/workflows/formal-models.yaml` CI job installs both

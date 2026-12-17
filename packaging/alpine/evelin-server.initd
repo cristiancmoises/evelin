@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+description="Evelin post-quantum remote access server"
+: "${cfgfile:=/etc/evelin/server.toml}"
+: "${command_user:=evelin:evelin}"
+: "${output_log:=/var/log/evelin-console.log}"
+: "${error_log:=$output_log}"
+command="/usr/sbin/evelin-server"
+command_args="--config \"$cfgfile\""
+directory="/var/lib/evelin"
+supervisor="supervise-daemon"
+pidfile="/run/$RC_SVCNAME.pid"
+required_files="$cfgfile"
+umask="0077"
+respawn_delay=5
+respawn_max=5
+respawn_period=60
+
+depend() {
+	need net
+}
+
+start_pre() {
+	# Validate as the service account; never generate an identity here.
+	start-stop-daemon --start --user "$command_user" \
+		--exec "$command" -- --config "$cfgfile" --check || return $?
+	checkpath --file --mode 0640 --owner "$command_user" \
+		"$output_log" "$error_log"
+}

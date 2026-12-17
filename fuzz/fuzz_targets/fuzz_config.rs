@@ -2,8 +2,8 @@
 //! Fuzz target: TOML config parser must never panic on
 //! arbitrary input; it must return Err on malformed TOML.
 #![no_main]
+use evelin_config::{ClientConfig, ServerConfig};
 use libfuzzer_sys::fuzz_target;
-use evelin_config::{ServerConfig, ClientConfig};
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(s) = std::str::from_utf8(data) {

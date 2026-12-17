@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Provision configuration, authorization and a unique identity before starting.
+# cfgfile="/etc/evelin/server.toml"
+# command_user="evelin:evelin"
+# Console output is separate from the optional dedicated audit directory.
+# output_log="/var/log/evelin-console.log"
+# error_log="$output_log"

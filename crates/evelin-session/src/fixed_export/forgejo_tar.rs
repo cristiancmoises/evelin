@@ -19,6 +19,12 @@ use super::forgejo_policy::{
 
 const BLOCK_LEN: usize = 512;
 const MAX_PAX_BYTES: u64 = 1024 * 1024;
+// Bound owned path storage independently of payload/member limits. A deep pax
+// path can otherwise retain a separate allocation for every ancestor prefix.
+// Count both maps and symlink targets, including copies held in both maps.
+// The count bounds collection overhead; bytes bound the owned key contents.
+const MAX_NAMESPACE_KEYS: usize = 500_000;
+const MAX_NAMESPACE_KEY_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ForgejoTarLimits {
@@ -119,6 +125,30 @@ struct PaxOverrides {
     size: Option<u64>,
 }
 
+#[derive(Debug, Default)]
+struct NamespaceBudget {
+    keys: usize,
+    key_bytes: usize,
+}
+
+impl NamespaceBudget {
+    fn retain(&mut self, key: &[u8]) -> Result<(), ForgejoTarError> {
+        let keys = self
+            .keys
+            .checked_add(1)
+            .filter(|total| *total <= MAX_NAMESPACE_KEYS)
+            .ok_or(ForgejoTarError::MemberLimit)?;
+        let key_bytes = self
+            .key_bytes
+            .checked_add(key.len())
+            .filter(|total| *total <= MAX_NAMESPACE_KEY_BYTES)
+            .ok_or(ForgejoTarError::ByteLimit)?;
+        self.keys = keys;
+        self.key_bytes = key_bytes;
+        Ok(())
+    }
+}
+
 /// Validate exactly one complete fixed Forgejo pax archive.
 pub fn validate_forgejo_tar<R: Read>(
     reader: &mut R,
@@ -134,6 +164,7 @@ pub fn validate_forgejo_tar<R: Read>(
 
     let mut seen = HashMap::<Vec<u8>, EntryKind>::new();
     let mut required_directories = HashSet::<Vec<u8>>::new();
+    let mut namespace_budget = NamespaceBudget::default();
     let mut pending_pax: Option<PaxOverrides> = None;
     let mut members = 0u64;
     let mut physical_headers = 0u64;
@@ -218,11 +249,19 @@ pub fn validate_forgejo_tar<R: Read>(
 
         match kind {
             EntryKind::Symlink => {
-                symlink_targets.push(resolve_symlink_target(&path, &link_path)?);
+                let target = resolve_symlink_target(&path, &link_path)?;
+                namespace_budget.retain(&target)?;
+                symlink_targets.push(target);
             }
             EntryKind::Regular | EntryKind::Directory => {}
         }
-        register_path(&path, kind, &mut seen, &mut required_directories)?;
+        register_path(
+            &path,
+            kind,
+            &mut seen,
+            &mut required_directories,
+            &mut namespace_budget,
+        )?;
 
         if kind == EntryKind::Regular {
             if size > limits.max_single_file_bytes {
@@ -569,6 +608,7 @@ fn register_path(
     kind: EntryKind,
     seen: &mut HashMap<Vec<u8>, EntryKind>,
     required_directories: &mut HashSet<Vec<u8>>,
+    namespace_budget: &mut NamespaceBudget,
 ) -> Result<(), ForgejoTarError> {
     if seen.contains_key(path) {
         return Err(ForgejoTarError::DuplicatePath);
@@ -587,8 +627,55 @@ fn register_path(
         {
             return Err(ForgejoTarError::PathTypeCollision);
         }
-        required_directories.insert(parent.to_vec());
+        if !required_directories.contains(parent) {
+            namespace_budget.retain(parent)?;
+            required_directories.insert(parent.to_vec());
+        }
     }
+    namespace_budget.retain(path)?;
     seen.insert(path.to_vec(), kind);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn namespace_budget_accepts_the_exact_key_count_and_rejects_another() {
+        let mut budget = NamespaceBudget::default();
+        for _ in 0..MAX_NAMESPACE_KEYS {
+            budget.retain(b"a").unwrap();
+        }
+        assert!(matches!(
+            budget.retain(b"a"),
+            Err(ForgejoTarError::MemberLimit)
+        ));
+        assert_eq!(budget.keys, MAX_NAMESPACE_KEYS);
+        assert_eq!(budget.key_bytes, MAX_NAMESPACE_KEYS);
+    }
+
+    #[test]
+    fn namespace_budget_accepts_the_exact_byte_limit_and_rejects_another() {
+        let key = [b'a'; MAX_ARCHIVE_PATH_BYTES];
+        let mut budget = NamespaceBudget::default();
+        for _ in 0..MAX_NAMESPACE_KEY_BYTES / key.len() {
+            budget.retain(&key).unwrap();
+        }
+        assert!(matches!(
+            budget.retain(b"a"),
+            Err(ForgejoTarError::ByteLimit)
+        ));
+        assert_eq!(budget.keys, MAX_NAMESPACE_KEY_BYTES / key.len());
+        assert_eq!(budget.key_bytes, MAX_NAMESPACE_KEY_BYTES);
+    }
+
+    #[test]
+    fn namespace_budget_counts_each_retained_copy() {
+        let mut budget = NamespaceBudget::default();
+        budget.retain(b"data").unwrap();
+        budget.retain(b"data").unwrap();
+        assert_eq!(budget.keys, 2);
+        assert_eq!(budget.key_bytes, 8);
+    }
 }

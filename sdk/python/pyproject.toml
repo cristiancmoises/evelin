@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 name = "evelin"
 version = "1.6.0"
 description = "Python SDK for the evelin post-quantum secure communication protocol"
-readme = "README.md"
+readme = "docs/index.rst"
 requires-python = ">=3.9"
 license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
 authors = [{ name = "SecurityOps", email = "sac@securityops.co" }]
@@ -23,8 +23,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://securityops.co/evelin"
-Repository = "https://github.com/cristiancmoises/evelin"
+Homepage = "https://evelin.securityops.co/"
+Repository = "https://git.securityops.co/cristiancmoises/evelin"
 Issues = "mailto:sac@securityops.co"
 
 [tool.setuptools]

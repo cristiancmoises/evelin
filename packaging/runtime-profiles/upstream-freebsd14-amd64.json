@@ -1,0 +1,1977 @@
+{
+  "compiler": {
+    "commit": "254b59607d4417e9dffbc307138ae5c86280fe4c",
+    "version": "1.93.0"
+  },
+  "files": [
+    {
+      "path": "rust-std-registry/addr2line-0.25.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "6c371cb14bed07740324acb5b126bd58cf87771be72d4d88366b000f138b8001",
+      "source_id": "std-crate-addr2line-0.25.1"
+    },
+    {
+      "path": "rust-std-registry/addr2line-0.25.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "1ce22b0b31c6bd077501c96cd568a95ee894042d651b0db9245a2f4395d12872",
+      "source_id": "std-crate-addr2line-0.25.1"
+    },
+    {
+      "path": "rust-std-registry/addr2line-0.25.1/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-addr2line-0.25.1"
+    },
+    {
+      "path": "rust-std-registry/addr2line-0.25.1/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "e99d88d232bf57d70f0fb87f6b496d44b6653f99f8a63d250a54c61ea4bcde40",
+      "source_id": "std-crate-addr2line-0.25.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "8f30dbd092f3acc475b9d339736cd7b64c6489bc47cd234a7f2232fc52e2d490",
+      "source_id": "std-crate-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "077df9094ac86443a4d05305f74782bd237c1f15fa39640463e4c62e9e4a310a",
+      "source_id": "std-crate-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/LICENSE-0BSD",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17",
+      "source_id": "std-crate-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb",
+      "source_id": "std-crate-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/adler2-2.0.1/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "source_id": "std-crate-adler2-2.0.1"
+    },
+    {
+      "path": "rust-std-registry/cc-1.2.0/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "50debe1b2fc050e8b305bdd514509d98cdbc59e96e5f10888df4b6fca19d3a75",
+      "source_id": "std-crate-cc-1.2.0"
+    },
+    {
+      "path": "rust-std-registry/cc-1.2.0/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0aff9dc74ddbe3bfe89ad9698212a6a18d6124b9593780aad25e277d28e9a71f",
+      "source_id": "std-crate-cc-1.2.0"
+    },
+    {
+      "path": "rust-std-registry/cc-1.2.0/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-cc-1.2.0"
+    },
+    {
+      "path": "rust-std-registry/cc-1.2.0/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+      "source_id": "std-crate-cc-1.2.0"
+    },
+    {
+      "path": "rust-std-registry/cfg-if-1.0.4/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "281d508beb1fe3927cf03d3f2f8c9a5117b1e4fe97ae21b9026cf318e8c35273",
+      "source_id": "std-crate-cfg-if-1.0.4"
+    },
+    {
+      "path": "rust-std-registry/cfg-if-1.0.4/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "5a17ee17da78f5179373b8324a1180e71efe2bcf3e3c9ca18c1bdb1e3faa9792",
+      "source_id": "std-crate-cfg-if-1.0.4"
+    },
+    {
+      "path": "rust-std-registry/cfg-if-1.0.4/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-cfg-if-1.0.4"
+    },
+    {
+      "path": "rust-std-registry/cfg-if-1.0.4/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+      "source_id": "std-crate-cfg-if-1.0.4"
+    },
+    {
+      "path": "rust-std-registry/dlmalloc-0.2.11/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "20a8cb09c46b5229cac573ab25be3b3fc25b68014b59759a48157dc0ecffdf93",
+      "source_id": "std-crate-dlmalloc-0.2.11"
+    },
+    {
+      "path": "rust-std-registry/dlmalloc-0.2.11/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "441ca60ad69fa1dddc7ff3d571c924c19860aeecd279cae11fbe55f12f25e379",
+      "source_id": "std-crate-dlmalloc-0.2.11"
+    },
+    {
+      "path": "rust-std-registry/dlmalloc-0.2.11/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-dlmalloc-0.2.11"
+    },
+    {
+      "path": "rust-std-registry/dlmalloc-0.2.11/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+      "source_id": "std-crate-dlmalloc-0.2.11"
+    },
+    {
+      "path": "rust-std-registry/foldhash-0.2.0/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0a76cc29da1c33f4bdb505f5828ecdc20859c4cb9faa402e000f5f10511a27cc",
+      "source_id": "std-crate-foldhash-0.2.0"
+    },
+    {
+      "path": "rust-std-registry/foldhash-0.2.0/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "04350078f390441844a35994ad83f2873b685a023c433ecb14eda200a5cb2f90",
+      "source_id": "std-crate-foldhash-0.2.0"
+    },
+    {
+      "path": "rust-std-registry/foldhash-0.2.0/LICENSE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744",
+      "source_id": "std-crate-foldhash-0.2.0"
+    },
+    {
+      "path": "rust-std-registry/fortanix-sgx-abi-0.6.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "e301ec4af1903e47fcc50ae43490ea5c9ea7575aa5270af16de54614877c9f3a",
+      "source_id": "std-crate-fortanix-sgx-abi-0.6.1"
+    },
+    {
+      "path": "rust-std-registry/fortanix-sgx-abi-0.6.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "ccf7195e598deedbf26b1cf667d16b3fd5b6c79e6517d21df2a4b452e656e61e",
+      "source_id": "std-crate-fortanix-sgx-abi-0.6.1"
+    },
+    {
+      "path": "rust-std-registry/fortanix-sgx-abi-0.6.1/upstream-LICENSE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+      "source_id": "std-crate-fortanix-sgx-abi-0.6.1-supplement-LICENSE"
+    },
+    {
+      "path": "rust-std-registry/getopts-0.2.24/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "819c8d7b776a6e79b08f87eef61cb1dd8b21bd6e65d56a312c5881abfd0df3dc",
+      "source_id": "std-crate-getopts-0.2.24"
+    },
+    {
+      "path": "rust-std-registry/getopts-0.2.24/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "1915fa8aa7e1680e11fe5b239b22a456055c6d144fa88683442b123b1caaf11b",
+      "source_id": "std-crate-getopts-0.2.24"
+    },
+    {
+      "path": "rust-std-registry/getopts-0.2.24/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-getopts-0.2.24"
+    },
+    {
+      "path": "rust-std-registry/getopts-0.2.24/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+      "source_id": "std-crate-getopts-0.2.24"
+    },
+    {
+      "path": "rust-std-registry/gimli-0.32.3/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "2b0d60ffc8705bf1de535e36ffa090511284747388d84056d5d96a5acbb0704a",
+      "source_id": "std-crate-gimli-0.32.3"
+    },
+    {
+      "path": "rust-std-registry/gimli-0.32.3/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "96b821d1b85daa2afbbdd21c1260dbbc5dce9ee72e53eff1a8bfc11ee12c8a01",
+      "source_id": "std-crate-gimli-0.32.3"
+    },
+    {
+      "path": "rust-std-registry/gimli-0.32.3/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-gimli-0.32.3"
+    },
+    {
+      "path": "rust-std-registry/gimli-0.32.3/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0",
+      "source_id": "std-crate-gimli-0.32.3"
+    },
+    {
+      "path": "rust-std-registry/hashbrown-0.16.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "e5cbc66eeb71d7544bcbbda22065478c5ea270dd620fbcc6d9757e7b18485d47",
+      "source_id": "std-crate-hashbrown-0.16.1"
+    },
+    {
+      "path": "rust-std-registry/hashbrown-0.16.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "9857fae8d6eb9d18862af1bc701664e84ba51d27bf9697c85485e68934b0bbf5",
+      "source_id": "std-crate-hashbrown-0.16.1"
+    },
+    {
+      "path": "rust-std-registry/hashbrown-0.16.1/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-hashbrown-0.16.1"
+    },
+    {
+      "path": "rust-std-registry/hashbrown-0.16.1/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2",
+      "source_id": "std-crate-hashbrown-0.16.1"
+    },
+    {
+      "path": "rust-std-registry/hermit-abi-0.5.2/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "590188deba2a4c4fe92257a0f0ae057f0881514e3e9065c41d1c8f539f947b69",
+      "source_id": "std-crate-hermit-abi-0.5.2"
+    },
+    {
+      "path": "rust-std-registry/hermit-abi-0.5.2/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "f1eb6ad913cd8b5d2c4ca274960966089ac27fa8451d08907f490be45360b2c7",
+      "source_id": "std-crate-hermit-abi-0.5.2"
+    },
+    {
+      "path": "rust-std-registry/hermit-abi-0.5.2/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-hermit-abi-0.5.2"
+    },
+    {
+      "path": "rust-std-registry/hermit-abi-0.5.2/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "source_id": "std-crate-hermit-abi-0.5.2"
+    },
+    {
+      "path": "rust-std-registry/libc-0.2.177/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "cbae2079ed7be2e12c340f4284e8987e7f532beb59aa6fcee2b7755b99c23fc7",
+      "source_id": "std-crate-libc-0.2.177"
+    },
+    {
+      "path": "rust-std-registry/libc-0.2.177/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "1b4281b7d5468656703919278b880ed3a9f025a27fbadb7d9bd7d14940702b46",
+      "source_id": "std-crate-libc-0.2.177"
+    },
+    {
+      "path": "rust-std-registry/libc-0.2.177/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "source_id": "std-crate-libc-0.2.177"
+    },
+    {
+      "path": "rust-std-registry/libc-0.2.177/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a8d47ff51ca256f56a8932dba07660672dbfe3004257ca8de708aac1415937a1",
+      "source_id": "std-crate-libc-0.2.177"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/COPYING",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+      "source_id": "std-crate-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "5750ca97e8b2643f2ba1d7e98f54dcf54518c0176899e547876a59eb736198a5",
+      "source_id": "std-crate-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "b919c7322ecc6da819546cb677da938730e5df32fdfe9ef5d7c2dc54cc768526",
+      "source_id": "std-crate-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+      "source_id": "std-crate-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/memchr-2.7.6/UNLICENSE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+      "source_id": "std-crate-memchr-2.7.6"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "f0d2683434f1c0d3cd9b8080031e82aa5089c9be1779cc5101e065883258d77d",
+      "source_id": "std-crate-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "cd14ac8745b43145dab0cbbfa9e425f4778eb30d521a71d6c535fdcd9f00d3ca",
+      "source_id": "std-crate-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/LICENSE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b",
+      "source_id": "std-crate-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/LICENSE-APACHE.md",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "source_id": "std-crate-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/LICENSE-MIT.md",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d",
+      "source_id": "std-crate-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/miniz_oxide-0.8.9/LICENSE-ZLIB.md",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39",
+      "source_id": "std-crate-miniz_oxide-0.8.9"
+    },
+    {
+      "path": "rust-std-registry/moto-rt-0.15.2/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "2e36dc65e8ead8060af661bfeff0a0d175cb0fa0793b96e9c66ef14880a9f4ab",
+      "source_id": "std-crate-moto-rt-0.15.2"
+    },
+    {
+      "path": "rust-std-registry/moto-rt-0.15.2/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "6f30152efa8f6c7af2f9786a78e2e8e230fc0e6a1825d430e986cdbfd649f99d",
+      "source_id": "std-crate-moto-rt-0.15.2"
+    },
+    {
+      "path": "rust-std-registry/moto-rt-0.15.2/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "69fef7b0f322a65554156141f2bc6256ed0bb78cba7e49f0d8829d7ec4ee62cd",
+      "source_id": "std-crate-moto-rt-0.15.2"
+    },
+    {
+      "path": "rust-std-registry/moto-rt-0.15.2/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a7c936ff1ed8fa340172d42a98185afee078f818e907da69f3a8e336b1623b4b",
+      "source_id": "std-crate-moto-rt-0.15.2"
+    },
+    {
+      "path": "rust-std-registry/object-0.37.3/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "9373632c541767e8e6575ee1809ac4397a9e0bc6091691620ef7cefc11454a73",
+      "source_id": "std-crate-object-0.37.3"
+    },
+    {
+      "path": "rust-std-registry/object-0.37.3/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c74258a94919c8978e1d3e29a4d3b77256dfa35b4352d1b0eac9c10388e3d029",
+      "source_id": "std-crate-object-0.37.3"
+    },
+    {
+      "path": "rust-std-registry/object-0.37.3/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-object-0.37.3"
+    },
+    {
+      "path": "rust-std-registry/object-0.37.3/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0b74dfa0bcee5c420c6b7f67b4b2658f9ab8388c97b8e733975f2cecbdd668a6",
+      "source_id": "std-crate-object-0.37.3"
+    },
+    {
+      "path": "rust-std-registry/r-efi-5.3.0/AUTHORS",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7",
+      "source_id": "std-crate-r-efi-5.3.0"
+    },
+    {
+      "path": "rust-std-registry/r-efi-5.3.0/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "dba000c0173b09b1e3b69afa42a715b5ab64355e6502ce6d9d1767c7845cf402",
+      "source_id": "std-crate-r-efi-5.3.0"
+    },
+    {
+      "path": "rust-std-registry/r-efi-5.3.0/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "57b6d9b9a1b6524f6b4dcc1dd24970ac03e6959786a6cfedaec9ba52878b4d3e",
+      "source_id": "std-crate-r-efi-5.3.0"
+    },
+    {
+      "path": "rust-std-registry/r-efi-alloc-2.1.0/AUTHORS",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "fba3318d0c600380177edf7ba4778ff6588faa8d106c679ac5dfee620011239c",
+      "source_id": "std-crate-r-efi-alloc-2.1.0"
+    },
+    {
+      "path": "rust-std-registry/r-efi-alloc-2.1.0/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "95f5b59b7c9e5656c85429c21ccc14e3e6ac8019883a7b138822a76f7c596caf",
+      "source_id": "std-crate-r-efi-alloc-2.1.0"
+    },
+    {
+      "path": "rust-std-registry/r-efi-alloc-2.1.0/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "82654daf6e135ba1c0686da3cdb28e9fb5910b5b4a96a84604e9bc57a2654250",
+      "source_id": "std-crate-r-efi-alloc-2.1.0"
+    },
+    {
+      "path": "rust-std-registry/rand-0.9.2/COPYRIGHT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5",
+      "source_id": "std-crate-rand-0.9.2"
+    },
+    {
+      "path": "rust-std-registry/rand-0.9.2/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "2af4bbbb05a303fb72404597e803b64cb081d03b5aee2098490567afd54a2358",
+      "source_id": "std-crate-rand-0.9.2"
+    },
+    {
+      "path": "rust-std-registry/rand-0.9.2/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "d05b11fa9efee1d69cb375e11f0e505a5a7fb86e9a3637ee6b2d0a30570210b1",
+      "source_id": "std-crate-rand-0.9.2"
+    },
+    {
+      "path": "rust-std-registry/rand-0.9.2/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "35242e7a83f69875e6edeff02291e688c97caafe2f8902e4e19b49d3e78b4cab",
+      "source_id": "std-crate-rand-0.9.2"
+    },
+    {
+      "path": "rust-std-registry/rand-0.9.2/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b",
+      "source_id": "std-crate-rand-0.9.2"
+    },
+    {
+      "path": "rust-std-registry/rand_core-0.9.3/COPYRIGHT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5",
+      "source_id": "std-crate-rand_core-0.9.3"
+    },
+    {
+      "path": "rust-std-registry/rand_core-0.9.3/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "88d9db5184a8b48028072059c1fdd54ba7fcdadac452ebdadbfc16f7f50790ad",
+      "source_id": "std-crate-rand_core-0.9.3"
+    },
+    {
+      "path": "rust-std-registry/rand_core-0.9.3/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "8a7c1c4a260fdcc9d1d63b979835322ba761b2029028dd0596da72ae9756c16f",
+      "source_id": "std-crate-rand_core-0.9.3"
+    },
+    {
+      "path": "rust-std-registry/rand_core-0.9.3/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "6df43f6f4b5d4587f3d8d71e45532c688fd168afa5fe89d571cb32fa09c4ef51",
+      "source_id": "std-crate-rand_core-0.9.3"
+    },
+    {
+      "path": "rust-std-registry/rand_core-0.9.3/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b",
+      "source_id": "std-crate-rand_core-0.9.3"
+    },
+    {
+      "path": "rust-std-registry/rand_xorshift-0.4.0/COPYRIGHT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5",
+      "source_id": "std-crate-rand_xorshift-0.4.0"
+    },
+    {
+      "path": "rust-std-registry/rand_xorshift-0.4.0/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "7f81d59d8270e6b5552550a3d4a2bb9605478910f9c380ec70a14b8ee05fadbf",
+      "source_id": "std-crate-rand_xorshift-0.4.0"
+    },
+    {
+      "path": "rust-std-registry/rand_xorshift-0.4.0/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "412a486ed1d31572e97240a6249226e16cabcbc8a501b5fa393c76d9efd73818",
+      "source_id": "std-crate-rand_xorshift-0.4.0"
+    },
+    {
+      "path": "rust-std-registry/rand_xorshift-0.4.0/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "35242e7a83f69875e6edeff02291e688c97caafe2f8902e4e19b49d3e78b4cab",
+      "source_id": "std-crate-rand_xorshift-0.4.0"
+    },
+    {
+      "path": "rust-std-registry/rand_xorshift-0.4.0/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b",
+      "source_id": "std-crate-rand_xorshift-0.4.0"
+    },
+    {
+      "path": "rust-std-registry/rustc-demangle-0.1.26/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "9340764f168e7c607145b0f22e1f916ec6336138c925faefd3730589b9480413",
+      "source_id": "std-crate-rustc-demangle-0.1.26"
+    },
+    {
+      "path": "rust-std-registry/rustc-demangle-0.1.26/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "8fc7671316a4fa3c7136cf01e222dabd3ab531d5ebaac2afab3b2c85eca6b33d",
+      "source_id": "std-crate-rustc-demangle-0.1.26"
+    },
+    {
+      "path": "rust-std-registry/rustc-demangle-0.1.26/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-rustc-demangle-0.1.26"
+    },
+    {
+      "path": "rust-std-registry/rustc-demangle-0.1.26/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+      "source_id": "std-crate-rustc-demangle-0.1.26"
+    },
+    {
+      "path": "rust-std-registry/rustc-literal-escaper-0.0.5/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "53fea72c7ed2d16714c873c4460e5d9ae0d4b561db91427c6669e2ec69eb678f",
+      "source_id": "std-crate-rustc-literal-escaper-0.0.5"
+    },
+    {
+      "path": "rust-std-registry/rustc-literal-escaper-0.0.5/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "9723ee42f489d2b9d94f2388d83ab543903d4dfc0420e7702a2a039436195baa",
+      "source_id": "std-crate-rustc-literal-escaper-0.0.5"
+    },
+    {
+      "path": "rust-std-registry/rustc-literal-escaper-0.0.5/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "source_id": "std-crate-rustc-literal-escaper-0.0.5"
+    },
+    {
+      "path": "rust-std-registry/rustc-literal-escaper-0.0.5/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "source_id": "std-crate-rustc-literal-escaper-0.0.5"
+    },
+    {
+      "path": "rust-std-registry/shlex-1.3.0/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "d7eb8c4bce681b4dd1dfc2c98c649754390775f38f4796d491948ddbb53aa2ef",
+      "source_id": "std-crate-shlex-1.3.0"
+    },
+    {
+      "path": "rust-std-registry/shlex-1.3.0/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "aba3cfcd4981d79feac94eb673bcdd0754962edc0e2a0ce81a13d5285c5a3f3d",
+      "source_id": "std-crate-shlex-1.3.0"
+    },
+    {
+      "path": "rust-std-registry/shlex-1.3.0/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "553fffcd9b1cb158bc3e9edc35da85ca5c3b3d7d2e61c883ebcfa8a65814b583",
+      "source_id": "std-crate-shlex-1.3.0"
+    },
+    {
+      "path": "rust-std-registry/shlex-1.3.0/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "4455bf75a91154108304cb283e0fea9948c14f13e20d60887cf2552449dea3b1",
+      "source_id": "std-crate-shlex-1.3.0"
+    },
+    {
+      "path": "rust-std-registry/unwinding-0.2.8/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c6a809c6316f377bd58c559a5d4935cf990c96cd73d78cbfc2695935ae4edbd6",
+      "source_id": "std-crate-unwinding-0.2.8"
+    },
+    {
+      "path": "rust-std-registry/unwinding-0.2.8/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "4f7176d63a1249fcd2a7361745cf99a561539517496993c1f004b8759fd1d8ee",
+      "source_id": "std-crate-unwinding-0.2.8"
+    },
+    {
+      "path": "rust-std-registry/unwinding-0.2.8/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "source_id": "std-crate-unwinding-0.2.8"
+    },
+    {
+      "path": "rust-std-registry/unwinding-0.2.8/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "source_id": "std-crate-unwinding-0.2.8"
+    },
+    {
+      "path": "rust-std-registry/vex-sdk-0.27.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c872fe525dec105f3b067f25b26ebc43a3a58d5d105d55e4e9d4317165243b4b",
+      "source_id": "std-crate-vex-sdk-0.27.1"
+    },
+    {
+      "path": "rust-std-registry/vex-sdk-0.27.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "802995681494f0041676197f29db7372d8990e082c2939874d69eaf4123cbc28",
+      "source_id": "std-crate-vex-sdk-0.27.1"
+    },
+    {
+      "path": "rust-std-registry/vex-sdk-0.27.1/upstream-LICENSE.md",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "7bc7d5de2a0b793d4e1adb7ffcb99387776adc1f15f055bc3b667ea449249e6a",
+      "source_id": "std-crate-vex-sdk-0.27.1-supplement-LICENSE.md"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.11.1+wasi-snapshot-preview1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "25915be68a3057b798a4a6d4e5ceef36047e03bf0353d3f2a99236cd23e410db",
+      "source_id": "std-crate-wasi-0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.11.1+wasi-snapshot-preview1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "3041476414f0b5deb54e87a011b055debc2946114eb9cda2b9df45d420aae86a",
+      "source_id": "std-crate-wasi-0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.11.1+wasi-snapshot-preview1/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-wasi-0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.11.1+wasi-snapshot-preview1/LICENSE-Apache-2.0_WITH_LLVM-exception",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+      "source_id": "std-crate-wasi-0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.11.1+wasi-snapshot-preview1/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "source_id": "std-crate-wasi-0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.14.4+wasi-0.2.4/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a37f57aa61bd79c748c5b3106c558cc43689e1116e8d6424aa4a91890991366c",
+      "source_id": "std-crate-wasi-0.14.4+wasi-0.2.4"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.14.4+wasi-0.2.4/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "16a28bacd5a8c6692ba39b1b3d721dba74f6b98e5ff9b8908bb95a7ec3858839",
+      "source_id": "std-crate-wasi-0.14.4+wasi-0.2.4"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.14.4+wasi-0.2.4/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-wasi-0.14.4+wasi-0.2.4"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.14.4+wasi-0.2.4/LICENSE-Apache-2.0_WITH_LLVM-exception",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+      "source_id": "std-crate-wasi-0.14.4+wasi-0.2.4"
+    },
+    {
+      "path": "rust-std-registry/wasi-0.14.4+wasi-0.2.4/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "source_id": "std-crate-wasi-0.14.4+wasi-0.2.4"
+    },
+    {
+      "path": "rust-std-registry/windows-link-0.2.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "abf0b74b168ec7d7c600f44eb90502c47e44480a199b9adc9ec74ea990605707",
+      "source_id": "std-crate-windows-link-0.2.1"
+    },
+    {
+      "path": "rust-std-registry/windows-link-0.2.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "4a4fb4a85656696687cf1f2a8725309930e39378616aa687737c38c0e28dfad1",
+      "source_id": "std-crate-windows-link-0.2.1"
+    },
+    {
+      "path": "rust-std-registry/windows-link-0.2.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows-link-0.2.1"
+    },
+    {
+      "path": "rust-std-registry/windows-link-0.2.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows-link-0.2.1"
+    },
+    {
+      "path": "rust-std-registry/windows-sys-0.60.2/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "aa08b6b0d5b166fe95ee3e2b6d3956de853140c09486d33367b05d70e4c47aa7",
+      "source_id": "std-crate-windows-sys-0.60.2"
+    },
+    {
+      "path": "rust-std-registry/windows-sys-0.60.2/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "eab1fd5d87bbb2951ed615a9ed3f84038d626265fe91cca2d87bebf97382bcd2",
+      "source_id": "std-crate-windows-sys-0.60.2"
+    },
+    {
+      "path": "rust-std-registry/windows-sys-0.60.2/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows-sys-0.60.2"
+    },
+    {
+      "path": "rust-std-registry/windows-sys-0.60.2/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows-sys-0.60.2"
+    },
+    {
+      "path": "rust-std-registry/windows-targets-0.53.5/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "4d409ff6af2cefe1fea154f20a8a42758806efcb11afcd9b2665188e40962c2a",
+      "source_id": "std-crate-windows-targets-0.53.5"
+    },
+    {
+      "path": "rust-std-registry/windows-targets-0.53.5/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c372094ec3b7cd23359b0cb4d7cd83fd3821121922702665fd843a8282431085",
+      "source_id": "std-crate-windows-targets-0.53.5"
+    },
+    {
+      "path": "rust-std-registry/windows-targets-0.53.5/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows-targets-0.53.5"
+    },
+    {
+      "path": "rust-std-registry/windows-targets-0.53.5/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows-targets-0.53.5"
+    },
+    {
+      "path": "rust-std-registry/windows_aarch64_gnullvm-0.53.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "9ce883210156a0365aba70b2e002e2603580233e8f989433cb7dd16ea2a52cc2",
+      "source_id": "std-crate-windows_aarch64_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_aarch64_gnullvm-0.53.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "b38290d423946c5dd8ccaed994f4ca37c42f013c5b4d9104355b182dae97cf89",
+      "source_id": "std-crate-windows_aarch64_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_aarch64_gnullvm-0.53.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows_aarch64_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_aarch64_gnullvm-0.53.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows_aarch64_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_aarch64_msvc-0.53.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "84fa9808eff6f9a8211909bf63957cba796277f63f16bc0a595461595f3fa775",
+      "source_id": "std-crate-windows_aarch64_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_aarch64_msvc-0.53.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "97b925a18f802ceb7f74615d56309154e1310ccf4a6f7143aeb046c42ecbfa51",
+      "source_id": "std-crate-windows_aarch64_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_aarch64_msvc-0.53.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows_aarch64_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_aarch64_msvc-0.53.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows_aarch64_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_gnu-0.53.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "de0db004807245aef1740277392774678ae24baa63057d3c6fffd133dbe63b68",
+      "source_id": "std-crate-windows_i686_gnu-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_gnu-0.53.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "49429833614d9eda9bcb0c0d1e726ab4587684e04f7ad65fa26914d2334da7d8",
+      "source_id": "std-crate-windows_i686_gnu-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_gnu-0.53.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows_i686_gnu-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_gnu-0.53.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows_i686_gnu-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_gnullvm-0.53.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "b603cfa602c233e75859322f81651ea1181e7b5f412e4cfd69e3faf0d2b5b715",
+      "source_id": "std-crate-windows_i686_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_gnullvm-0.53.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "d39da9581a23c43ba715c47aefdcd452565cf4d9c54f2d3052dfff776cc700c5",
+      "source_id": "std-crate-windows_i686_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_gnullvm-0.53.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows_i686_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_gnullvm-0.53.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows_i686_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_msvc-0.53.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "8fd07f7e0d0794cd149b8e41c2f279ebc5517621a3d30082b03faaac87150cac",
+      "source_id": "std-crate-windows_i686_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_msvc-0.53.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "ce6fac54196bdd35fa138748f0e2f7d8fe19607cb9100eae49644ad64826177c",
+      "source_id": "std-crate-windows_i686_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_msvc-0.53.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows_i686_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_i686_msvc-0.53.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows_i686_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_gnu-0.53.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "f0e5d86c89067eccfc351f81bfdab94fbe2a3172f527741379a8a0a6b0e1b9b7",
+      "source_id": "std-crate-windows_x86_64_gnu-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_gnu-0.53.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "dd3e652265cdbf49d8eae4be78ddd300a90069625d81d0ba70c4e5b68b65bf59",
+      "source_id": "std-crate-windows_x86_64_gnu-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_gnu-0.53.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows_x86_64_gnu-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_gnu-0.53.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows_x86_64_gnu-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_gnullvm-0.53.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "361cb8bf811d54b8387cafef5c11c5eb611a8d039c297fb6fe83c5b2d3d34788",
+      "source_id": "std-crate-windows_x86_64_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_gnullvm-0.53.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c3c2ac6f1189ac3c509337f977528d32f8f28d74eec3e969d09607ac6f389e79",
+      "source_id": "std-crate-windows_x86_64_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_gnullvm-0.53.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows_x86_64_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_gnullvm-0.53.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows_x86_64_gnullvm-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_msvc-0.53.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "6e60ae5f5d58fc727d409e212a09b7a3bb14b77d48d08171af12d9602658ced7",
+      "source_id": "std-crate-windows_x86_64_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_msvc-0.53.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "fea150fa354aad479715d13d3cd605e8f45023aa771819f7890dcbaf7b0eee06",
+      "source_id": "std-crate-windows_x86_64_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_msvc-0.53.1/license-apache-2.0",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+      "source_id": "std-crate-windows_x86_64_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/windows_x86_64_msvc-0.53.1/license-mit",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "source_id": "std-crate-windows_x86_64_msvc-0.53.1"
+    },
+    {
+      "path": "rust-std-registry/wit-bindgen-0.45.1/Cargo.toml",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "0a7866a6caf69bfba6505bcd2a63ef5bfd2206e6a7ee27f04346b47bd41ba378",
+      "source_id": "std-crate-wit-bindgen-0.45.1"
+    },
+    {
+      "path": "rust-std-registry/wit-bindgen-0.45.1/Cargo.toml.orig",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c61cb3d50866fadb4af8940d98c98591a0b5acb89c5c3f1279f861c802d6f47b",
+      "source_id": "std-crate-wit-bindgen-0.45.1"
+    },
+    {
+      "path": "rust-std-registry/wit-bindgen-0.45.1/LICENSE-APACHE",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "source_id": "std-crate-wit-bindgen-0.45.1"
+    },
+    {
+      "path": "rust-std-registry/wit-bindgen-0.45.1/LICENSE-Apache-2.0_WITH_LLVM-exception",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+      "source_id": "std-crate-wit-bindgen-0.45.1"
+    },
+    {
+      "path": "rust-std-registry/wit-bindgen-0.45.1/LICENSE-MIT",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "source_id": "std-crate-wit-bindgen-0.45.1"
+    },
+    {
+      "path": "rust-std-registry/library-Cargo.lock",
+      "roles": [
+        "rust-std-registry"
+      ],
+      "sha256": "c2074fc4e332da44180c8b7366f53140258bc76007478973feb24adc0b1ba279",
+      "source_id": "rust-standard-library-lock-1.93.0"
+    },
+    {
+      "path": "rust/COPYRIGHT",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af",
+      "source_id": "rust1.93-official-std-distribution"
+    },
+    {
+      "path": "rust/LICENSE-MIT",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+      "source_id": "rust1.93-official-std-distribution"
+    },
+    {
+      "path": "rust/LICENSE-APACHE",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "source_id": "rust1.93-official-std-distribution"
+    },
+    {
+      "path": "rust/COPYRIGHT-library.html",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "d93d65853736bde4e8649691233a98848ba709673873aeb39487bc1ca6ee292a",
+      "source_id": "rust-COPYRIGHT-library-html"
+    },
+    {
+      "path": "rust/Unicode-3.0.txt",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443",
+      "source_id": "rust-Unicode-3-0-txt"
+    },
+    {
+      "path": "rust/BSD-2-Clause.txt",
+      "roles": [
+        "rust-project"
+      ],
+      "sha256": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
+      "source_id": "rust-BSD-2-Clause-txt"
+    },
+    {
+      "path": "rust/rust1.93-compiler-builtins-LICENSE.txt",
+      "roles": [
+        "compiler-builtins"
+      ],
+      "sha256": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b",
+      "source_id": "rust-rust1-93-compiler-builtins-LICENSE-txt"
+    },
+    {
+      "path": "rust/rust1.93-libm-LICENSE.txt",
+      "roles": [
+        "compiler-builtins"
+      ],
+      "sha256": "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7",
+      "source_id": "rust-rust1-93-libm-LICENSE-txt"
+    },
+    {
+      "path": "freebsd/freebsd14.3-COPYRIGHT",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "4ce916521645614401dd3f625bd534a2281c5e494fe50a631718de1a7c3fb064",
+      "source_id": "freebsd-freebsd14-3-COPYRIGHT"
+    },
+    {
+      "path": "freebsd/freebsd14.3-compiler-rt-LICENSE.TXT",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+      "source_id": "freebsd-freebsd14-3-compiler-rt-LICENSE-TXT"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_common_crtend.c",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "4c63f704764ddd312139a4f6d0ffe353213f0a156dd17d77ed232ed77d489508",
+      "source_id": "freebsd-freebsd14-3-lib_csu_common_crtend-c"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_common_feature_note.S",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "09cdee20e6baedcdc65710b951c3556466bb2bee362263568715d84d17424480",
+      "source_id": "freebsd-freebsd14-3-lib_csu_common_feature_note-S"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_common_crtbegin.c",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "d90ae7a02c3806245e076215fea08180af23324e7f8fe3f0400e3da030add609",
+      "source_id": "freebsd-freebsd14-3-lib_csu_common_crtbegin-c"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_amd64_crti.S",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "c6de85fe10a2f33a469cc80fbc6af322792db578d435568e510cb629f3f424de",
+      "source_id": "freebsd-freebsd14-3-lib_csu_amd64_crti-S"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_amd64_crt.h",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "a3d8413a68097ae11a04d9a003e434556fda1080ff11ba043f5e9cafbc47181f",
+      "source_id": "freebsd-freebsd14-3-lib_csu_amd64_crt-h"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_common_csu_common.h",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "edd016161457c021442259767f63c9cc0341481a6efa0aa61158a9ad397b3565",
+      "source_id": "freebsd-freebsd14-3-lib_csu_common_csu_common-h"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_common_crtbrand.S",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "268f7a72b26b4f67def2203d779c44a670c2ac2f1e89fe9dc015d6bc45e698b9",
+      "source_id": "freebsd-freebsd14-3-lib_csu_common_crtbrand-S"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_amd64_crtn.S",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "ecf3c3ea5629488e837ecd0de0585c4f3f8c7cfa391bda8de89bc595036cc618",
+      "source_id": "freebsd-freebsd14-3-lib_csu_amd64_crtn-S"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_amd64_crt1_s.S",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "17a98aaa876b0c9732f43d935325197ae57c28e80bb345bcfa8eacdc0456b526",
+      "source_id": "freebsd-freebsd14-3-lib_csu_amd64_crt1_s-S"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_common_ignore_init_note.S",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "39c78d447b7bc91a8daf52492d5ec4bb14a8d94f7e122122e707a3d67ab5241f",
+      "source_id": "freebsd-freebsd14-3-lib_csu_common_ignore_init_note-S"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_common_notes.h",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "9b59ed99abe81c9b1fb4cc51b2e1760bec2c3e0c6443a06c22d3cc6966d8785d",
+      "source_id": "freebsd-freebsd14-3-lib_csu_common_notes-h"
+    },
+    {
+      "path": "freebsd/freebsd14.3-lib_csu_amd64_crt1_c.c",
+      "roles": [
+        "freebsd-runtime",
+        "crt"
+      ],
+      "sha256": "91335796667623cc5270a7d6d4edbf65efa7424a9864f8fb69ad9f8ddcd62a45",
+      "source_id": "freebsd-freebsd14-3-lib_csu_amd64_crt1_c-c"
+    }
+  ],
+  "linkage": {
+    "libc": "dynamic"
+  },
+  "profile": "upstream-rust1.93.0-freebsd14-amd64",
+  "schema_version": 1,
+  "scope": "Conservative toolchain/runtime source attribution. Includes unlinked workspace targets/functions; not a legal audit, exact final linkage map or publisher authentication. Main269Cargo notices are separate.",
+  "sources": [
+    {
+      "id": "std-crate-addr2line-0.25.1",
+      "origin": "https://static.crates.io/crates/addr2line/addr2line-0.25.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "1b5d307320b3181d6d7954e663bd7c774a838b8220fe0593c86d9fb09f498b4b",
+      "version": "0.25.1"
+    },
+    {
+      "id": "std-crate-adler2-2.0.1",
+      "origin": "https://static.crates.io/crates/adler2/adler2-2.0.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+      "version": "2.0.1"
+    },
+    {
+      "id": "std-crate-cc-1.2.0",
+      "origin": "https://static.crates.io/crates/cc/cc-1.2.0.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "1aeb932158bd710538c73702db6945cb68a8fb08c519e6e12706b94263b36db8",
+      "version": "1.2.0"
+    },
+    {
+      "id": "std-crate-cfg-if-1.0.4",
+      "origin": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.4.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
+      "version": "1.0.4"
+    },
+    {
+      "id": "std-crate-dlmalloc-0.2.11",
+      "origin": "https://static.crates.io/crates/dlmalloc/dlmalloc-0.2.11.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "06cdfe340b16dd990c54cce79743613fa09fbb16774f33a77c9fd196f8f3fa30",
+      "version": "0.2.11"
+    },
+    {
+      "id": "std-crate-foldhash-0.2.0",
+      "origin": "https://static.crates.io/crates/foldhash/foldhash-0.2.0.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+      "version": "0.2.0"
+    },
+    {
+      "id": "std-crate-fortanix-sgx-abi-0.6.1",
+      "origin": "https://static.crates.io/crates/fortanix-sgx-abi/fortanix-sgx-abi-0.6.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "5efc85edd5b83e8394f4371dd0da6859dff63dd387dab8568fece6af4cde6f84",
+      "version": "0.6.1"
+    },
+    {
+      "id": "std-crate-fortanix-sgx-abi-0.6.1-supplement-LICENSE",
+      "origin": "https://raw.githubusercontent.com/fortanix/rust-sgx/adcc6cdb981bcf2101437edbd3ef6144246621d3/LICENSE",
+      "scope": "Exact upstream license file at the repository revision recorded in the checksum-verified crate .cargo_vcs_info.json; source artifact digest is this file, not a repository archive.",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+      "version": "adcc6cdb981bcf2101437edbd3ef6144246621d3"
+    },
+    {
+      "id": "std-crate-getopts-0.2.24",
+      "origin": "https://static.crates.io/crates/getopts/getopts-0.2.24.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "cfe4fbac503b8d1f88e6676011885f34b7174f46e59956bba534ba83abded4df",
+      "version": "0.2.24"
+    },
+    {
+      "id": "std-crate-gimli-0.32.3",
+      "origin": "https://static.crates.io/crates/gimli/gimli-0.32.3.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7",
+      "version": "0.32.3"
+    },
+    {
+      "id": "std-crate-hashbrown-0.16.1",
+      "origin": "https://static.crates.io/crates/hashbrown/hashbrown-0.16.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100",
+      "version": "0.16.1"
+    },
+    {
+      "id": "std-crate-hermit-abi-0.5.2",
+      "origin": "https://static.crates.io/crates/hermit-abi/hermit-abi-0.5.2.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "fc0fef456e4baa96da950455cd02c081ca953b141298e41db3fc7e36b1da849c",
+      "version": "0.5.2"
+    },
+    {
+      "id": "std-crate-libc-0.2.177",
+      "origin": "https://static.crates.io/crates/libc/libc-0.2.177.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "2874a2af47a2325c2001a6e6fad9b16a53b802102b528163885171cf92b15976",
+      "version": "0.2.177"
+    },
+    {
+      "id": "std-crate-memchr-2.7.6",
+      "origin": "https://static.crates.io/crates/memchr/memchr-2.7.6.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273",
+      "version": "2.7.6"
+    },
+    {
+      "id": "std-crate-miniz_oxide-0.8.9",
+      "origin": "https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.8.9.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316",
+      "version": "0.8.9"
+    },
+    {
+      "id": "std-crate-moto-rt-0.15.2",
+      "origin": "https://static.crates.io/crates/moto-rt/moto-rt-0.15.2.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "0bf4bc387d3b3502cb92c09ec980cca909b94978e144c61da8319ecf4bc8d031",
+      "version": "0.15.2"
+    },
+    {
+      "id": "std-crate-object-0.37.3",
+      "origin": "https://static.crates.io/crates/object/object-0.37.3.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe",
+      "version": "0.37.3"
+    },
+    {
+      "id": "std-crate-r-efi-5.3.0",
+      "origin": "https://static.crates.io/crates/r-efi/r-efi-5.3.0.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f",
+      "version": "5.3.0"
+    },
+    {
+      "id": "std-crate-r-efi-alloc-2.1.0",
+      "origin": "https://static.crates.io/crates/r-efi-alloc/r-efi-alloc-2.1.0.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "dc2f58ef3ca9bb0f9c44d9aa8537601bcd3df94cc9314a40178cadf7d4466354",
+      "version": "2.1.0"
+    },
+    {
+      "id": "std-crate-rand-0.9.2",
+      "origin": "https://static.crates.io/crates/rand/rand-0.9.2.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "6db2770f06117d490610c7488547d543617b21bfa07796d7a12f6f1bd53850d1",
+      "version": "0.9.2"
+    },
+    {
+      "id": "std-crate-rand_core-0.9.3",
+      "origin": "https://static.crates.io/crates/rand_core/rand_core-0.9.3.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "99d9a13982dcf210057a8a78572b2217b667c3beacbf3a0d8b454f6f82837d38",
+      "version": "0.9.3"
+    },
+    {
+      "id": "std-crate-rand_xorshift-0.4.0",
+      "origin": "https://static.crates.io/crates/rand_xorshift/rand_xorshift-0.4.0.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "513962919efc330f829edb2535844d1b912b0fbe2ca165d613e4e8788bb05a5a",
+      "version": "0.4.0"
+    },
+    {
+      "id": "std-crate-rustc-demangle-0.1.26",
+      "origin": "https://static.crates.io/crates/rustc-demangle/rustc-demangle-0.1.26.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "56f7d92ca342cea22a06f2121d944b4fd82af56988c270852495420f961d4ace",
+      "version": "0.1.26"
+    },
+    {
+      "id": "std-crate-rustc-literal-escaper-0.0.5",
+      "origin": "https://static.crates.io/crates/rustc-literal-escaper/rustc-literal-escaper-0.0.5.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "e4ee29da77c5a54f42697493cd4c9b9f31b74df666a6c04dfc4fde77abe0438b",
+      "version": "0.0.5"
+    },
+    {
+      "id": "std-crate-shlex-1.3.0",
+      "origin": "https://static.crates.io/crates/shlex/shlex-1.3.0.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64",
+      "version": "1.3.0"
+    },
+    {
+      "id": "std-crate-unwinding-0.2.8",
+      "origin": "https://static.crates.io/crates/unwinding/unwinding-0.2.8.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "60612c845ef41699f39dc8c5391f252942c0a88b7d15da672eff0d14101bbd6d",
+      "version": "0.2.8"
+    },
+    {
+      "id": "std-crate-vex-sdk-0.27.1",
+      "origin": "https://static.crates.io/crates/vex-sdk/vex-sdk-0.27.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "79e5fe15afde1305478b35e2cb717fff59f485428534cf49cfdbfa4723379bf6",
+      "version": "0.27.1"
+    },
+    {
+      "id": "std-crate-vex-sdk-0.27.1-supplement-LICENSE.md",
+      "origin": "https://raw.githubusercontent.com/vexide/vex-sdk/6c0b83d35b6fc31a7607efe456e387df45476314/LICENSE.md",
+      "scope": "Exact upstream license file at the repository revision recorded in the checksum-verified crate .cargo_vcs_info.json; source artifact digest is this file, not a repository archive. Published crate records dirty:true: this is a baseline-revision license supplement, not a claim that the crate is byte-identical to a pristine Git checkout.",
+      "sha256": "7bc7d5de2a0b793d4e1adb7ffcb99387776adc1f15f055bc3b667ea449249e6a",
+      "version": "6c0b83d35b6fc31a7607efe456e387df45476314"
+    },
+    {
+      "id": "std-crate-wasi-0.11.1+wasi-snapshot-preview1",
+      "origin": "https://static.crates.io/crates/wasi/wasi-0.11.1+wasi-snapshot-preview1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b",
+      "version": "0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "id": "std-crate-wasi-0.14.4+wasi-0.2.4",
+      "origin": "https://static.crates.io/crates/wasi/wasi-0.14.4+wasi-0.2.4.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "88a5f4a424faf49c3c2c344f166f0662341d470ea185e939657aaff130f0ec4a",
+      "version": "0.14.4+wasi-0.2.4"
+    },
+    {
+      "id": "std-crate-windows-link-0.2.1",
+      "origin": "https://static.crates.io/crates/windows-link/windows-link-0.2.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "version": "0.2.1"
+    },
+    {
+      "id": "std-crate-windows-sys-0.60.2",
+      "origin": "https://static.crates.io/crates/windows-sys/windows-sys-0.60.2.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "f2f500e4d28234f72040990ec9d39e3a6b950f9f22d3dba18416c35882612bcb",
+      "version": "0.60.2"
+    },
+    {
+      "id": "std-crate-windows-targets-0.53.5",
+      "origin": "https://static.crates.io/crates/windows-targets/windows-targets-0.53.5.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "4945f9f551b88e0d65f3db0bc25c33b8acea4d9e41163edf90dcd0b19f9069f3",
+      "version": "0.53.5"
+    },
+    {
+      "id": "std-crate-windows_aarch64_gnullvm-0.53.1",
+      "origin": "https://static.crates.io/crates/windows_aarch64_gnullvm/windows_aarch64_gnullvm-0.53.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "a9d8416fa8b42f5c947f8482c43e7d89e73a173cead56d044f6a56104a6d1b53",
+      "version": "0.53.1"
+    },
+    {
+      "id": "std-crate-windows_aarch64_msvc-0.53.1",
+      "origin": "https://static.crates.io/crates/windows_aarch64_msvc/windows_aarch64_msvc-0.53.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "b9d782e804c2f632e395708e99a94275910eb9100b2114651e04744e9b125006",
+      "version": "0.53.1"
+    },
+    {
+      "id": "std-crate-windows_i686_gnu-0.53.1",
+      "origin": "https://static.crates.io/crates/windows_i686_gnu/windows_i686_gnu-0.53.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "960e6da069d81e09becb0ca57a65220ddff016ff2d6af6a223cf372a506593a3",
+      "version": "0.53.1"
+    },
+    {
+      "id": "std-crate-windows_i686_gnullvm-0.53.1",
+      "origin": "https://static.crates.io/crates/windows_i686_gnullvm/windows_i686_gnullvm-0.53.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "fa7359d10048f68ab8b09fa71c3daccfb0e9b559aed648a8f95469c27057180c",
+      "version": "0.53.1"
+    },
+    {
+      "id": "std-crate-windows_i686_msvc-0.53.1",
+      "origin": "https://static.crates.io/crates/windows_i686_msvc/windows_i686_msvc-0.53.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "1e7ac75179f18232fe9c285163565a57ef8d3c89254a30685b57d83a38d326c2",
+      "version": "0.53.1"
+    },
+    {
+      "id": "std-crate-windows_x86_64_gnu-0.53.1",
+      "origin": "https://static.crates.io/crates/windows_x86_64_gnu/windows_x86_64_gnu-0.53.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "9c3842cdd74a865a8066ab39c8a7a473c0778a3f29370b5fd6b4b9aa7df4a499",
+      "version": "0.53.1"
+    },
+    {
+      "id": "std-crate-windows_x86_64_gnullvm-0.53.1",
+      "origin": "https://static.crates.io/crates/windows_x86_64_gnullvm/windows_x86_64_gnullvm-0.53.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "0ffa179e2d07eee8ad8f57493436566c7cc30ac536a3379fdf008f47f6bb7ae1",
+      "version": "0.53.1"
+    },
+    {
+      "id": "std-crate-windows_x86_64_msvc-0.53.1",
+      "origin": "https://static.crates.io/crates/windows_x86_64_msvc/windows_x86_64_msvc-0.53.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650",
+      "version": "0.53.1"
+    },
+    {
+      "id": "std-crate-wit-bindgen-0.45.1",
+      "origin": "https://static.crates.io/crates/wit-bindgen/wit-bindgen-0.45.1.crate",
+      "scope": "Exact checksum-verified registry source archive in the complete Rust standard-library workspace lock; may include tests, build tools and other targets.",
+      "sha256": "5c573471f125075647d03df72e026074b7203790d41351cd6edc96f46bcccd36",
+      "version": "0.45.1"
+    },
+    {
+      "id": "rust-standard-library-lock-1.93.0",
+      "origin": "https://raw.githubusercontent.com/rust-lang/rust/254b59607d4417e9dffbc307138ae5c86280fe4c/library/Cargo.lock",
+      "scope": "Original immutable/fixed-version source lock file, not an archive digest.",
+      "sha256": "c2074fc4e332da44180c8b7366f53140258bc76007478973feb24adc0b1ba279",
+      "version": "1.93.0"
+    },
+    {
+      "id": "rust1.93-official-std-distribution",
+      "origin": "https://static.rust-lang.org/dist/2026-01-22/rust-std-1.93.0-x86_64-unknown-linux-musl.tar.xz",
+      "scope": "Exact project notice files extracted from the hash-verified official Rust1.93 musl std distribution. These project texts apply across Rust targets; target runtime code is recorded separately.",
+      "sha256": "874658d2ced1ed2b9bf66c148b78a2e10cad475d0a4db32e68a08900905b89b8",
+      "version": "Rust1.93.0"
+    },
+    {
+      "id": "rust-COPYRIGHT-library-html",
+      "origin": "rust-installed-notice:1.93.0/rust/COPYRIGHT-library.html",
+      "scope": "Exact installed pinned Rust1.93 notice-file artifact; digest identifies this notice file, not the complete compiler archive. Complete std registry source closure is independently included.",
+      "sha256": "d93d65853736bde4e8649691233a98848ba709673873aeb39487bc1ca6ee292a",
+      "version": "Rust1.93.0"
+    },
+    {
+      "id": "rust-Unicode-3-0-txt",
+      "origin": "rust-installed-notice:1.93.0/rust/Unicode-3.0.txt",
+      "scope": "Exact installed pinned Rust1.93 notice-file artifact; digest identifies this notice file, not the complete compiler archive. Complete std registry source closure is independently included.",
+      "sha256": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443",
+      "version": "Rust1.93.0"
+    },
+    {
+      "id": "rust-BSD-2-Clause-txt",
+      "origin": "rust-installed-notice:1.93.0/rust/BSD-2-Clause.txt",
+      "scope": "Exact installed pinned Rust1.93 notice-file artifact; digest identifies this notice file, not the complete compiler archive. Complete std registry source closure is independently included.",
+      "sha256": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
+      "version": "Rust1.93.0"
+    },
+    {
+      "id": "rust-rust1-93-compiler-builtins-LICENSE-txt",
+      "origin": "https://raw.githubusercontent.com/rust-lang/rust/1.93.0/library/compiler-builtins/LICENSE.txt",
+      "scope": "Exact notice source file from the pinned upstream source revision; not an entire compiler/SDK source archive.",
+      "sha256": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b",
+      "version": "Rust1.93.0"
+    },
+    {
+      "id": "rust-rust1-93-libm-LICENSE-txt",
+      "origin": "https://raw.githubusercontent.com/rust-lang/rust/1.93.0/library/compiler-builtins/libm/LICENSE.txt",
+      "scope": "Exact notice source file from the pinned upstream source revision; not an entire compiler/SDK source archive.",
+      "sha256": "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7",
+      "version": "Rust1.93.0"
+    },
+    {
+      "id": "freebsd-freebsd14-3-COPYRIGHT",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/COPYRIGHT",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "4ce916521645614401dd3f625bd534a2281c5e494fe50a631718de1a7c3fb064",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-compiler-rt-LICENSE-TXT",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/contrib/llvm-project/compiler-rt/LICENSE.TXT",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_common_crtend-c",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/common/crtend.c",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "4c63f704764ddd312139a4f6d0ffe353213f0a156dd17d77ed232ed77d489508",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_common_feature_note-S",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/common/feature_note.S",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "09cdee20e6baedcdc65710b951c3556466bb2bee362263568715d84d17424480",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_common_crtbegin-c",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/common/crtbegin.c",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "d90ae7a02c3806245e076215fea08180af23324e7f8fe3f0400e3da030add609",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_amd64_crti-S",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/amd64/crti.S",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "c6de85fe10a2f33a469cc80fbc6af322792db578d435568e510cb629f3f424de",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_amd64_crt-h",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/amd64/crt.h",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "a3d8413a68097ae11a04d9a003e434556fda1080ff11ba043f5e9cafbc47181f",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_common_csu_common-h",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/common/csu_common.h",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "edd016161457c021442259767f63c9cc0341481a6efa0aa61158a9ad397b3565",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_common_crtbrand-S",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/common/crtbrand.S",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "268f7a72b26b4f67def2203d779c44a670c2ac2f1e89fe9dc015d6bc45e698b9",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_amd64_crtn-S",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/amd64/crtn.S",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "ecf3c3ea5629488e837ecd0de0585c4f3f8c7cfa391bda8de89bc595036cc618",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_amd64_crt1_s-S",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/amd64/crt1_s.S",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "17a98aaa876b0c9732f43d935325197ae57c28e80bb345bcfa8eacdc0456b526",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_common_ignore_init_note-S",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/common/ignore_init_note.S",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "39c78d447b7bc91a8daf52492d5ec4bb14a8d94f7e122122e707a3d67ab5241f",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_common_notes-h",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/common/notes.h",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "9b59ed99abe81c9b1fb4cc51b2e1760bec2c3e0c6443a06c22d3cc6966d8785d",
+      "version": "FreeBSD14.3-RELEASE"
+    },
+    {
+      "id": "freebsd-freebsd14-3-lib_csu_amd64_crt1_c-c",
+      "origin": "https://raw.githubusercontent.com/freebsd/freebsd-src/release/14.3.0/lib/csu/amd64/crt1_c.c",
+      "scope": "Exact versioned FreeBSD14.3 source notice/CRT-source file, retaining full attribution clauses. Conservative amd64/common startup-source set; libc/libm/libthr/libgcc_s remain target system dynamic dependencies.",
+      "sha256": "91335796667623cc5270a7d6d4edbf65efa7424a9864f8fb69ad9f8ddcd62a45",
+      "version": "FreeBSD14.3-RELEASE"
+    }
+  ],
+  "status": "COLLECTED",
+  "target": "x86_64-unknown-freebsd"
+}

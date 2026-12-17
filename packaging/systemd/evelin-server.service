@@ -1,48 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
-#
-# /lib/systemd/system/evelin-server.service
-#
-# Install:
-#   sudo install -m 644 packaging/systemd/evelin-server.service \
-#                       /lib/systemd/system/
-#   sudo systemctl daemon-reload
-#   sudo systemctl enable --now evelin-server
-#
-# Prerequisites that must be set up BEFORE starting the service:
-#
-#   1. The 'evelin' system user must exist:
-#        sudo useradd --system --no-create-home \
-#                     --shell /usr/sbin/nologin evelin
-#
-#   2. The binary must exist at /usr/sbin/evelin-server.
-#      If you installed via .deb or .rpm, it may be at /usr/bin/
-#      instead — adjust the ExecStart line below to match.
-#
-#   3. /etc/evelin/ must exist with these files, owned by evelin:
-#        identity.key      mode 600
-#        authorized_keys   mode 644
-#        server.toml       mode 644
-#      Apply:
-#        sudo chown -R evelin:evelin /etc/evelin
-#        sudo chmod 755 /etc/evelin
-#        sudo chmod 600 /etc/evelin/identity.key
-#        sudo chmod 644 /etc/evelin/authorized_keys
-#        sudo chmod 644 /etc/evelin/server.toml
-#
-#   4. If your server.toml [filecopy] roots includes a path
-#      outside /tmp/, that path must be in ReadWritePaths below
-#      (or ReadOnlyPaths, for download-only). The defaults
-#      assume /srv/uploads/ and /var/log/.
-#
-# To run without systemd confinement (for debugging permission
-# issues), comment out everything between "# --- BEGIN sandbox"
-# and "# --- END sandbox" and `systemctl daemon-reload`.
+# Stock least-privilege service. Provision a unique identity and reviewed
+# configuration before enabling. Keep /etc/evelin root:evelin 0750,
+# identity.key evelin:evelin 0600, and config/authorized_keys root:evelin 0640.
+# Operator management privileges belong in local units/drop-ins; package
+# upgrades must preserve those overrides. See docs/en/getting-started.md.
 
 [Unit]
 Description=Evelin post-quantum tunnel server
 Documentation=https://evelin.securityops.co
 After=network-online.target
 Wants=network-online.target
+ConditionPathExists=/etc/evelin/server.toml
+ConditionPathExists=/etc/evelin/identity.key
 
 [Service]
 Type=simple
@@ -53,8 +22,7 @@ Group=evelin
 # on a typo'd config rather than crash-looping after restart.
 ExecStartPre=/usr/sbin/evelin-server --config /etc/evelin/server.toml --check
 
-# Main process. If you installed via .deb / .rpm the binary may
-# be at /usr/bin/ rather than /usr/local/bin/ — adjust to match.
+# Native packages install this executable in /usr/sbin.
 ExecStart=/usr/sbin/evelin-server --config /etc/evelin/server.toml
 
 Restart=on-failure
@@ -62,12 +30,12 @@ RestartSec=5
 
 # --- BEGIN sandbox -------------------------------------------------
 # Defense-in-depth: systemd confinement on top of the Landlock
-# sandbox the binary installs itself. Tested working on Debian
-# 12 with the v1.1.0 musl static binary.
+# sandbox applied by supported Linux execution paths. This unit does not
+# establish that every operational mode is confined by Landlock.
 #
 # v2.5 NOTE on shell-as-root deployments:
 #   If you want to use [shell] login_user = "root" so clients
-#   land in a root prompt over the tunnel, this default unit
+#   land in a root shell over the tunnel, this default unit
 #   WILL block sudo because NoNewPrivileges=true and several
 #   other directives below imply NNP=1. Run:
 #     sudo evelin-server --install-systemd-override
@@ -84,13 +52,13 @@ PrivateDevices=false
 # /srv/uploads is the default filecopy upload root. If your
 # server.toml [filecopy] roots names other writable paths, add
 # them here too.
-ReadWritePaths=/srv/uploads
+ReadWritePaths=-/srv/uploads
 
 # /etc/evelin is read by the server (config, keys, authorized
 # list) but never written.
 ReadOnlyPaths=/etc/evelin
 
-# Server binds 0.0.0.0:2200 by default — port >=1024, no special
+# The packaged example binds 127.0.0.1:2200 — port >=1024, no special
 # capability needed. CAP_NET_BIND_SERVICE is here only in case
 # an operator switches to bind=:22 or similar.
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
@@ -109,10 +77,9 @@ ProtectClock=true
 ProtectControlGroups=true
 ProtectHostname=true
 
-# Note: MemoryDenyWriteExecute is intentionally OFF. The Rust
-# tokio runtime + ring (transitive) sometimes need W^X relaxed
-# for JIT-style operations. If your kernel and binary tolerate
-# it, you can re-enable: MemoryDenyWriteExecute=true
+# MemoryDenyWriteExecute is not enabled in this compatibility template.
+# No JIT requirement is asserted; enabling it needs tests of the operator
+# executable allowlist and actual workload.
 # --- END sandbox ---------------------------------------------------
 
 # Resource caps. Adjust for your workload.

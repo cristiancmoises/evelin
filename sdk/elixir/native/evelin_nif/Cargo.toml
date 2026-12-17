@@ -3,10 +3,16 @@
 name    = "evelin_nif"
 version = "1.4.0"
 edition = "2021"
+license = "AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial"
+rust-version = "1.85"
 
 [lib]
 name       = "evelin_nif"
 crate-type = ["cdylib"]
+
+# Keep this Rustler crate independently lockable/buildable instead of
+# implicitly joining Evelin's main Cargo workspace.
+[workspace]
 
 [dependencies]
 rustler = "0.32"

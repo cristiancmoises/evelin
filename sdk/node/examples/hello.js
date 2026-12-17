@@ -4,11 +4,16 @@
 
 const evelin = require('../index.js');
 
-const [identity = '/tmp/evelin/id', host = '127.0.0.1', port = '22000'] = process.argv.slice(2);
+// Pins must be verified independently; use the SDK fingerprint-list format.
+if (process.argv.length < 4) {
+  process.stderr.write('usage: hello.js <identity_path> <pin_list_path> [host] [port]\n');
+  process.exit(2);
+}
+const [identity, knownHosts, host = '127.0.0.1', port = '22000'] = process.argv.slice(2);
 
 console.log(`hello-evelin (Node SDK), libevelin ${evelin.libevelinVersion()} ABI v${evelin.ABI_VERSION.major}.${evelin.ABI_VERSION.minor}`);
 
-const client = new evelin.Client(identity);
+const client = new evelin.Client(identity, { knownHosts });
 try {
   const session = client.connect(host, parseInt(port, 10));
   try {

@@ -1,0 +1,28 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+"""Validate the example without provisioning a package-owned identity."""
+import pathlib
+import subprocess
+import tempfile
+
+identity = pathlib.Path('/etc/evelin/identity.key')
+assert not identity.exists(), 'package installation must not generate an identity'
+example = pathlib.Path('/etc/evelin/server.example.toml')
+missing = subprocess.run(['/usr/sbin/evelin-server', '--config', str(example), '--check'],
+                         capture_output=True, text=True, timeout=15)
+assert missing.returncode != 0 and 'does not exist' in missing.stderr, missing.stderr
+assert not identity.exists(), '--check must not create an identity'
+with tempfile.TemporaryDirectory(prefix='evelin-package-config-') as directory:
+    root = pathlib.Path(directory)
+    key = root / 'identity.key'
+    subprocess.run(['/usr/bin/evelin-keygen', '--out', str(key)],
+                   check=True, capture_output=True, timeout=15)
+    authorized = root / 'authorized_keys'
+    authorized.write_text('# evelin-authorized-keys v1\n')
+    config = root / 'server.toml'
+    config.write_text(example.read_text().replace('/etc/evelin/identity.key', str(key))
+                      .replace('/etc/evelin/authorized_keys', str(authorized)))
+    subprocess.run(['/usr/sbin/evelin-server', '--config', str(config), '--check'],
+                   check=True, capture_output=True, timeout=15)
+    assert key.stat().st_mode & 0o777 == 0o600
+assert not identity.exists(), 'ephemeral validation must leave package state untouched'

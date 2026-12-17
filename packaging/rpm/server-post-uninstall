@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+# Accounts, identities, configuration and administrator units remain in place.
+set -eu
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+fi
+exit 0

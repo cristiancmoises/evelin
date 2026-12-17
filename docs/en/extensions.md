@@ -1,7 +1,7 @@
 # Extensions and capability negotiation
 
 This page describes Evelin's extension architecture exactly as it exists in
-the v4.4.0 source tree. Two separate things in the codebase have, at
+the 4.5.0 development (UNRELEASED) source tree; the stable release remains 4.4.0. Two separate things in the codebase have, at
 different times, been called "extensions"; this document keeps them
 distinct because they are wired very differently:
 
@@ -28,9 +28,9 @@ the binary and negotiated per connection. The "why" is in
 - Capability negotiation is **opt-in**. Default deployments speak protocol
   v1 and are byte-identical on the wire to older releases. You enable v2 by
   setting `max_protocol_version = 2` on **both** ends.
-- What gets activated is the **intersection** of what both peers offer,
-  reduced by a pure function. Neither peer can unilaterally enable a
-  feature.
+- Optional features use the **intersection** of both offers. Acceptance bounds
+  retain either peer's advertised limit; when both advertise, the smaller
+  limit applies. Neither peer can unilaterally enable an optional feature.
 - The negotiated bytes live in the **signed** transcript, so stripping or
   altering them breaks the ML-DSA-87 signature and the handshake aborts.
   That is what makes negotiation downgrade-resistant.
@@ -134,8 +134,8 @@ the outcome with `negotiate(client, server)` in
   associative** (minimum for `MAX_FRAME_LOG2`, logical AND for `REKEY`), so
   `negotiate(c, s)` and `negotiate(s, c)` agree on shared fields. Both
   peers reach the same `Negotiated` result **without an extra round trip**.
-- A capability only takes effect if **both** peers offered it. Neither peer
-  can unilaterally enable a feature.
+- Optional features require **both** peers' offers. A frame acceptance bound
+  applies if either peer advertises it, even when the other omits that entry.
 - The result is returned as a `Negotiated` struct on `HandshakeOutput`.
   Transport code reads it (for example `out.negotiated.max_frame_bytes()`)
   and applies it.
@@ -185,14 +185,15 @@ Two capability ids are defined in the `cap` module of
 
 | Id | Name | Value | Negotiation rule | Status |
 |---|---|---|---|---|
-| `0x0001` | `MAX_FRAME_LOG2` | 1 byte (base-2 log of max frame in bytes) | minimum of the two advertisements | **Live** — gates the record layer. |
+| `0x0001` | `MAX_FRAME_LOG2` | 1 byte (base-2 log of max frame in bytes) | minimum when both advertise; retain a sole advertisement | **Live** — gates the record layer. |
 | `0x0002` | `REKEY` | empty (presence flag) | logical AND | Negotiated and exposed, but **reserved** — not wired to any behaviour. |
 
 ### `MAX_FRAME_LOG2` (live)
 
 This is the largest record frame a side is willing to receive, as a base-2
-logarithm. The negotiated value is `min(client, server)`, and both ends
-apply it: on v2 the transport calls `set_max_frame_len` on the
+logarithm. The negotiated value is `min(client, server)` when both advertise;
+otherwise the sole advertised value is retained. Both ends apply it: on v2
+the transport calls `set_max_frame_len` on the
 `RecordSender` and `RecordReceiver` (see `set_max_frame_len` uses in the
 client and server `main.rs`), which clamps into the record layer's
 supported range `[16 KiB, 1 MiB]` (`MAX_FRAME_LEN` .. `MAX_FRAME_LEN_BIG`
@@ -204,6 +205,13 @@ startup with no silent rounding. `evelin_negotiation::log2_for_kib` maps
 KiB to the on-wire exponent (`[14, 20]`); anything outside the supported set
 returns `None` and is rejected. `max_frame_kib` is only meaningful with
 `max_protocol_version = 2`; it is ignored on v1 connections.
+
+The unreleased 4.5.0 candidate corrects the missing-entry case. Older v2
+implementations could omit their frame entry and continue using a larger
+default despite the other peer's smaller advertisement. Such oversized
+records are now rejected; this can terminate an incompatible v2 connection.
+It does not retry v1 or relax the operator's bound. Upgrade both peers when
+using a smaller v2 limit; the normal CLI already advertises this capability.
 
 On a **v1** connection nothing is negotiated and `set_max_frame_len` is not
 called, so the record layer keeps its build-time default of

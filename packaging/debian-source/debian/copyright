@@ -1,0 +1,39 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Evelin
+Upstream-Contact: SecurityOps <sac@securityops.co>
+Source: https://git.securityops.co/cristiancmoises/evelin
+Comment: This project-owned vendored build profile is not ready for Debian
+ archive review. Per-crate copyright/license review and Debian Rust dependency
+ packaging remain separate gates. Installed third-party texts and Cargo
+ manifests accompany each binary package; see README.source. Separate native
+ Rust standard-library and startup/runtime notices are preserved in every
+ binary package's third-party-runtime/RUNTIME-NOTICES.txt and its provenance
+ manifest. This supplements, and does not complete, the pending DEP-5 review.
+
+Files: *
+Copyright: 2025-2026 SecurityOps and contributors
+License: AGPL-3+
+ Evelin's free-software path uses the GNU Affero General Public License,
+ version 3 or later. The full text is in LICENSE-AGPL-3.0.
+ The separate commercial option is not a condition of this package.
+
+Files: packaging/guix/evelin/cargo-inputs.scm packaging/guix/COPYING
+Copyright: see retained source notices
+License: GPL-3+
+ See packaging/guix/COPYING and the retained GNU Guix template notice.
+
+Files: vendor/*
+Copyright: per-crate authors listed in the accompanying Cargo.toml and source notices
+License: per-crate
+ The original crates' LICENSE, COPYING, COPYRIGHT and NOTICE files are
+ preserved under vendor and installed in each package's third-party directory.
+ This umbrella stanza is a local inventory, not a completed DEP-5 review.
+
+Files: runtime-notices/*
+Copyright: per-source holders in runtime-notices/files and its manifest
+License: per-source
+ Exact source notices and referenced native common-license texts accompany the
+ runtime source component. Their installed RUNTIME-NOTICES.txt preserves the
+ original bytes; RUNTIME-NOTICES.json binds source versions and content hashes.
+ The standard-library workspace scope includes build/test/foreign targets and
+ is not a claim that every listed source is linked into every executable.

@@ -1,95 +1,110 @@
-# Security policy — Evelin v4.1
+# Security policy
 
-## Reporting a vulnerability
+[Português brasileiro](docs/pt-br/SECURITY.md)
 
-Email: `sac@securityops.co`
+## Reporting
 
-The primary source repository is hosted on a private Forgejo
-instance (`git.securityops.co`) accessible only to the
-maintainer; a read-only mirror is published at
-`https://github.com/cristiancmoises/evelin` for public review.
-**There is no public issue tracker** — please email
-`sac@securityops.co` for all security and bug reports.
+Send vulnerability reports to `sac@securityops.co` with the subject prefix
+`[SECURITY]`. Include the affected version or commit, the configuration needed
+to reproduce the issue, expected and observed behavior, and a minimal reproducer.
+Remove private keys, tokens, private fingerprints, customer data and unrelated
+infrastructure details. Request an authenticated encryption key before sending
+sensitive exploit material. Do not disclose an unfixed vulnerability in a public
+issue or pull request.
 
-PGP: a key fingerprint is published at
-`https://securityops.co/.well-known/pgp/security.asc`. Plaintext
-email is acceptable for initial contact; a temporary PGP key for
-exploit details will be provided within 72 hours of first
-contact.
+The canonical source is <https://git.securityops.co/cristiancmoises/evelin>.
+The known public GitHub mirror is
+<https://github.com/cristiancmoises/evelin>. A mirror is a distribution
+copy; the canonical project controls releases and security coordination.
 
+## Disclosure and identifiers
 
-## Disclosure window
+The project uses a 90-day coordinated disclosure window starting when a report
+is acknowledged. Extensions for upstream fixes or coordinated operator upgrades
+should be agreed and recorded with the reporter. Public advisories belong in
+`docs/advisories/` and the changelog, with reporter credit when authorized.
 
-We follow a **90-day disclosure window** by default, measured from the date we acknowledge the report (not from submission). We will extend the window only when a fix requires coordinated deployment across multiple operators or depends on an upstream cryptographic release; in that case we will say so explicitly in the acknowledgment.
+For issues warranting a CVE, coordinate with an appropriate CNA. This policy does
+not establish a CNA registration, promise an assignment deadline, or claim an
+independent assessment. No monetary bounty is promised.
 
-After the window expires, we publish a security advisory in `docs/advisories/` and the CHANGELOG, with credit to the reporter unless they request anonymity.
+## Implementation and trust boundary
 
+Evelin implements ML-KEM-1024 key exchange, ML-DSA-87 identity authentication and
+ChaCha20-Poly1305 records in userspace. An authorized identity receives the
+operations allowed by the server configuration. A root management configuration
+therefore grants substantial authority to every identity allowed to use it.
 
-## In scope
+Clients must authenticate the intended server with existing trusted fingerprints.
+There is no plaintext fallback or automatic first-connection trust. Preserve
+identity keys, authorized keys and trust pins across upgrades. Obtain new pins
+through an independently trusted channel before adding them.
 
-The full surface area shipped by Evelin v4.1:
+Protocol v1 remains the default. Protocol v2 capability negotiation is opt-in and
+transcript-bound; record-size limits must be negotiated and enforced. Fixed
+exports are a separate application channel, disabled by default, requiring a
+dedicated Linux instance and enforced Landlock ABI v3. See the
+[fixed-export guide](docs/en/fixed-export.md) for the producer pinning, resource
+limits, validation and durability requirements.
 
-- **Cryptographic correctness** of the handshake (`evelin-handshake`), record layer (`evelin-record`), AEAD construction (`evelin-crypto`), and resumption ticket sealing (`evelin-ticket`).
-- **Authentication bypass**: any path that allows a session to be opened without presenting an authorized identity, or with a different identity than what was authorized.
-- **Information disclosure**: key material, plaintexts, peer identities, ticket secrets.
-- **Wire-protocol attacks**: replay, downgrade, in-flight tampering, sequence-number desync, length-prefix smuggling, transcript collision.
-- **The v1.6 + v1.7 surfaces specifically**:
-    - Session-resumption tickets: replay, ticket-key oracle, validation-order bypass, rotation-window evasion, replay-table poisoning.
-    - BIG_FRAME: memory amplification, unagreed-frame acceptance, length-prefix smuggling.
-    - PIPELINE: unbounded buffer growth, sequence desync, AEAD nonce exhaustion under high churn.
-    - Prometheus exporter: information leak via metric labels, denial-of-service via /metrics scraping, accidental network exposure when default-bind misconfigured.
-- **The v4.0 protocol-v2 capability negotiation specifically** (opt-in; `max_protocol_version = 2`):
-    - **Capability downgrade / strip / inject**: forcing two peers to agree on a capability set neither offered, or silently stripping a negotiated capability. In scope and tested — the capability block lives in the **signed transcript** (not the unauthenticated header), so altering, stripping, or injecting it breaks the ML-DSA-87 signature and aborts the handshake (`downgrade_v2_to_v1_by_mitm_aborts`, `tampered_client_capabilities_rejected`, `any_byte_flip_changes_or_breaks_decode`).
-    - **Version downgrade**: forcing a v2↔v2 pair down to v1. In scope — a rewritten version with a stripped caps block yields a transcript the originating peer cannot reproduce, so the signature fails.
-    - **Capability-block parsing**: panics, OOB, or integer overflow in `Capabilities::decode` on adversarial bytes. In scope — the decoder is canonical-only with `checked_add` offsets and is property/fuzz-tested (~570k generated inputs, never-panic + roundtrip). v4.1: known capability values are additionally validated strictly (exact shapes; frame advertisements below the 16 KiB v1 base abort) — a malformed offer aborts the handshake coherently on both ends instead of being leniently reinterpreted.
-    - **Negotiated frame-size abuse**: memory amplification or unagreed frame acceptance via `MAX_FRAME_LOG2`. In scope — the negotiated value is transcript-bound and clamped into `[16 KiB, 1 MiB]` by the record layer.
-    - **Honest non-claim**: transcript-binding removes the *silent* downgrade vector only. A network attacker can still drop or delay packets to deny service or stall a connection — that is out of scope for any AEAD transport and is not claimed to be prevented.
-- **Concurrency primitives**: data races, deadlocks, use-after-free in the new `parking_lot` / `dashmap` paths.
-- **Memory safety**: any path reaching `unsafe` outside the documented FFI prologue/epilogue in `evelin-capi`.
-- **Release-process integrity**: tampering with published binaries, the Docker image, the SBOM, or the SHA256SUMS chain.
-- **Tamarin / ProVerif lemma counterexamples**: a concrete trace that violates a lemma we claim to prove.
+Cryptography, policy, passphrase handling and identities remain in userspace.
+The optional `evelin-linux` tool measures stock Linux socket interfaces; it is
+not a kernel module. No experimental kernel component is installed by ordinary
+packages. A compiled non-Linux server does not establish equivalent sandbox
+coverage or production validation on that platform.
 
+## Findings in scope
 
-## Out of scope
+- Authentication bypass, transcript alteration, downgrade, replay, nonce or
+  sequence misuse, ratchet/rekey errors, and unauthenticated data delivery.
+- Exposure of identities, passphrases, session keys, plaintext or ticket secrets.
+- Policy bypasses in commands, shells, file copy, forwarding, agents, fixed
+  exports, path handling, backend pinning and resource limits.
+- Malformed-input crashes, memory amplification, deadlocks, cancellation errors,
+  descriptor/process leaks and failures to terminate disconnected sessions.
+- Memory safety at the C ABI and explicit Linux process, descriptor and helper
+  boundaries. Protocol modules forbid unsafe Rust; the whole workspace does not.
+- Release verification, artifact substitution, dependency/provenance errors,
+  package ownership problems and loss of trust state during upgrade or rollback.
 
-- The lack of FIPS validation. The path is documented; the validation has not been executed.
-- Operator misconfiguration. If the operator binds Prometheus on a public interface, sets `max_frame_len` to 16 GiB, or disables the rate limiter, the resulting exposure is on them.
-- Findings against documentation that describes target / aspirational state. The CHANGELOG, the source tree, and the current audit report (`docs/V4_1_AUDIT_REPORT.md`) and errata (`docs/V4_0_0_ERRATA.md`) describe what's shipped; everything else is aspirational.
-- Side-channel attacks requiring physical access to the server (rowhammer, voltage glitching, etc).
-- Theoretical key-compromise scenarios that assume bypass of unrelated standards (e.g. "what if SHA-3 is broken").
+Physical attacks and deliberately authorized operator actions are outside the
+transport's protection boundary. Configuration defects and unclear guidance are
+still useful reports; they should not be dismissed by calling all failures
+operator error.
 
+## Validation and limitations
 
-## Self-release status
+Consult the exact release's validation, provenance, SBOM and benchmark artifacts.
+They identify the source, toolchains, commands, exit codes and configurations
+actually tested. Cross compilation and version output are not end-to-end
+platform validation. Benchmarks apply only to their recorded conditions.
 
-v1.8.0 is self-released. There has been no paid third-party cryptographic audit. The author welcomes community review and intends to commission a paid audit after operational experience accumulates. Findings reported under this policy are honoured per the embargo and credit terms regardless of release stage.
+Development review, dependency scanning, tests and model checking have distinct
+scopes. The project does not claim an independent cryptographic audit, FIPS
+certification, or a formal proof of the deployed implementation. Historical
+models and reports retain their original scope; their presence does not certify
+a newer commit.
 
-The Tamarin and ProVerif models are authored by the project. The corresponding lemmas have been mechanically discharged on a CI host with the binaries installed; the proof artifacts (`.spthy.proof.json`, `.pv.html`) are published with each release tarball. Counterexamples to any lemma are explicitly in scope.
+Two symbolic results block the 4.5.0 candidate. Tamarin falsified previous
+traffic-key secrecy across a ratchet and matching sender/receiver digests
+for a file transfer under the model's disclosure rules. A successful upload
+and download exercises ordinary transfer integrity. The implementation
+impact of the two symbolic findings remains under review.
+[Model, results and assumptions](verification/VERIFICATION_STATUS.md).
 
+The signer registry currently contains explicitly marked placeholder identities.
+Those entries cannot authenticate releases. Do not treat a checksum, a dry-run
+signature, or an unverified key as publisher authentication. Release metadata
+must state whether an established trusted identity actually signed its assets.
+The Ed25519 SBOM helper is separate from the ML-DSA-87 multisignature mechanism.
+The multisignature wrapper requires the cryptographic verifier and fails when
+it is unavailable.
 
-## CVE process
+## Maintainer commitments
 
-For findings that warrant a CVE assignment, the project is registered as a CNA-LR (Limited Reporter) under the MITRE program. We will request a CVE ID from MITRE within 7 days of report acknowledgment for findings rated MEDIUM or higher (CVSS v3.1).
-
-For coordinated disclosure of cross-vendor issues (e.g. an issue in an upstream crate that affects Evelin and other downstream consumers), we follow the upstream's coordination policy as long as it doesn't unduly extend the embargo.
-
-
-## What we will not do
-
-- Pursue legal action against good-faith reporters who follow this policy.
-- Require non-disclosure agreements as a condition of receiving a report.
-- Deny attribution to a reporter who wants their name published.
-- Publish a fix that doesn't go through the same code review and CI process every other change uses (no "hotfix bypass").
-
-
-## Bounty
-
-Evelin v1.8 ships without a monetary bounty program. Reporters are credited publicly in the CHANGELOG and in `docs/HALL_OF_FAME.md` with their permission. If a finding warrants commercial-grade compensation and the reporter needs that, please say so in the report — referrals to sponsors or commercial-license-channel arrangements can be discussed.
-
-
-## Contact for non-security inquiries
-
-`sac@securityops.co` (same address as security reports — there is
-only one inbox, mark the subject prefix `[SECURITY]` for security
-reports so they're triaged first). See `NOTICE` for the licensing
-model and `https://github.com/cristiancmoises/evelin` for the
-public source mirror.
+Apply the same documented review and validation gates to security fixes as to
+other changes. Preserve attribution, report failed or unexecuted checks, and do
+not invent reviewer approval, legal sign-offs, audits or certifications. Do not
+pursue legal action against good-faith reporters following this policy or require
+an NDA as a condition of receiving a report. Contribution and licensing rules
+are in [CONTRIBUTING.md](CONTRIBUTING.md) and [NOTICE](NOTICE).

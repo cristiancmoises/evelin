@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+# Operator dispatch only after real human review and DCO sign-off of the exact
+# candidate commit. This workflow neither supplies that review nor publishes.
+name: native-macos-development
+
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_commit:
+        description: Full 40-character commit SHA already reviewed and signed off by a human
+        required: true
+        type: string
+      mode:
+        description: Collect runtime metadata before notice review, or build with a reviewed COLLECTED profile
+        required: true
+        type: choice
+        default: collect-runtime
+        options: [collect-runtime, build]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-macos-development
+  cancel-in-progress: false
+
+jobs:
+  native:
+    # Standard public runners only: no larger/paid runner or billing changes.
+    if: github.repository == 'cristiancmoises/evelin' && !github.event.repository.private
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            deployment: '10.14'
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            deployment: '11.0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ inputs.reviewed_commit }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Require collected native runtime attribution before compilation
+        if: inputs.mode == 'build'
+        shell: bash
+        env:
+          EVELIN_RUNTIME_INPUT_ROOT: ${{ vars.EVELIN_RUNTIME_INPUT_ROOT }}
+          EVELIN_MACOS_TARGET: ${{ matrix.target }}
+        run: |
+          : "${EVELIN_RUNTIME_INPUT_ROOT:?Provision reviewed native Apple runtime notices; see packaging/README.md}"
+          platform=macos-aarch64
+          if [[ "$EVELIN_MACOS_TARGET" == x86_64-apple-darwin ]]; then platform=macos-x86_64; fi
+          python3 scripts/runtime-notices.py \
+            --runtime-manifest "packaging/runtime-profiles/upstream-$platform.json" \
+            --runtime-dir "$EVELIN_RUNTIME_INPUT_ROOT/$platform/files" \
+            --target "$EVELIN_MACOS_TARGET" --rust-version 1.93.0 \
+            --rust-commit 254b59607d4417e9dffbc307138ae5c86280fe4c \
+            --output "$RUNNER_TEMP/runtime-notices"
+      - name: Collect native runtime metadata or build the exact candidate
+        shell: bash
+        env:
+          EVELIN_REVIEWED_COMMIT: ${{ inputs.reviewed_commit }}
+          EVELIN_MACOS_TARGET: ${{ matrix.target }}
+          EVELIN_MACOS_DEPLOYMENT: ${{ matrix.deployment }}
+          EVELIN_MACOS_MODE: ${{ inputs.mode }}
+        run: python3 scripts/macos-development.py
+      - name: Attach the verified supplemental notice pair
+        if: inputs.mode == 'build'
+        shell: bash
+        run: |
+          cp "$RUNNER_TEMP/runtime-notices/RUNTIME-NOTICES.txt" "$RUNNER_TEMP/evelin-macos-artifacts/"
+          cp "$RUNNER_TEMP/runtime-notices/RUNTIME-NOTICES.json" "$RUNNER_TEMP/evelin-macos-artifacts/"
+      - name: Retain scoped development outputs only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: development-${{ inputs.mode }}-${{ matrix.target }}-${{ inputs.reviewed_commit }}
+          path: ${{ runner.temp }}/evelin-macos-artifacts/
+          if-no-files-found: error
+          retention-days: 1

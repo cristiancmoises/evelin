@@ -9,10 +9,12 @@ written against wire version `0x01`).
 
 ## Workspace layout
 
-The Cargo workspace has 20 member crates under `crates/`:
+This page describes 4.5.0 development (UNRELEASED); stable downloads remain 4.4.0.
+The Cargo workspace has 21 member crates under `crates/`:
 
 | Crate | Role |
 |---|---|
+| `evelin-linux` | Stock TCP/AsyncWrite capability diagnostics and implementation status; does not probe sandbox enforcement or kernel offload availability. |
 | `evelin-core` | Protocol core types and constants (magic bytes, protocol versions, frame limits, transcript hashing, error types). No cryptographic operations of its own. |
 | `evelin-crypto` | Post-quantum cryptographic primitives: a thin, opinionated layer over RustCrypto — ML-KEM-1024 (FIPS 203), ML-DSA-87 (FIPS 204), ChaCha20-Poly1305 (RFC 8439), HKDF-SHA-512 (RFC 5869). |
 | `evelin-keys` | Key storage and loading: identity-key files, `authorized_keys`, `known_hosts`, passphrase wrapping, constant-time fingerprint matching. |
@@ -25,10 +27,10 @@ The Cargo workspace has 20 member crates under `crates/`:
 | `evelin-ext` | Pure-data wire primitives for the v1.5+ extension bitfield and session-resumption ticket plaintext. No I/O, no crypto — split out so fuzz harnesses and formal-model tooling can depend on them without pulling in `evelin-server`. |
 | `evelin-ticket` | Session-resumption ticket sealing/opening: XChaCha20-Poly1305 over `evelin_ext::TicketPlaintext`, with rotation-tolerant decryption. |
 | `evelin-agent` | Agent daemon: holds unlocked identity keys in memory and signs over a Unix socket; exposes its wire protocol as a library. |
-| `evelin-server` | Server binary. Also builds `evelin-keygen`, `evelin-keyscan`, `evelin-multisig-verify`, `evelin-sandbox-probe`, and `evelin-seccomp-probe`. |
-| `evelin-client` | Client binary: `exec`, `shell`, `cp`, `forward`, `reverse-forward`, `socks`, `pipe`, jump hosts, proxy-command, `trust` / known-hosts management. |
+| `evelin-server` | Server binary. Also builds `evelin-keygen`, `evelin-keyscan`, `evelin-multisig-verify`, `evelin-sandbox-probe`, `evelin-seccomp-probe`, and Linux fixed-export producer helpers. |
+| `evelin-client` | Client binary: `exec`, `shell`, `cp`, `fixed-export`, `forward`, `reverse-forward`, `socks`, `pipe`, jump hosts, proxy-command, `trust` / known-hosts management. |
 | `evelin-metrics` | Prometheus exposition: atomic counters, gauges, and histograms with a `/metrics` text encoder; no external metrics library dependency. |
-| `evelin-platform` | Platform-abstraction layer (sandboxing, IPC, file-beneath operations) — full Linux implementation, Windows skeleton, macOS/BSD stubs. |
+| `evelin-platform` | Platform-abstraction layer (sandboxing, IPC, file-beneath operations) — Linux implementation with feature-dependent limits, Windows skeleton, macOS/BSD stubs. |
 | `evelin-hsm` | PKCS#11 HSM backend for release-signing keys. |
 | `evelin-capi` | C ABI wrapper (`libevelin`); foundation for the language SDKs. |
 | `evelin-loom-tests` | Loom-based interleaving tests for concurrency primitives (built with `RUSTFLAGS='--cfg loom'`). |
@@ -134,23 +136,61 @@ implemented in `crates/evelin-server/src/main.rs`:
    from its own 32-bit space. There are no explicit flow-control windows in
    the v1 spec; backpressure is provided by the bounded per-channel mpsc
    between the demux and each channel's consumer, backing up into TCP.
+   In 4.5.0 development, `Mux::spawn` admits at most 64 combined local and
+   peer channels. Pending opens, established channels and workers draining
+   orderly Close all retain admission slots. Admission precedes queue/worker
+   allocation; excess local opens return `WouldBlock`, and peer opens receive
+   `OPEN_FAIL` reason code `4`. This code also covers rate-limit and
+   inbound-open-queue refusals; it does not uniquely identify concurrency
+   exhaustion or report an authentication failure. The server selects its
+   quota through
+   `[limits].max_concurrent_channels`. This is a local limit, not a wire
+   negotiation: raising the server value does not raise the default client's
+   64-channel limit. Explicit SDK callers can select a different finite quota
+   with `Mux::spawn_with_channel_limit`.
+   Once `OPEN_OK` is queued, the peer can send its final bytes and close before
+   the accepting task resumes. The returned handle retains those bytes in
+   `data_rx` and signals closure on `closed_rx`. Other channels stay usable.
 7. **Channel traffic.** The server dispatches each inbound open by channel
-   type:
+   type. Before spawning a handler, it takes a slot from a separate budget
+   with the same configured channel count (default 64). All inbound handlers
+   and accepted reverse-forward jobs on that connection share this budget;
+   rate buckets remain separate from concurrency admission.
    - `session` — `exec`, `pty-req`/`shell` (requires the `pty-shell` build
      feature and `[shell]` config), `window-change`, agent-forward requests;
      the server sends `exit-status` back.
    - `direct-tcpip` — local port forwarding (`-L`) and the inner hop of
-     ProxyJump; policy-checked against `[forward] allow`.
+     ProxyJump; policy-checked against `[forward] allow`. Peer Close cancels an
+     idle upstream read after already-decoded channel data is drained.
    - `forwarded-tcpip` — server-initiated channels for reverse forwarding
      (`-R`); the client asks for the remote bind via the
      `reverse-forward@evelin.securityops.co` control channel, checked against
-     `[reverse_forward] allow`.
+     `[reverse_forward] allow`. EOF or Close on that control channel releases
+     the listener and cancels accepted jobs still waiting for channel-open
+     completion. Each accepted socket takes a shared job slot before spawning
+     and retains it throughout its pending open and established bridge; excess
+     sockets are dropped. The control handler itself also occupies a slot.
+     After the pending-to-established handoff, a bridge keeps its independent
+     lifetime and existing half-close behavior when the listener ends.
+     Established reverse data handlers close their channel on local connection
+     or I/O errors and on cancellation after polling starts. Cleanup guards
+     take effect when their owning futures start polling, not before the first
+     poll. The compatibility `run_reverse_forward_server` helper has a
+     64-job budget per control; the server uses
+     `run_reverse_forward_server_with_budget` to share admission.
    - `auth-agent@evelin.securityops.co` — server-initiated channels for agent
      forwarding, routed by the client to the local agent socket.
    - `filecopy@evelin.securityops.co` — upload/download/resume with a final
      `sha256` channel request; the server compares digests in constant time
      and commits via `rename(2)` or deletes the partial file.
    Unknown channel types are rejected.
+
+These quotas bound mux-owned work and server jobs; they do not prove a total
+memory bound for buffers retained by arbitrary SDK callers, or a bounded
+teardown deadline for active blocked I/O. The parsed legacy
+`[limits].channel_window_bytes` is unused by the server and does not tune flow
+control or queue sizes. See [configuration examples](examples.md#limits-450-development)
+for defaults, accepted ranges and configuration rollback.
 
 The client side mirrors this: it validates its protocol settings, resolves
 the expected server fingerprint (config pin or `known_hosts`), runs
@@ -302,7 +342,58 @@ pinned local AF_UNIX producer. The receiver validates the streamed bytes and
 format, fsyncs its staging inode, and exchanges a fresh challenge-bound commit
 acknowledgement before no-overwrite publication. See [fixed exports](fixed-export.md).
 
-Mux shutdown closes channel receivers and pending opens; canceled opens are
-closed after late replies. Session cleanup owns its PTY process group and
-forwarded-agent listener/connections so transport cancellation propagates to
-those resources. These lifecycle changes apply to ordinary sessions as well.
+## Cancellation and native Linux integration (4.5.0 development)
+
+Mux shutdown closes channel receivers and pending opens; canceled opens close
+after late replies. Canceling record send/flush makes the sender unusable and
+rejects later writes; the transport must be discarded. The guard does not itself
+close the socket or resume a partial record. Remote shell closure stops async
+input forwarding and restores the terminal; the standalone CLI can exit even
+if its dedicated stdin reader thread remains blocked. Linux server teardown uses
+pidfds for members of the PTY session, including jobs in separate process groups;
+it does not claim control of arbitrary descendants that create another session.
+Agent-forwarding cleanup revokes established connections as well as its listener.
+
+Remote exec splits its command on whitespace and checks the exact `argv[0]`.
+It does not interpret shell quoting; stdout and stderr share its output channel.
+The client's own logs use local stderr.
+
+The Go SDK serializes `Close` with both ordinary operations and `Cancel`.
+Its separate cancellation lock allows `Cancel` to interrupt `Run` even when
+`Close` is already waiting, and keeps the native handle alive until cancellation
+returns. `Close` still waits for an uncancelled operation to finish; it does not
+implicitly cancel it. The controlled caller-lifetime regression uses the
+`evelin_lifetime_test` build tag, which excludes its native observer from normal
+SDK builds. On Linux with Go 1.25 and the installed `libevelin` headers/library
+available through `CGO_CFLAGS` and `CGO_LDFLAGS`, run from `sdk/go`:
+
+```sh
+go test -race -tags=evelin_lifetime_test ./evelin -run '^TestSessionCancelCloseLifetime$' -count=1 -timeout=20s
+```
+
+This checks wrapper ownership against a controlled C observer; it does not test
+the authenticated Rust transport or demonstrate native exploitability.
+
+The Elixir NIF also serializes ordinary operations on each native handle, but
+keeps cancellation and close bookkeeping on a separate lock. `cancel` can reach
+an active `run`; `session_close` cancels it and defers native release until the
+dirty I/O operation returns. `client_close` likewise makes the client unavailable
+immediately and defers release while a connection attempt is active. A
+fingerprint read may wait behind another session operation, so it runs on the
+dirty I/O scheduler rather than a normal BEAM scheduler.
+
+The .NET binding owns client and session pointers with `SafeHandle`. The runtime
+retains the corresponding handle for every source-generated P/Invoke call, so a
+concurrent managed disposal defers the native free until that call returns.
+Session disposal first requests cancellation, then closes its handle. Disposal
+remains idempotent, and the binding builds on its declared net8.0 target without
+relying on newer synchronization types. Native lookup uses safe system paths.
+Applications that keep `libevelin` elsewhere must set `EVELIN_LIB` to the
+library's absolute path; relative overrides are rejected.
+
+The [GNU Guix source package and optional Shepherd service](../../packaging/guix/README.md)
+keep private identities outside the store and generate an absent identity only
+on explicit first service start. The fixed-export helper's strict ancestor
+check rejects a typical writable mode-1775 `/gnu/store`; the operation fails
+closed there. See [Linux integration](linux-integration.md) for diagnostics and
+implemented versus reserved kernel features.

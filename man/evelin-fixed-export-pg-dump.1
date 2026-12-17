@@ -1,0 +1,86 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+.TH EVELIN-FIXED-EXPORT-PG-DUMP 1 "September 2026" "Evelin 4.5.0" "User Commands"
+.SH NAME
+evelin-fixed-export-pg-dump \- produce a fixed PostgreSQL export over a local socket
+.SH SYNOPSIS
+.B evelin-fixed-export-pg-dump
+.BI --database " NAME"
+.BI --database-role " ROLE"
+.BI --allowed-peer-uid " UID"
+.BI --expected-socket-path " PATH"
+.RI [ options ]
+.SH DESCRIPTION
+Linux-only backend for a reviewed Evelin fixed export. It runs the compiled
+PostgreSQL producer with fixed arguments and a local peer-authenticated
+database role. Connection strings, remote database endpoints and arbitrary
+producer commands are not accepted.
+.PP
+The canonical target of /usr/bin/pg_dump must be a pinned ELF executable.
+Debian's pg_wrapper script is rejected; a deployment using that wrapper must
+first inventory and compile the actual versioned producer path.
+.PP
+Input and output must be the accepted AF_UNIX stream socket supplied by an
+Accept=yes systemd socket service. Output is Evelin backend framing, not a
+raw dump. The peer UID and root-controlled socket path are checked.
+Do not invoke this helper as a general database backup command.
+.SH OPTIONS
+.TP
+.BI --database " NAME"
+Validated local database name.
+.TP
+.BI --database-role " ROLE"
+Validated local PostgreSQL role. Use a dedicated read-only role.
+.TP
+.BI --allowed-peer-uid " UID"
+Nonzero numeric UID permitted to request the export.
+.TP
+.BI --expected-socket-path " PATH"
+Exact root-controlled socket under /run/evelin-fixed-export.
+.TP
+.BI --max-bytes " BYTES"
+Producer output limit; default 68719476736 (64 GiB).
+.TP
+.BI --idle-timeout-seconds " SECONDS"
+Idle deadline after the last complete output frame; default 300.
+.TP
+.BI --wall-timeout-seconds " SECONDS"
+Producer wall deadline checked cooperatively; default 21600.
+.TP
+.B --print-definition-sha256
+Print the definition hash after executable pinning and producer version
+checks, without requesting a database dump.
+.SH SERVICE REQUIREMENTS
+Use a dedicated per-connection service with KillMode=control-group,
+StandardInput=socket, StandardOutput=socket and StandardError=null.
+Bound RuntimeMaxSec and TimeoutStopSec and verify that main-process exit
+empties the connection's cgroup. Package installation does not provision
+this socket service or database role.
+.PP
+The inherited helper syscall filter must permit the target's actual poll or
+ppoll syscall used by the 4.5.0 development liveness check. Preserve other
+restrictions. Verify the actual socket unit's MaxConnections independently:
+server export-slot release does not prove helper exit or prevent producer overlap
+during cleanup.
+.SH DISCONNECTION AND CLEANUP
+The zero-timeout liveness poll requests no events and observes full HUP or ERR.
+It does not read or peek at input, request RDHUP, or change descriptor flags.
+A peer's write-half shutdown remains permitted while it receives the export.
+Polling errors, including interruption, fail closed through existing cleanup.
+.PP
+Quiet output waits are sliced to at most 50 ms between checks. After stdout EOF,
+a still-running producer is checked in the existing at-most-20-ms wait loop.
+These cooperative intervals are not disconnect-to-exit deadlines. Termination
+retains a 2-second SIGTERM grace before SIGKILL and reaping, so cleanup can
+extend beyond the configured export deadline. Calls already blocked in filesystem
+I/O, socket writes or runtime validation must return before another check runs.
+.SH EXIT STATUS
+0 indicates completion; 64 invalid arguments; 65 producer failure;
+74 helper I/O or preflight failure; 75 cancellation or deadline;
+76 peer disconnection. Backend terminal status must also be checked.
+.SH SEE ALSO
+.BR evelin-client (1),
+.BR evelin-server (8),
+.BR evelin.conf (5)
+.PP
+The installed English and Brazilian Portuguese fixed-export guides describe
+the complete deployment and client validation contract.

@@ -1,0 +1,64 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
+export SOURCE_DATE_EPOCH ?= $(shell dpkg-parsechangelog -STimestamp)
+export CARGO_HOME = $(CURDIR)/debian/cargohome
+export CARGO_NET_OFFLINE = true
+export CARGO_TARGET_DIR = $(CURDIR)/target
+export CARGO_BUILD_JOBS = 2
+EVELIN_RUNTIME_DIR ?= $(CURDIR)/runtime-notices
+
+export RUSTFLAGS = $(shell dpkg-buildflags --get RUSTFLAGS)
+
+%:
+	dh $@ --buildsystem=none
+
+override_dh_auto_configure:
+	test "$$(rustc -vV | sed -n 's/^host: //p')" = x86_64-unknown-linux-gnu
+	test "$$(rustc -vV | sed -n 's/^release: //p')" = 1.96.1
+	test "$$(rustc -vV | sed -n 's/^commit-hash: //p')" = 31fca3adb283cc9dfd56b49cdee9a96eb9c96ffd
+	cmp "$(EVELIN_RUNTIME_DIR)/manifest.json" packaging/runtime-profiles/native-debian13-x86_64.json
+	test -d vendor
+	mkdir -p $(CARGO_HOME)
+	printf '%s\n' '[source.crates-io]' 'replace-with = "vendored-sources"' '[source.vendored-sources]' 'directory = "$(CURDIR)/vendor"' > $(CARGO_HOME)/config.toml
+
+override_dh_auto_build:
+	cargo build --offline --locked --release --workspace --features evelin-server/pty-shell
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cargo test --offline --locked --release --workspace --features evelin-server/pty-shell
+endif
+
+override_dh_auto_install:
+	set -e; for component in client server agent linux; do python3 scripts/install-native.py --destdir debian/evelin-$$component --bin-dir target/release --vendor-dir vendor --component $$component --runtime-manifest "$(EVELIN_RUNTIME_DIR)/manifest.json" --runtime-dir "$(EVELIN_RUNTIME_DIR)/files" --target "$$(rustc -vV | sed -n 's/^host: //p')" --rust-version "$$(rustc -vV | sed -n 's/^release: //p')" --rust-commit "$$(rustc -vV | sed -n 's/^commit-hash: //p')"; done
+	# Installed Debian users need operator notes, not upstream build/install steps.
+	set -e; for component in client server agent linux; do rm debian/evelin-$$component/usr/share/doc/evelin-$$component/INSTALL.md debian/evelin-$$component/usr/share/doc/evelin-$$component/INSTALL.pt-BR.md; done
+
+override_dh_installdocs:
+	dh_installdocs
+	set -e; for component in client server agent linux; do install -m 0644 debian/README.Debian debian/README.Debian.pt-BR debian/evelin-$$component/usr/share/doc/evelin-$$component/; done
+
+# Preserve the verifier's two flat, hash-bound runtime notice files verbatim.
+override_dh_compress:
+	dh_compress -Xthird-party-runtime/
+
+# The immutable source archive may normalize metadata to epoch zero. Use the
+# source changelog epoch for installed files so Debian metadata remains valid.
+
+override_dh_fixperms:
+	dh_fixperms
+	find debian/evelin-client debian/evelin-server debian/evelin-agent debian/evelin-linux -type f -exec touch --no-dereference --date="@$(SOURCE_DATE_EPOCH)" {} +
+
+override_dh_installsystemd:
+	dh_installsystemd --no-start --no-enable
+
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable
+
+override_dh_auto_clean:
+	rm -rf debian/cargohome target
+
+# Cargo and runtime notice checksums include files named Cargo.toml.orig.
+# debhelper's backup-file cleanup must preserve both verified source inputs.
+override_dh_clean:
+	dh_clean -Xvendor/ -Xruntime-notices/

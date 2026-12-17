@@ -279,15 +279,15 @@ impl Capabilities {
     }
 }
 
-/// The agreed outcome of negotiation: the capabilities that BOTH
-/// peers support, reduced to their agreed values. This is computed
+/// The agreed outcome of negotiation: shared feature support and
+/// advertised acceptance bounds, reduced to their agreed values. This is computed
 /// identically on both sides from the two (authenticated) offers,
 /// so both sides reach the same `Negotiated` set without a second
 /// round trip.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Negotiated {
-    /// Agreed max frame size as log2, if both offered MAX_FRAME_LOG2.
-    /// `None` means fall back to the v1 default (caller decides).
+    /// Agreed max frame size as log2, if either offered MAX_FRAME_LOG2.
+    /// `None` means use the caller's default; neither v2 peer offered a bound.
     pub max_frame_log2: Option<u8>,
     /// Rekey enabled iff both peers advertised REKEY.
     pub rekey: bool,
@@ -350,7 +350,11 @@ pub fn negotiate(
     ) {
         // validate_offer guarantees exactly one byte each.
         (Some(c), Some(s)) => Some(c[0].min(s[0])),
-        _ => None,
+        // An omitted capability cannot cancel the other side's advertised
+        // acceptance bound. This also keeps both peers' reduction identical.
+        (Some(c), None) => Some(c[0]),
+        (None, Some(s)) => Some(s[0]),
+        (None, None) => None,
     };
     let rekey = client.has(cap::REKEY) && server.has(cap::REKEY);
     Ok(Negotiated {
@@ -377,8 +381,9 @@ impl Negotiated {
     /// was negotiated. `2^max_frame_log2`, computed with saturating
     /// shift so an out-of-range exponent maps to `usize::MAX` (the
     /// record layer then clamps into its supported range). Returns
-    /// `None` when no frame size was negotiated (v1, or one side did
-    /// not offer), in which case the caller keeps its default.
+    /// `None` when no frame size was negotiated (v1, or neither side
+    /// offered), in which case the caller keeps its default. In v2,
+    /// a bound advertised by either peer is retained.
     pub fn max_frame_bytes(&self) -> Option<usize> {
         self.max_frame_log2.map(|log2| {
             if (log2 as u32) >= usize::BITS {
@@ -498,11 +503,21 @@ mod tests {
     }
 
     #[test]
-    fn negotiate_frame_size_absent_if_one_side_missing() {
-        let mut c = Capabilities::new();
-        c.set_u8(cap::MAX_FRAME_LOG2, 22).unwrap();
-        let s = Capabilities::new(); // server didn't offer
-        assert_eq!(negotiate(&c, &s).unwrap().max_frame_log2, None);
+    fn negotiate_frame_size_retains_either_peers_bound() {
+        let empty = Capabilities::new();
+        for log2 in [14, 20, 22] {
+            let mut bounded = Capabilities::new();
+            bounded.set_u8(cap::MAX_FRAME_LOG2, log2).unwrap();
+            assert_eq!(
+                negotiate(&bounded, &empty).unwrap().max_frame_log2,
+                Some(log2)
+            );
+            assert_eq!(
+                negotiate(&empty, &bounded).unwrap().max_frame_log2,
+                Some(log2)
+            );
+        }
+        assert_eq!(negotiate(&empty, &empty).unwrap().max_frame_log2, None);
     }
 
     // ---- v4.1 deep-review fixes ----

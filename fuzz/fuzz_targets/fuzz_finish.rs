@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 //! Fuzz target: Finish::decode must never panic.
 #![no_main]
-use libfuzzer_sys::fuzz_target;
 use evelin_handshake::messages::Finish;
+use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = Finish::decode(data);
+    // Exercise both the legacy-only and opt-in v2 decoder policies.
+    let _ = Finish::decode(data, false);
+    let _ = Finish::decode(data, true);
 });

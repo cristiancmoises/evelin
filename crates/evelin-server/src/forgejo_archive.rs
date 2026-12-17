@@ -80,6 +80,7 @@ pub trait ArchiveHooks {
         &mut self,
         _root: &File,
         _content_files: &mut ArchiveContentFds<'_>,
+        _checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
         Ok(())
     }
@@ -743,12 +744,17 @@ pub fn export_archive<O: ArchiveOutput, H: ArchiveHooks>(
         failed: false,
         exhausted: false,
     };
-    hooks.after_inventory(&source.root, &mut content_files)?;
+    budget.checkpoint()?;
+    {
+        let mut checkpoint = || budget.checkpoint();
+        hooks.after_inventory(&source.root, &mut content_files, &mut checkpoint)?;
+    }
     if hooks.requires_content_confinement() && !content_files.fully_consumed() {
         return Err(rejected(
             "Forgejo content confinement omitted an inventoried file",
         ));
     }
+    budget.checkpoint()?;
     source.verify_binding()?;
 
     let mut member_index = 0u64;
@@ -1166,6 +1172,7 @@ mod tests {
             &mut self,
             _root: &File,
             _content_files: &mut ArchiveContentFds<'_>,
+            _checkpoint: &mut dyn FnMut() -> io::Result<()>,
         ) -> io::Result<()> {
             self.0.take().ok_or_else(|| rejected("test hook reused"))?()
         }
@@ -1269,6 +1276,7 @@ mod tests {
             &mut self,
             _root: &File,
             content_files: &mut ArchiveContentFds<'_>,
+            _checkpoint: &mut dyn FnMut() -> io::Result<()>,
         ) -> io::Result<()> {
             let _ = content_files
                 .next()
@@ -1292,6 +1300,283 @@ mod tests {
         );
         assert!(result.is_err());
         assert!(output.0.is_empty());
+    }
+
+    #[test]
+    fn cancellation_at_confinement_entry_opens_no_content_fd() {
+        use crate::forgejo_export_sandbox::{ForgejoArchiveLandlock, set_and_verify_non_dumpable};
+        use std::cell::Cell;
+        use std::os::unix::fs::OpenOptionsExt;
+        use std::process::{Command, Output, Stdio};
+        use std::rc::Rc;
+        use std::time::{Duration, Instant};
+
+        const ROOT_ENV: &str = "EVELIN_FORGEJO_CONFINEMENT_CHECKPOINT_ROOT";
+        const MODE_ENV: &str = "EVELIN_FORGEJO_CONFINEMENT_CHECKPOINT_MODE";
+        const OBSERVATION: &str = "EVELIN_FORGEJO_CONFINEMENT_OBSERVATION ";
+        const LOG_LIMIT: u64 = 16 * 1024;
+
+        struct CheckpointOutput {
+            bytes: VecOutput,
+            at_confinement: Rc<Cell<bool>>,
+            cancel: bool,
+        }
+
+        impl Write for CheckpointOutput {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.bytes.write(bytes)
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                self.bytes.flush()
+            }
+        }
+
+        impl ArchiveOutput for CheckpointOutput {
+            fn checkpoint(&mut self) -> io::Result<()> {
+                if self.cancel && self.at_confinement.get() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::BrokenPipe,
+                        "test cancellation at confinement entry",
+                    ));
+                }
+                Ok(())
+            }
+        }
+
+        struct ObservedLandlock {
+            inner: ForgejoArchiveLandlock,
+            at_confinement: Rc<Cell<bool>>,
+            delivered: usize,
+            consumed: bool,
+        }
+
+        impl ArchiveHooks for ObservedLandlock {
+            fn requires_content_confinement(&self) -> bool {
+                true
+            }
+
+            fn after_inventory(
+                &mut self,
+                root: &File,
+                content_files: &mut ArchiveContentFds<'_>,
+                checkpoint: &mut dyn FnMut() -> io::Result<()>,
+            ) -> io::Result<()> {
+                self.at_confinement.set(true);
+                let result = self.inner.after_inventory(root, content_files, checkpoint);
+                self.delivered = content_files.delivered;
+                self.consumed = content_files.fully_consumed();
+                result
+            }
+        }
+
+        if let Some(root) = std::env::var_os(ROOT_ENV) {
+            let mode = std::env::var(MODE_ENV).expect("child mode must be explicit");
+            assert!(mode == "healthy" || mode == "cancel");
+            let root = PathBuf::from(root);
+            set_and_verify_non_dumpable().expect("child must disable dumps before source access");
+            let metadata = fs::metadata(&root).expect("child fixture root");
+            assert_ne!(
+                metadata.uid(),
+                0,
+                "real Landlock control needs a non-root UID"
+            );
+            assert_ne!(
+                metadata.gid(),
+                0,
+                "real Landlock control needs a non-root GID"
+            );
+            let baseline = if mode == "healthy" {
+                Some(export_with_hooks(&root, &mut NoArchiveHooks).expect("healthy baseline"))
+            } else {
+                None
+            };
+            let at_confinement = Rc::new(Cell::new(false));
+            let mut output = CheckpointOutput {
+                bytes: VecOutput::default(),
+                at_confinement: Rc::clone(&at_confinement),
+                cancel: mode == "cancel",
+            };
+            let mut hooks = ObservedLandlock {
+                inner: ForgejoArchiveLandlock::default(),
+                at_confinement,
+                delivered: 0,
+                consumed: false,
+            };
+            let result = export_archive(
+                &root,
+                metadata.uid(),
+                false,
+                &mut output,
+                &mut hooks,
+                ArchiveLimits::for_archive_bytes(1024 * 1024),
+            );
+            let error_kind = result
+                .as_ref()
+                .err()
+                .map(|error| format!("{:?}", error.kind()))
+                .unwrap_or_else(|| "none".to_owned());
+            let exact = baseline.as_ref() == Some(&output.bytes.0);
+            let validated = validate_forgejo_tar(
+                &mut std::io::Cursor::new(&output.bytes.0),
+                ForgejoTarLimits::default(),
+            )
+            .is_ok_and(|receipt| receipt.regular_bytes == 11);
+            let contents = mode == "healthy"
+                && fs::read(root.join("data/attachments/first"))
+                    .is_ok_and(|bytes| bytes == b"first")
+                && fs::read(root.join("data/attachments/second"))
+                    .is_ok_and(|bytes| bytes == b"second");
+            println!(
+                "{OBSERVATION}mode={mode} delivered={} consumed={} attempted={} enforced={} error={error_kind} bytes={} exact={exact} validated={validated} contents={contents}",
+                hooks.delivered,
+                hooks.consumed,
+                hooks.inner.attempted(),
+                hooks.inner.fully_enforced(),
+                output.bytes.0.len(),
+            );
+            if mode == "healthy" {
+                assert!(result.is_ok(), "real Landlock healthy export: {error_kind}");
+                assert!(hooks.inner.fully_enforced());
+                assert_eq!(hooks.delivered, 2);
+                assert!(hooks.consumed && exact && validated && contents);
+            }
+            return;
+        }
+
+        fn read_log(path: &Path) -> io::Result<Vec<u8>> {
+            let file = File::open(path)?;
+            if file.metadata()?.len() > LOG_LIMIT {
+                return Err(io::Error::other("child log exceeded fixture bound"));
+            }
+            let mut bytes = Vec::new();
+            file.take(LOG_LIMIT + 1).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > LOG_LIMIT {
+                return Err(io::Error::other("child log grew beyond fixture bound"));
+            }
+            Ok(bytes)
+        }
+
+        fn run_child(root: &Path, logs: &Path, mode: &str) -> io::Result<Output> {
+            let stdout_path = logs.join(format!("{mode}.stdout"));
+            let stderr_path = logs.join(format!("{mode}.stderr"));
+            let log = |path: &Path| {
+                OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .open(path)
+            };
+            let module = module_path!()
+                .split_once("::")
+                .map_or(module_path!(), |(_, module)| module);
+            let mut command = Command::new(std::env::current_exe()?);
+            command
+                .args([
+                    "--exact",
+                    &format!("{module}::cancellation_at_confinement_entry_opens_no_content_fd"),
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env(ROOT_ENV, root)
+                .env(MODE_ENV, mode)
+                .env("RUST_BACKTRACE", "0")
+                .env("RUST_TEST_THREADS", "1")
+                .stdin(Stdio::null())
+                .stdout(log(&stdout_path)?)
+                .stderr(log(&stderr_path)?);
+            if let Some(library_path) = std::env::var_os("LD_LIBRARY_PATH") {
+                command.env("LD_LIBRARY_PATH", library_path);
+            }
+            let mut child = command.spawn()?;
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let status = loop {
+                match child.try_wait() {
+                    Ok(Some(status)) => break status,
+                    Ok(None) if Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    result => {
+                        let killed = child.kill();
+                        let reaped = child.wait();
+                        return Err(io::Error::other(format!(
+                            "child deadline/poll failure: {result:?}; kill={killed:?}; reap={reaped:?}"
+                        )));
+                    }
+                }
+            };
+            Ok(Output {
+                status,
+                stdout: read_log(&stdout_path)?,
+                stderr: read_log(&stderr_path)?,
+            })
+        }
+
+        let root = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(logs.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        for name in INCLUDED_TOP_LEVEL {
+            let path = root.path().join(OsStr::from_bytes(name));
+            fs::create_dir(&path).unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        for name in INCLUDED_DATA_CHILDREN {
+            let path = root.path().join("data").join(OsStr::from_bytes(name));
+            fs::create_dir(&path).unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        for (name, contents) in [
+            ("first", b"first".as_slice()),
+            ("second", b"second".as_slice()),
+        ] {
+            let path = root.path().join("data/attachments").join(name);
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(path)
+                .unwrap();
+            file.write_all(contents).unwrap();
+        }
+        let healthy = run_child(root.path(), logs.path(), "healthy");
+        let cancelled = run_child(root.path(), logs.path(), "cancel");
+        let root_cleanup = root.close();
+        let log_cleanup = logs.close();
+        assert!(
+            root_cleanup.is_ok() && log_cleanup.is_ok(),
+            "fixture cleanup must finish"
+        );
+        let healthy = healthy.expect("bounded healthy Landlock child");
+        let cancelled = cancelled.expect("bounded cancellation Landlock child");
+        assert!(healthy.status.success(), "healthy child: {healthy:?}");
+        assert!(
+            cancelled.status.success(),
+            "cancellation child: {cancelled:?}"
+        );
+        let healthy_stdout = String::from_utf8(healthy.stdout).unwrap();
+        assert_eq!(healthy_stdout.matches(OBSERVATION).count(), 1);
+        let healthy_observation = healthy_stdout
+            .split_once(OBSERVATION)
+            .and_then(|(_, remainder)| remainder.lines().next())
+            .expect("healthy real-Landlock observation");
+        assert!(
+            healthy_observation
+                .contains("delivered=2 consumed=true attempted=true enforced=true error=none ")
+        );
+        assert!(healthy_observation.ends_with("exact=true validated=true contents=true"));
+        let cancelled_stdout = String::from_utf8(cancelled.stdout).unwrap();
+        assert_eq!(cancelled_stdout.matches(OBSERVATION).count(), 1);
+        let cancelled_observation = cancelled_stdout
+            .split_once(OBSERVATION)
+            .and_then(|(_, remainder)| remainder.lines().next())
+            .expect("cancellation observation");
+        assert!(cancelled_observation.contains("error=BrokenPipe bytes=0 "));
+        assert!(
+            cancelled_observation.contains("delivered=0 consumed=false ")
+                && cancelled_observation.contains("enforced=false "),
+            "cancellation at confinement entry opened content descriptors or installed confinement: {cancelled_observation}"
+        );
     }
 
     #[test]

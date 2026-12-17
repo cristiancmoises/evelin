@@ -115,6 +115,8 @@ pub struct SandboxPolicy {
     pub identity_key: Option<std::path::PathBuf>,
     pub authorized_keys: Option<std::path::PathBuf>,
     pub filecopy_roots: Vec<std::path::PathBuf>,
+    /// Validated dedicated directories: append/create/remove regular files
+    /// for same-directory log rotation, without read or execute permission.
     pub log_paths: Vec<std::path::PathBuf>,
     /// Exact pre-existing AF_UNIX sockets for server-defined exporters.
     /// The producer and its database remain outside this process.
@@ -363,7 +365,6 @@ fn install_with_profile(
         rw_paths.push(std::path::PathBuf::from("/tmp"));
     }
     rw_paths.extend(policy.filecopy_roots.iter().cloned());
-    rw_paths.extend(policy.log_paths.iter().cloned());
 
     // v1.9.1: when shell is enabled, /dev/pts must be RW (TTY
     // master/slave I/O) and the shell user's home dir for
@@ -395,6 +396,11 @@ fn install_with_profile(
         .map_err(|e| std::io::Error::other(format!("Landlock add_rules EXEC: {e:?}")))?
         .add_rules(path_beneath_rules(&rw_paths, AccessFs::from_all(abi)))
         .map_err(|e| std::io::Error::other(format!("Landlock add_rules RW: {e:?}")))?
+        .add_rules(path_beneath_rules(
+            &policy.log_paths,
+            AccessFs::WriteFile | AccessFs::MakeReg | AccessFs::RemoveFile,
+        ))
+        .map_err(|e| std::io::Error::other(format!("Landlock add_rules audit: {e:?}")))?
         .restrict_self()
         .map_err(|e| std::io::Error::other(format!("Landlock restrict_self: {e:?}")))?;
 

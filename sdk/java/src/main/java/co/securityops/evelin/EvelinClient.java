@@ -13,13 +13,19 @@ import java.nio.charset.StandardCharsets;
  *   java --enable-preview --enable-native-access=ALL-UNNAMED ...
  *
  * <pre>
- * try (var client = new EvelinClient("/home/me/.evelin/id");
+ * try (var client = new EvelinClient("/home/me/.evelin/id", "/home/me/.evelin/server-pins");
  *      var session = client.connect("localhost", 22000)) {
  *     var result = session.run("echo Quantum-secured!");
  *     System.out.print(new String(result.stdout()));
  *     System.exit(result.exitCode());
  * }
  * </pre>
+ * The pin file is required for a successful connection. Each non-comment UTF-8
+ * line contains one independently verified 64-hex server fingerprint; blank
+ * lines and # comments are allowed. CLI address/fingerprint entries are invalid.
+ * A missing or malformed list fails closed. The connection timeout covers DNS,
+ * dialing and the entire handshake; zero disables it. Command output beyond
+ * the capture capacity is discarded without a truncation indicator.
  */
 public final class EvelinClient implements AutoCloseable {
     public static final String VERSION = "1.4.0";

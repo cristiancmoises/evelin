@@ -60,24 +60,36 @@ impl ArchiveHooks for ForgejoArchiveLandlock {
         &mut self,
         root: &File,
         content_files: &mut ArchiveContentFds<'_>,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
+        checkpoint()?;
         self.attempted = true;
         let abi = ABI::V1;
-        let mut ruleset = Ruleset::default()
+        let ruleset = Ruleset::default()
             .handle_access(AccessFs::from_all(abi))
-            .map_err(|error| landlock_error("handle access", error))?
+            .map_err(|error| landlock_error("handle access", error))?;
+        checkpoint()?;
+        let mut ruleset = ruleset
             .create()
-            .map_err(|error| landlock_error("create ruleset", error))?
+            .map_err(|error| landlock_error("create ruleset", error))?;
+        checkpoint()?;
+        ruleset = ruleset
             .add_rule(PathBeneath::new(root, AccessFs::ReadDir))
             .map_err(|error| landlock_error("add inventory rule", error))?;
 
-        for content_file in content_files {
+        loop {
+            checkpoint()?;
+            let Some(content_file) = content_files.next() else {
+                break;
+            };
             let content_file = content_file?;
+            checkpoint()?;
             ruleset = ruleset
                 .add_rule(PathBeneath::new(content_file, AccessFs::ReadFile))
                 .map_err(|error| landlock_error("add content rule", error))?;
         }
 
+        checkpoint()?;
         let status = ruleset
             .restrict_self()
             .map_err(|error| landlock_error("restrict helper", error))?;
@@ -88,6 +100,7 @@ impl ArchiveHooks for ForgejoArchiveLandlock {
             ));
         }
         self.fully_enforced = true;
+        checkpoint()?;
         Ok(())
     }
 }

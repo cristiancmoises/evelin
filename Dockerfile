@@ -25,7 +25,7 @@
 # than 0o600, so adjust permissions on the host.
 
 # ---------- builder ----------
-FROM rust:1.85-slim-bookworm AS builder
+FROM rust:1.93.0-slim-bookworm@sha256:776861219cd851131c1cec3bbd7cbeb16b99a794048097eb69ad9682a8ed0d57 AS builder
 
 WORKDIR /src
 

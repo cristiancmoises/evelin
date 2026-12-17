@@ -16,7 +16,19 @@ depend() {
 }
 
 start_pre() {
-    checkpath --directory --owner evelin:evelin --mode 0750 /etc/evelin
-    checkpath --directory --owner evelin:evelin --mode 0755 /srv/uploads
+    # Reject wrong leaf types without changing operator-owned state.
+    for path in /etc/evelin /srv/uploads; do
+        if [ -L "$path" ] || { [ -e "$path" ] && [ ! -d "$path" ]; }; then
+            eerror "$path must be a directory, not a symlink or another file"
+            return 1
+        fi
+    done
+    # Defaults apply only when creating a directory, never on restart.
+    if [ ! -d /etc/evelin ]; then
+        checkpath --directory --owner root:evelin --mode 0750 /etc/evelin || return $?
+    fi
+    if [ ! -d /srv/uploads ]; then
+        checkpath --directory --owner evelin:evelin --mode 0755 /srv/uploads || return $?
+    fi
     return 0
 }

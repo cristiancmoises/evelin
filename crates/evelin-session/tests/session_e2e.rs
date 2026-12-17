@@ -28,8 +28,10 @@ use evelin_record::{RecordReceiver, RecordSender};
 use evelin_session::agent::{AGENT_CHANNEL_TYPE, handle_inbound_agent_channel_client};
 use evelin_session::exec::{AllowList, SessionConfig, handle_session_server};
 use evelin_session::forward::{ForwardPolicy, handle_direct_tcpip_server};
-use tokio::io::duplex;
+use evelin_session::reverse_forward::handle_inbound_forwarded_tcpip_client;
+use tokio::io::{AsyncReadExt, duplex};
 use tokio::net::{TcpListener, UnixListener};
+use tokio::sync::oneshot;
 
 fn make_aead_pair() -> (Aead, Aead, Aead, Aead) {
     let k_c2s = AeadKey([0xAA; 32]);
@@ -223,6 +225,203 @@ async fn local_forward_against_tcp_echo_server() {
     // Cleanup.
     let _ = client.send_close(handle.local_id).await;
     let _ = tokio::time::timeout(Duration::from_secs(2), server_task).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn local_forward_close_cancels_idle_upstream_reader() {
+    let idle_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let idle_port = idle_listener.local_addr().unwrap().port();
+    let (accepted_tx, accepted_rx) = oneshot::channel();
+    let (write_eof_tx, write_eof_rx) = oneshot::channel();
+    let (release_tx, release_rx) = oneshot::channel();
+    let idle_task = tokio::spawn(async move {
+        let (mut socket, _) = idle_listener.accept().await.unwrap();
+        let _ = accepted_tx.send(());
+        let mut byte = [0u8; 1];
+        assert_eq!(socket.read(&mut byte).await.unwrap(), 0);
+        let _ = write_eof_tx.send(());
+        let _ = release_rx.await;
+    });
+
+    let (client, _client_inbound, server, mut server_inbound) = wire_muxes();
+    let policy = ForwardPolicy {
+        allow: vec![("127.0.0.1".into(), idle_port)],
+        allow_wildcards: false,
+    };
+    let server_mux = server.clone();
+    let mut server_task = tokio::spawn(async move {
+        let inbound = server_inbound.recv().await.unwrap();
+        let target = DirectTcpip::decode(&inbound.params).unwrap();
+        let handle = server_mux
+            .accept_inbound(inbound.peer_id, vec![])
+            .await
+            .unwrap();
+        handle_direct_tcpip_server(server_mux, handle, target, &policy)
+            .await
+            .unwrap();
+    });
+
+    let target = DirectTcpip {
+        dst_host: "127.0.0.1".into(),
+        dst_port: idle_port,
+        orig_host: "127.0.0.1".into(),
+        orig_port: 49001,
+    };
+    let handle = client.open("direct-tcpip", target.encode()).await.unwrap();
+    accepted_rx.await.unwrap();
+    client.send_close(handle.local_id).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), write_eof_rx)
+        .await
+        .expect("forwarder did not shut down the upstream write half")
+        .unwrap();
+
+    let completion = tokio::time::timeout(Duration::from_secs(2), &mut server_task).await;
+    let _ = release_tx.send(());
+    idle_task.await.unwrap();
+    if completion.is_err() {
+        server_task.abort();
+    }
+    assert!(
+        completion.is_ok(),
+        "peer Close retained the idle upstream reader and forwarding handler"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn local_forward_connect_failure_closes_accepted_channel() {
+    let port_probe = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_port = port_probe.local_addr().unwrap().port();
+    drop(port_probe);
+
+    let (client, _client_inbound, server, mut server_inbound) = wire_muxes();
+    let policy = ForwardPolicy {
+        allow: vec![("127.0.0.1".into(), closed_port)],
+        allow_wildcards: false,
+    };
+    let server_mux = server.clone();
+    let server_task = tokio::spawn(async move {
+        let inbound = server_inbound.recv().await.unwrap();
+        let target = DirectTcpip::decode(&inbound.params).unwrap();
+        let handle = server_mux
+            .accept_inbound(inbound.peer_id, vec![])
+            .await
+            .unwrap();
+        assert!(
+            handle_direct_tcpip_server(server_mux, handle, target, &policy)
+                .await
+                .is_err()
+        );
+    });
+
+    let target = DirectTcpip {
+        dst_host: "127.0.0.1".into(),
+        dst_port: closed_port,
+        orig_host: "127.0.0.1".into(),
+        orig_port: 49002,
+    };
+    let mut handle = client.open("direct-tcpip", target.encode()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), &mut handle.closed_rx)
+        .await
+        .expect("connect failure left the accepted channel open")
+        .expect("channel close signal dropped");
+    server_task.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reverse_forward_connect_failure_closes_accepted_channel() {
+    let port_probe = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_port = port_probe.local_addr().unwrap().port();
+    drop(port_probe);
+
+    let (server, _server_inbound, client, mut client_inbound) = wire_muxes();
+    let server_mux = server.clone();
+    let server_task = tokio::spawn(async move {
+        let mut handle = server_mux
+            .open("forwarded-tcpip", Vec::new())
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), &mut handle.closed_rx)
+            .await
+            .expect("local connect failure left the accepted channel open")
+            .expect("channel close signal dropped");
+    });
+
+    let inbound = client_inbound.recv().await.unwrap();
+    let handle = client
+        .accept_inbound(inbound.peer_id, Vec::new())
+        .await
+        .unwrap();
+    assert!(
+        handle_inbound_forwarded_tcpip_client(
+            client,
+            handle,
+            "127.0.0.1".to_string(),
+            closed_port,
+        )
+        .await
+        .is_err()
+    );
+
+    server_task.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reverse_forward_close_cancels_idle_local_reader() {
+    let idle_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let idle_port = idle_listener.local_addr().unwrap().port();
+    let (accepted_tx, accepted_rx) = oneshot::channel();
+    let (write_eof_tx, write_eof_rx) = oneshot::channel();
+    let (release_tx, release_rx) = oneshot::channel();
+    let idle_task = tokio::spawn(async move {
+        let (mut socket, _) = idle_listener.accept().await.unwrap();
+        let _ = accepted_tx.send(());
+        let mut byte = [0u8; 1];
+        assert_eq!(socket.read(&mut byte).await.unwrap(), 0);
+        let _ = write_eof_tx.send(());
+        let _ = release_rx.await;
+    });
+
+    let (server, _server_inbound, client, mut client_inbound) = wire_muxes();
+    let server_mux = server.clone();
+    let (close_tx, close_rx) = oneshot::channel();
+    let server_task = tokio::spawn(async move {
+        let handle = server_mux
+            .open("forwarded-tcpip", Vec::new())
+            .await
+            .unwrap();
+        close_rx.await.unwrap();
+        server_mux.send_close(handle.local_id).await.unwrap();
+    });
+
+    let inbound = client_inbound.recv().await.unwrap();
+    let handle = client
+        .accept_inbound(inbound.peer_id, Vec::new())
+        .await
+        .unwrap();
+    let mut handler_task = tokio::spawn(handle_inbound_forwarded_tcpip_client(
+        client,
+        handle,
+        "127.0.0.1".to_string(),
+        idle_port,
+    ));
+    accepted_rx.await.unwrap();
+    close_tx.send(()).unwrap();
+
+    tokio::time::timeout(Duration::from_secs(2), write_eof_rx)
+        .await
+        .expect("reverse forwarder did not shut down the local write half")
+        .unwrap();
+    let completion = tokio::time::timeout(Duration::from_secs(2), &mut handler_task).await;
+    let _ = release_tx.send(());
+    idle_task.await.unwrap();
+    server_task.await.unwrap();
+    if completion.is_err() {
+        handler_task.abort();
+    }
+    assert!(
+        completion.is_ok(),
+        "peer Close retained the idle reverse-forward local reader"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

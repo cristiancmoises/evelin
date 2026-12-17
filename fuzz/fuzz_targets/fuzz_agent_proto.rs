@@ -6,8 +6,8 @@
 //! send adversarial frames.
 
 #![no_main]
-use libfuzzer_sys::fuzz_target;
 use evelin_agent::proto::{decode_reply, decode_sign_request};
+use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let _ = decode_reply(data);

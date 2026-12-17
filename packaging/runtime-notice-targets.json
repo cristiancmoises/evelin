@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "scope": "Required attribution input categories, not a legal audit or precise final linkage map. Manifests and their source provenance are trusted reviewed build inputs.",
+  "common_roles": ["rust-project", "rust-std-registry", "compiler-builtins", "crt"],
+  "targets": {
+    "x86_64-unknown-linux-musl": [],
+    "x86_64-alpine-linux-musl": [],
+    "x86_64-unknown-linux-gnu": [],
+    "aarch64-unknown-linux-gnu": [],
+    "aarch64-linux-android": ["android-runtime"],
+    "x86_64-pc-windows-gnu": ["mingw-runtime"],
+    "x86_64-unknown-freebsd": ["freebsd-runtime"],
+    "x86_64-apple-darwin": ["apple-runtime"],
+    "aarch64-apple-darwin": ["apple-runtime"]
+  },
+  "static_libc_role": "libc-static"
+}

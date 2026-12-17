@@ -3,37 +3,27 @@
 Wire compatibility
 ==================
 
-The Python SDK's protocol-version policy mirrors the Rust core:
+The Python wrapper delegates connection establishment to ``libevelin``.
+``evelin.__abi_version__`` describes the C ABI expected by the wrapper;
+``evelin.libevelin_version()`` reports the loaded native library. Neither the
+Python package version nor a successful ABI-major check proves compatibility
+with a particular server version.
 
-================  ===========  =====================================
-SDK version       Wire default Notes
-================  ===========  =====================================
-``1.6.x``         v1.6         BIG_FRAME, PIPELINE, resumption auto
-``1.5.x``         v1.5         Resumption available, BIG_FRAME inert
-``1.4.x``         v1.4         Cold handshakes only
-================  ===========  =====================================
+The wrapper exposes ``Client.connect(host, port, timeout_ms=10000)``. It does
+not expose extension flags, protocol-version selection, session resumption
+tickets or a separate authenticate call. Consult the native library's release
+notes and the release's actual compatibility evidence for tested server
+versions. Untested pairs remain unverified.
 
-A v1.6 SDK speaks v1.4 server out of the box: the extension byte
-is simply absent on the v1.4 wire and both sides take the cold
-path. No configuration needed.
+Trust configuration
+-------------------
 
-The v1.6 SDK additionally exposes flags to disable specific
-extensions for testing:
+Configure ``Client(identity=..., known_hosts=...)`` with a verified server
+fingerprint list before connecting. This C ABI format contains one 64-hex
+fingerprint per non-comment line, not CLI address/fingerprint pairs. Empty or
+malformed lists are rejected. Missing pins fail before dialing, and a peer
+outside the allowed set fails authentication. There is no automatic first-use
+trust or plaintext fallback.
 
-.. code-block:: python
-
-   conn = await evelin.connect(
-       "tcp://server:4022",
-       extensions=evelin.Extensions(resume=False, big_frame=True, pipeline=False),
-   )
-
-The default is ``Extensions(resume=True, big_frame=True, pipeline=True)``
-when the server supports them; an unsupported extension is silently
-skipped.
-
-Forward compatibility
----------------------
-
-The SDK gracefully handles v1.7+ extension bits it doesn't know:
-they're masked to zero during agreement, so a v1.7 server still
-gives the v1.6 SDK a complete v1.6-feature handshake.
+The native Rust SDK has its own builder and parser; its behavior is documented
+separately in ``sdk/rust/README.md`` and ``sdk/rust/README.pt-BR.md``.

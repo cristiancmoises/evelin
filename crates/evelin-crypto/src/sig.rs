@@ -181,6 +181,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn expanded_signing_key_has_its_zeroizing_drop_enabled() {
+        fn requires_zeroizing_drop<T: ZeroizeOnDrop>() {}
+        requires_zeroizing_drop::<ml_dsa::ExpandedSigningKey<MlDsa87>>();
+    }
+
+    #[test]
     fn sign_verify_roundtrip() {
         let sk = generate_keypair_os();
         let pk = sk.public_key();

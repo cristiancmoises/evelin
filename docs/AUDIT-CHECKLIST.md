@@ -2,7 +2,7 @@
 
 # Evelin audit checklist
 
-Use this document to audit Evelin v0.2.0. Each item lists the
+Use this document as a review map, not an audit certification. Each item lists the
 property to verify and the test (or other artifact) that
 demonstrates it. When an item has no test, that's a known
 gap — it's listed here so you can decide whether to require
@@ -21,6 +21,32 @@ Convention:
   enforcement.
 - **Gap:** no enforcement mechanism currently. Document and
   decide.
+
+## 4.5.0 development regression map
+
+These entries identify executed or executable checks, not independent review,
+cryptographic certification or proof of all interleavings. Final release evidence
+must identify the exact source, environment, exit codes and remaining skips.
+
+| Property | Reproducer / regression |
+|---|---|
+| Receive cancellation retains partial prefix/body and ratchet progress | `evelin-record::canceled_receive_resumes_prefix_and_body_across_ratchet` |
+| Authentication failure makes reception terminal | `evelin-record::failed_authentication_permanently_poison_receiver` |
+| Canceled/failed sends cannot reuse ambiguous state | `evelin-record::canceled_sends_refuse_reuse_without_advancing_nonce_again`, `canceled_flush_refuses_further_writes`, `failed_write_poison_sender_but_size_rejection_does_not` |
+| Partial vectored writes retain byte-identical framing and bounded fallback | `evelin-record::vectored_partial_writes_preserve_wire_and_buffered_fallback`, `vectored_write_zero_poison_sender` |
+| Optional OrderingRing lock-order contention completes | `parallel_aead::producer_and_delivery_make_progress_under_contention`; this helper is not on the live receiver path |
+| Active mux readers drain ready bursts; stalled readers close within bounded retries | `mux_e2e::ready_bulk_transport_does_not_starve_active_channel_reader`, `ready_bulk_transport_closes_stalled_data_reader_with_bounded_retry` |
+| Missing cryptographic verifier fails closed; signing failures preserve prior outputs | `python3 -m unittest discover -s scripts/tests -p 'test_release_tools.py'` |
+| Packaged example parses and denies management features | `evelin-config::packaged_server_example_parses_with_management_features_denied` |
+| Interactive CLI exits after remote shell exit without another local keystroke; authenticated old/new operations | `scripts/tests/cli-compatibility.py` with actual old/new binary directories; old-client failures remain in the report |
+| Native probe/startup tests execute Cargo's actual binary paths and fail missing binaries | `seccomp_probe_integration`, `sandbox_blocks_etc_passwd`, `v13_features_e2e` |
+
+The bulk mux fixtures retain a five-second optimized deadline. Debug builds use
+20 seconds because independently measured debug decryption of their 16 MiB
+fixture alone exceeded five seconds. Payload, closure and fairness assertions
+are unchanged. A skipped unavailable SoftHSM2 module is not HSM validation.
+The Loom models cover their bounded toy state machines, not every production
+race. Non-Linux runtime and sandbox coverage remains target-specific.
 
 ## A. Network attacker (passive + active MITM on the TCP socket)
 
@@ -298,24 +324,31 @@ Convention:
 ### G4. Ratchet derives matching keys on both sides
 
 - [x] **Test:** `crates/evelin-crypto/src/aead.rs::tests::ratchet_keeps_both_ends_in_sync`
+- [x] **Test:** `crates/evelin-crypto/src/aead.rs::tests::ratchet_matches_directional_wire_vectors`
+  checks the first ciphertext and tag in two successive epochs in each direction.
 - [x] **Test:** `crates/evelin-record/src/lib.rs::tests::auto_ratchet_at_byte_threshold_round_trips`
   — 8 KiB of payload through 32 records crosses 8 ratchet
   boundaries; bytes round-trip end-to-end.
 
-### G5. Ratchet is one-way
+### G5. Key replacement and previous-key secrecy
 
-- [x] **Test:** `crates/evelin-crypto/src/aead.rs::tests::ratchet_zeroizes_old_key_bytes`
-  — proves the new key cannot be derived from the old one
-  without HKDF (i.e. an Aead built fresh with the original
-  key bytes cannot decrypt post-ratchet ciphertext).
+- [x] **Test:** `crates/evelin-crypto/src/aead.rs::tests::ratchet_rejects_old_key_for_new_records`
+  checks that a cipher initialized with the old key rejects a record
+  encrypted after the key change.
+- [ ] **Previous-key secrecy under the modeled disclosure rules.** The
+  4.5.0 candidate's Tamarin run returned `falsified` for
+  `v02_ratchet_forward_secrecy`. [Results](../verification/VERIFICATION_STATUS.md).
 
 ## H. Application-layer integrity
 
 ### H1. Filecopy upload integrity
 
-- [x] **Test:** `crates/evelin-session/tests/filecopy_e2e.rs::upload_then_download_roundtrip`
+- [x] **Test:** `crates/evelin-session/tests/filecopy_e2e.rs::filecopy_upload_then_download_roundtrip_over_real_tcp`
 - [x] **Test:** `crates/evelin-session/tests/filecopy_resume_e2e.rs::resume_upload_completes_correctly`
   — final file is byte-identical to the source after resume.
+- [ ] **Matching digests under the modeled disclosure rules.** The
+  candidate's Tamarin run returned `falsified` for
+  `v02_filecopy_content_integrity`.
 
 ### H2. Filecopy download integrity
 
