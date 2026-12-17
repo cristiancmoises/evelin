@@ -164,8 +164,8 @@ def create_zupt_archive(payload, archive):
         staged_payload.chmod(0o644)
         os.utime(staged_payload, (0, 0))
         version = run_zupt(["version"], directory)
-        if not version.startswith("zupt 5.2.10 (ZUPT)\n"):
-            raise ValueError("release builds require the reviewed Zupt 5.2.10 tool")
+        if not version.startswith(("zupt 5.2.10 (ZUPT)\n", "zupt 5.2.11 (Rust)\n")):
+            raise ValueError("release builds require the reviewed Zupt 5.2.10 or 5.2.11 tool")
         staged_archive = directory / archive.name
         run_zupt(["compress", "--lzhp", "--threads", "1", staged_archive.name, staged_payload.name], directory)
         normalize_plain_archive(staged_archive, file_digest(staged_payload))

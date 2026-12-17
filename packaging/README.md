@@ -58,7 +58,7 @@ and the Unix `ev` aliases. Ordinary `.zip` extractors cannot open this format.
 Native `.deb`, `.rpm` and `.pkg` packages keep their own formats. Published
 4.4.0 downloads keep their original names and extraction commands.
 
-Builds require the provisioned Zupt 5.2.10 tool. The shared
+Builds require the provisioned Zupt 5.2.10 or 5.2.11 tool. The shared
 `scripts/release_archive.py` uses its portable LZHP codec and one thread,
 checks the original integrity trailer and runs `zupt test` before normalizing
 the container's creation time to zero and its informational identifier to the

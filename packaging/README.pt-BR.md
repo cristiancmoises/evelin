@@ -63,7 +63,7 @@ modos executáveis e os aliases Unix `ev`. Extratores comuns de `.zip` não abre
 esse formato. Pacotes nativos `.deb`, `.rpm` e `.pkg` mantêm seus formatos.
 Downloads publicados da 4.4.0 mantêm os nomes e comandos de extração originais.
 
-Os builds exigem a ferramenta Zupt 5.2.10 previamente disponibilizada. O helper
+Os builds exigem a ferramenta Zupt 5.2.10 ou 5.2.11 previamente disponibilizada. O helper
 `scripts/release_archive.py` usa o codec portátil LZHP e uma thread, confere o
 trailer de integridade original e executa `zupt test` antes de normalizar o
 horário de criação para zero e o identificador informativo para os primeiros

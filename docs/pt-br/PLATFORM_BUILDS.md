@@ -29,7 +29,7 @@ não há alegação de assinatura ou certificação dessas plataformas.
 Todo arquivo esperado é um contêiner Zupt real e sem criptografia, contendo
 um único tar sem compressão. Extraia com Zupt e depois tar; o tar interno
 preserva modos executáveis e aliases Unix. O build exige a ferramenta Zupt
-5.2.10 revisada e rejeita falhas de integridade ou diferenças na extração.
+5.2.10 ou 5.2.11 revisada e rejeita falhas de integridade ou diferenças na extração.
 Consulte as [instruções em duas etapas](../../packaging/README.pt-BR.md#arquivos-de-release).
 Pacotes nativos mantêm seus formatos; extratores `.zip` não abrem os novos
 arquivos. O arquivo intermediário FreeBSD é uma entrada de empacotamento,

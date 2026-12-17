@@ -638,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-agent"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "clap",
  "evelin-core",
@@ -654,7 +654,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-capi"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "cbindgen",
  "evelin-channel",
@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-channel"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
  "evelin-crypto",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-client"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "clap",
  "evelin-channel",
@@ -723,7 +723,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-config"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
  "serde",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-core"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "hex",
  "sha2 0.10.9",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-crypto"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "chacha20poly1305",
  "criterion",
@@ -762,11 +762,11 @@ dependencies = [
 
 [[package]]
 name = "evelin-ext"
-version = "4.5.0"
+version = "4.5.1"
 
 [[package]]
 name = "evelin-handshake"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
  "evelin-crypto",
@@ -782,7 +782,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-hsm"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "cryptoki",
  "cryptoki-sys",
@@ -795,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-keys"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-linux"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "clap",
  "evelin-core",
@@ -828,25 +828,25 @@ dependencies = [
 
 [[package]]
 name = "evelin-loom-tests"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "loom",
 ]
 
 [[package]]
 name = "evelin-metrics"
-version = "4.5.0"
+version = "4.5.1"
 
 [[package]]
 name = "evelin-negotiation"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
 ]
 
 [[package]]
 name = "evelin-platform"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
  "landlock",
@@ -860,7 +860,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-record"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "bytes",
  "crossbeam-channel",
@@ -873,7 +873,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-server"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "clap",
  "dashmap",
@@ -907,7 +907,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-session"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "criterion",
  "evelin-agent",
@@ -931,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-ticket"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "chacha20poly1305",
  "evelin-ext",

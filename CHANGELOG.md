@@ -2,7 +2,39 @@
 
 All notable changes to Evelin are documented here.
 
-## v4.5.0 — unreleased
+## v4.5.1 — unreleased
+
+### Formal verification
+
+- Resolve the two symbolic Tamarin falsifications from 4.5.0 in
+  `verification/tamarin/evelin.spthy` (`v02_ratchet_forward_secrecy` and
+  `v02_filecopy_content_integrity`) without changing any protocol rule or wire
+  behavior. Counterexample inspection against `crates/evelin-crypto/src/aead.rs`
+  and `crates/evelin-session/src/filecopy.rs` confirmed both traces stemmed from
+  omitted standard compromise hypotheses (pre-handshake `Reveal_Ltk` and
+  pre-verification active `c2s` `Reveal_Current_Epoch`) rather than
+  implementation defects. Post-handshake identity compromise and post-ratchet
+  key disclosure remain permitted; negative controls confirm both lemmas
+  falsify when ratchet one-wayness or AEAD protection is removed.
+- `scripts/run-formal-models.sh tamarin` (Tamarin 1.10.0, Maude 3.2) now exits 0
+  with all 15 primary lemmas and all 6 v2 lemmas verified; recorded in
+  `verification/tamarin/results-4.5.1-development.tsv` and checked by
+  `evelin-core`'s `formal_status` tests. Symbolic model results do not prove
+  the Rust binaries or physical key erasure.
+
+### Packaging and release tooling
+
+- Accept the reviewed Zupt 5.2.11 (Rust) release archive tool alongside Zupt
+  5.2.10 in `scripts/release_archive.py`, preserving the identical ZUPT v1.6
+  plaintext header normalization, XXH64 trailer validation, and round-trip
+  extraction checks.
+- Synchronize `packaging/release-manifest.json`, Debian/Ubuntu development
+  changelogs, Arch `PKGBUILD`/`.SRCINFO`, and the Guix source recipe version
+  to 4.5.1.
+- Omit Linux-only systemd/OpenRC/Alpine service templates when staging native
+  FreeBSD packages in `scripts/package-freebsd.py`.
+
+## v4.5.0 — 2026-12-17
 
 - In verbose mode the client reports when it sends Finish and when it first
   authenticates an inbound server record. An idle connection can remain

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "4.5.0",
+  "version": "4.5.1",
   "status": "EXPECTED_BEFORE_BUILD",
   "source_commit": "resolved into generated release manifest from immutable candidate tag",
   "baseline_commit": "6d0883bd5884f931e5b1dba232c8cea353fb1cc7",
@@ -129,43 +129,43 @@
   },
   "artifacts": [
     {
-      "name": "BENCHMARKS-v4.5.0.json",
+      "name": "BENCHMARKS-v4.5.1.json",
       "required": true,
       "origin": "next release requirement",
       "kind": "validation"
     },
     {
-      "name": "BUILD-PROVENANCE-v4.5.0.json",
+      "name": "BUILD-PROVENANCE-v4.5.1.json",
       "required": true,
       "origin": "next release requirement",
       "kind": "provenance"
     },
     {
-      "name": "CARGO_AUDIT-v4.5.0.txt",
+      "name": "CARGO_AUDIT-v4.5.1.txt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "CARGO_DENY-v4.5.0.txt",
+      "name": "CARGO_DENY-v4.5.1.txt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "DISTRIBUTION-STATUS-v4.5.0.json",
+      "name": "DISTRIBUTION-STATUS-v4.5.1.json",
       "required": true,
       "origin": "next release requirement",
       "kind": "packaging-status"
     },
     {
-      "name": "RELEASE-MANIFEST-v4.5.0.json",
+      "name": "RELEASE-MANIFEST-v4.5.1.json",
       "required": true,
       "origin": "next release requirement",
       "kind": "manifest"
     },
     {
-      "name": "REVIEW-v4.5.0.txt",
+      "name": "REVIEW-v4.5.1.txt",
       "required": true,
       "origin": "next release requirement",
       "kind": "review"
@@ -177,205 +177,205 @@
       "kind": "metadata"
     },
     {
-      "name": "SHA256SUMS-v4.5.0",
+      "name": "SHA256SUMS-v4.5.1",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "VALIDATION-v4.5.0.txt",
+      "name": "VALIDATION-v4.5.1.txt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-4.5.0-freebsd14-amd64.pkg",
+      "name": "evelin-4.5.1-freebsd14-amd64.pkg",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "package"
     },
     {
-      "name": "evelin-4.5.0-freebsd14-amd64.pkg.sha256",
+      "name": "evelin-4.5.1-freebsd14-amd64.pkg.sha256",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-agent-4.5.0-1.x86_64.rpm",
+      "name": "evelin-agent-4.5.1-1.x86_64.rpm",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "package"
     },
     {
-      "name": "evelin-agent_4.5.0-1_amd64.deb",
+      "name": "evelin-agent_4.5.1-1_amd64.deb",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "package"
     },
     {
-      "name": "evelin-client-4.5.0-1.x86_64.rpm",
+      "name": "evelin-client-4.5.1-1.x86_64.rpm",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "package"
     },
     {
-      "name": "evelin-client_4.5.0-1_amd64.deb",
+      "name": "evelin-client_4.5.1-1_amd64.deb",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "package"
     },
     {
-      "name": "evelin-client_4.5.0-1_arm64.deb",
+      "name": "evelin-client_4.5.1-1_arm64.deb",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "package"
     },
     {
-      "name": "evelin-linux-4.5.0-1.x86_64.rpm",
+      "name": "evelin-linux-4.5.1-1.x86_64.rpm",
       "required": true,
       "origin": "next release requirement",
       "kind": "package"
     },
     {
-      "name": "evelin-linux-v4.5.0-source.zupt",
+      "name": "evelin-linux-v4.5.1-source.zupt",
       "required": true,
       "origin": "next release requirement",
       "kind": "source"
     },
     {
-      "name": "evelin-linux-v4.5.0-source.zupt.sha256",
+      "name": "evelin-linux-v4.5.1-source.zupt.sha256",
       "required": true,
       "origin": "next release requirement",
       "kind": "checksum"
     },
     {
-      "name": "evelin-linux_4.5.0-1_amd64.deb",
+      "name": "evelin-linux_4.5.1-1_amd64.deb",
       "required": true,
       "origin": "next release requirement",
       "kind": "package"
     },
     {
-      "name": "evelin-server-4.5.0-1.x86_64.rpm",
+      "name": "evelin-server-4.5.1-1.x86_64.rpm",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "package"
     },
     {
-      "name": "evelin-server_4.5.0-1_amd64.deb",
+      "name": "evelin-server_4.5.1-1_amd64.deb",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "package"
     },
     {
-      "name": "evelin-v4.5.0-android-aarch64.zupt",
+      "name": "evelin-v4.5.1-android-aarch64.zupt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "archive"
     },
     {
-      "name": "evelin-v4.5.0-android-aarch64.zupt.sha256",
+      "name": "evelin-v4.5.1-android-aarch64.zupt.sha256",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-v4.5.0-guix.scm",
+      "name": "evelin-v4.5.1-guix.scm",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-v4.5.0-homebrew.rb",
+      "name": "evelin-v4.5.1-homebrew.rb",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-v4.5.0-linux-x86_64-musl.zupt",
+      "name": "evelin-v4.5.1-linux-x86_64-musl.zupt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "archive"
     },
     {
-      "name": "evelin-v4.5.0-linux-x86_64-musl.zupt.sha256",
+      "name": "evelin-v4.5.1-linux-x86_64-musl.zupt.sha256",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-v4.5.0-macos-aarch64.zupt",
+      "name": "evelin-v4.5.1-macos-aarch64.zupt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "archive"
     },
     {
-      "name": "evelin-v4.5.0-macos-aarch64.zupt.sha256",
+      "name": "evelin-v4.5.1-macos-aarch64.zupt.sha256",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-v4.5.0-macos-x86_64.zupt",
+      "name": "evelin-v4.5.1-macos-x86_64.zupt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "archive"
     },
     {
-      "name": "evelin-v4.5.0-macos-x86_64.zupt.sha256",
+      "name": "evelin-v4.5.1-macos-x86_64.zupt.sha256",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-v4.5.0-source.zupt",
+      "name": "evelin-v4.5.1-source.zupt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "archive"
     },
     {
-      "name": "evelin-v4.5.0-source.zupt.sha256",
+      "name": "evelin-v4.5.1-source.zupt.sha256",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-v4.5.0-third-party-licenses.zupt",
+      "name": "evelin-v4.5.1-third-party-licenses.zupt",
       "required": true,
       "origin": "next release requirement",
       "kind": "notices"
     },
     {
-      "name": "evelin-v4.5.0-third-party-licenses.zupt.sha256",
+      "name": "evelin-v4.5.1-third-party-licenses.zupt.sha256",
       "required": true,
       "origin": "next release requirement",
       "kind": "checksum"
     },
     {
-      "name": "evelin-v4.5.0-vendor.zupt",
+      "name": "evelin-v4.5.1-vendor.zupt",
       "required": true,
       "origin": "next release requirement",
       "kind": "source"
     },
     {
-      "name": "evelin-v4.5.0-vendor.zupt.sha256",
+      "name": "evelin-v4.5.1-vendor.zupt.sha256",
       "required": true,
       "origin": "next release requirement",
       "kind": "checksum"
     },
     {
-      "name": "evelin-v4.5.0-windows-x86_64.zupt",
+      "name": "evelin-v4.5.1-windows-x86_64.zupt",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "archive"
     },
     {
-      "name": "evelin-v4.5.0-windows-x86_64.zupt.sha256",
+      "name": "evelin-v4.5.1-windows-x86_64.zupt.sha256",
       "required": true,
       "origin": "retained v4.4.0 matrix",
       "kind": "metadata"
     },
     {
-      "name": "evelin-v4.5.0.sbom.cdx.json",
+      "name": "evelin-v4.5.1.sbom.cdx.json",
       "required": true,
       "origin": "next release requirement",
       "kind": "sbom"
@@ -417,7 +417,7 @@
       "macos-aarch64": "packaging/runtime-profiles/upstream-macos-aarch64.json",
       "windows-x86_64": "packaging/runtime-profiles/upstream-windows-x86_64.json"
     },
-    "raw_input_asset": "evelin-v4.5.0-third-party-licenses.zupt",
+    "raw_input_asset": "evelin-v4.5.1-third-party-licenses.zupt",
     "payloads": [
       "RUNTIME-NOTICES.txt",
       "RUNTIME-NOTICES.json"
@@ -427,7 +427,7 @@
   },
   "archive_format": {
     "container": "genuine unencrypted .zupt, format v1.6",
-    "build_tool": "Zupt 5.2.10",
+    "build_tool": "Zupt 5.2.10 or 5.2.11",
     "compression": "portable lzhp, one thread",
     "payload": "one uncompressed tar named after the archive; preserves modes and symlinks",
     "normalization": "verified unencrypted v1.6 headers only: creation time zero, informational ID first 16 bytes of tar SHA256, recalculated format XXH64 trailer; block/index/footer bytes unchanged",

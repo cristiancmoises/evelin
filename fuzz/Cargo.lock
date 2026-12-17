@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-agent"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "clap",
  "evelin-core",
@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-channel"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
  "evelin-record",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-config"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
  "serde",
@@ -388,7 +388,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-core"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "hex",
  "sha2",
@@ -398,7 +398,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-crypto"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "chacha20poly1305",
  "evelin-core",
@@ -434,7 +434,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-handshake"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
  "evelin-crypto",
@@ -447,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-keys"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -464,14 +464,14 @@ dependencies = [
 
 [[package]]
 name = "evelin-negotiation"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-core",
 ]
 
 [[package]]
 name = "evelin-record"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "bytes",
  "crossbeam-channel",
@@ -484,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "evelin-session"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "evelin-channel",
  "evelin-core",

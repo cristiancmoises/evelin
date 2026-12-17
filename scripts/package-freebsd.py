@@ -55,6 +55,10 @@ def stage_archive(archive, destination, expected_base):
                 relative = PurePosixPath("share/examples/evelin").joinpath(*relative.parts[1:])
             elif relative.parts[0] not in ("bin", "lib", "include", "share"):
                 raise ValueError("unexpected release archive root payload")
+            if (len(relative.parts) >= 5
+                    and relative.parts[:4] == ("share", "doc", "evelin", "packaging")
+                    and relative.parts[4] in ("systemd", "openrc", "alpine")):
+                continue
             output = prefix / str(relative)
             if member.isdir():
                 output.mkdir(mode=0o755, parents=True, exist_ok=True)

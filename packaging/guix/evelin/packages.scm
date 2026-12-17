@@ -67,7 +67,7 @@
              #t))) source))
 
 (define* (make-evelin-package #:key (source (evelin-source))
-                              (version "4.5.0"))
+                              (version "4.5.1"))
   "Build VERSION from SOURCE with the recorded Cargo source dependency closure."
   (package
     (name "evelin")

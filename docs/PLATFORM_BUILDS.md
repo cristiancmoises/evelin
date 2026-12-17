@@ -29,7 +29,7 @@ no such signing or certification is claimed.
 Every expected archive is a genuine unencrypted Zupt container holding a
 single uncompressed tar. Extract with Zupt and then tar; the inner tar retains
 executable modes and Unix aliases. The release builder requires the reviewed
-Zupt 5.2.10 tool and rejects failed integrity or exact extraction comparisons.
+Zupt 5.2.10 or 5.2.11 tool and rejects failed integrity or exact extraction comparisons.
 See the [two-stage extraction instructions](../packaging/README.md#release-archives).
 Native packages retain their own formats; `.zip` extractors do not handle the
 new archives. The FreeBSD intermediate archive is a packaging input, not an

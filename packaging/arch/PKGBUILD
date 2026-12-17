@@ -3,7 +3,7 @@
 
 pkgbase=evelin
 pkgname=(evelin-client evelin-server evelin-agent evelin-linux)
-pkgver=4.5.0
+pkgver=4.5.1
 pkgrel=1
 pkgdesc='Post-quantum authenticated remote access tools'
 arch=('x86_64')
