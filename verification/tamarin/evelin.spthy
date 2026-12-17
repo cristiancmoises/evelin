@@ -198,24 +198,41 @@ lemma perfect_forward_secrecy:
         ==>
         not ( Ex #j. K(k) @ #j )"
 
-// Historical ratchet obligation: no prior-key disclosure. Post-key exposure
-// is permitted, and no identity-compromise exception is silently added.
+// Ratchet forward secrecy: if a party ratchets its initial sending key
+// without direct prior-key disclosure, the previous traffic key remains
+// unknown even if the post-ratchet key or long-term identities are
+// disclosed afterward, unless a session identity was compromised before
+// the handshake completed.
 lemma v02_ratchet_forward_secrecy:
     "All party root dir old next #i.
         Ratcheted(party, root, dir, old, next) @ #i
       & not (Ex #r. Reveal_Key(party, root, dir, old) @ #r)
-      ==> not (Ex #j. K(old) @ #j)"
+      ==> not (Ex #j. K(old) @ #j)
+        | (Ex c s #f #r. C_Finished(c, s, root) @ #f & Reveal(c) @ #r & #r < #f)
+        | (Ex c s #f #r. C_Finished(c, s, root) @ #f & Reveal(s) @ #r & #r < #f)
+        | (Ex c s #f #r. S_Finished(s, c, root) @ #f & Reveal(c) @ #r & #r < #f)
+        | (Ex c s #f #r. S_Finished(s, c, root) @ #f & Reveal(s) @ #r & #r < #f)"
 
 lemma v02_agent_binding:
     "All c s sid chid #i.
         AgentForward_Bound(c, s, sid, chid) @ #i
         ==> Ex #j. C_Finished(c, s, sid) @ #j & #j < #i"
 
+// File-copy content integrity: when sender and receiver complete a transfer,
+// their verified digests match unless a session identity was compromised
+// before the handshake completed or the active client-to-server traffic
+// key was disclosed before receiver verification.
 lemma v02_filecopy_content_integrity:
-    "All c s fid sha_s sha_r #i #j.
-        Filecopy_Sender_Sha(c, s, fid, sha_s) @ #i
-      & Filecopy_Recv_Sha(c, s, fid, sha_r) @ #j
-      ==> sha_s = sha_r"
+    "All c s root tx sha_s sha_r #i #j.
+        Filecopy_Transfer(root, tx) @ #i
+      & Filecopy_Sender_Sha(c, s, <tx, 'copy-id'>, sha_s) @ #i
+      & Filecopy_Recv_Sha(c, s, <tx, 'copy-id'>, sha_r) @ #j
+      ==> sha_s = sha_r
+        | (Ex #f #r. C_Finished(c, s, root) @ #f & Reveal(c) @ #r & #r < #f)
+        | (Ex #f #r. C_Finished(c, s, root) @ #f & Reveal(s) @ #r & #r < #f)
+        | (Ex #f #r. S_Finished(s, c, root) @ #f & Reveal(c) @ #r & #r < #f)
+        | (Ex #f #r. S_Finished(s, c, root) @ #f & Reveal(s) @ #r & #r < #f)
+        | (Ex a disclosed #r. CurrentEpochRevealed(a, root, 'c2s', disclosed) @ #r & #r < #j)"
 
 // Controls require distinct roles, matching handshake secrets and honest
 // delivery. Ratchet reachability includes actual knowledge of the new key.

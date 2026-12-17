@@ -8,17 +8,16 @@ Ele **não traz datas nem promessas de número de versão**. Cada item abaixo es
 
 ## Curto prazo
 
-### Resolver as falhas da verificação formal
+### Expandir a cobertura ProVerif das operações pós-handshake
 
 Os dois modelos v2 verificam a aceitação pelo servidor ao receber o
-primeiro registro autenticado. O handshake mantém as três mensagens.
-Os testes distinguem o envio de Finish de sua aceitação pelo servidor.
-
-O Tamarin refutou as propriedades de sigilo da chave anterior à
-atualização e de integridade do conteúdo copiado. Antes da liberação, os
-dois resultados precisam ser confrontados com a implementação e com as
-hipóteses do modelo. As outras nove propriedades e o lema auxiliar foram
-verificados.
+primeiro registro autenticado. Todos os 15 lemas do Tamarin principal
+(incluindo `v02_ratchet_forward_secrecy` e `v02_filecopy_content_integrity` após
+explicitar as hipóteses de não comprometimento prévio de identidades e não
+divulgação prévia da chave ativa na 4.5.1), os 6 lemas v2 no Tamarin, as 10
+consultas principais no ProVerif e as 4 consultas v2 no ProVerif foram
+verificados. O modelo ProVerif principal ainda não inclui consultas para
+ratchet, vínculo do agente e cópia de arquivos.
 
 [Resultados e entradas dos modelos](../../verification/VERIFICATION_STATUS.pt-BR.md).
 

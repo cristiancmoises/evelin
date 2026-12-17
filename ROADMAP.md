@@ -6,17 +6,16 @@ It carries **no dates and no version-number promises**. Every item below is grou
 
 ## Near term
 
-### Resolve the formal verification failures
+### Expand ProVerif coverage of post-handshake operations
 
 The three-message handshake confirms peer acceptance on the first
-authenticated server record. Both v2 models now check that observation.
-The regression controls preserve the distinction between sending Finish
-and the server accepting it.
-
-The complete primary Tamarin run falsified the ratchet forward-secrecy
-and file-copy content-integrity properties. Both findings need review
-against the implementation and the stated threat model before release.
-Nine other properties and the auxiliary lemma were verified.
+authenticated server record. All 15 primary Tamarin lemmas (including
+`v02_ratchet_forward_secrecy` and `v02_filecopy_content_integrity` after adding
+the explicit pre-handshake identity-compromise and pre-verification active-key
+disclosure boundaries in 4.5.1 development), all 6 v2 Tamarin lemmas, all 10
+primary ProVerif queries and all 4 v2 ProVerif queries are verified by their
+symbolic runners. The primary ProVerif model still omits ratchet, agent-binding
+and file-copy queries as future modeling targets.
 
 [Model results and inputs](verification/VERIFICATION_STATUS.md).
 

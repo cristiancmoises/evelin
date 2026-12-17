@@ -4,12 +4,10 @@
 
 [English](VERIFICATION_STATUS.md)
 
-**Dois resultados do modelo principal impedem a liberação da 4.5.0.**
-O Tamarin refutou as propriedades de sigilo da chave anterior à atualização
-e de integridade do conteúdo copiado. Verificou as outras nove propriedades
-e o lema auxiliar. Os três lemas adicionais para pares que concluem o mesmo
-handshake também passaram. Para a negociação v2, o Tamarin verificou os seis lemas
-e o ProVerif confirmou as quatro consultas.
+**Todos os 15 lemas do modelo Tamarin principal e todos os 6 lemas v2 foram
+verificados no desenvolvimento da 4.5.1** (Tamarin 1.10.0 com Maude 3.2,
+`scripts/run-formal-models.sh tamarin` com código de saída 0). No ProVerif 2.05,
+as 10 consultas principais e as 4 consultas v2 permanecem confirmadas (`true`).
 
 O inventário acompanha os arquivos em `verification/tamarin/` e
 `verification/proverif/`. O teste `formal_status_manifest_matches_model_files`
@@ -54,9 +52,9 @@ do Tamarin. A construção modelada usa um KEM e uma assinatura, sem X25519.
 | `agreement_server` | PROVEN na v0.1 | A aceitação pelo servidor implica início pelo cliente |
 | `agreement_client` | PROVEN na v0.1 | A aceitação pelo cliente implica início pelo servidor |
 | `perfect_forward_secrecy` | PROVEN na v0.1 | Sigilo da chave anterior ao comprometimento das identidades |
-| `v02_ratchet_forward_secrecy` | STATED desde a v0.2.1 | Sigilo da chave anterior à atualização |
-| `v02_agent_binding` | STATED desde a v0.2.1 | Vínculo do canal do agente com a sessão |
-| `v02_filecopy_content_integrity` | STATED desde a v0.2.1 | Integridade do conteúdo copiado |
+| `v02_ratchet_forward_secrecy` | Verificado na 4.5.1 | Sigilo da chave anterior à atualização sem comprometimento prévio de identidade |
+| `v02_agent_binding` | Verificado na 4.5.0 / 4.5.1 | Vínculo do canal do agente com a sessão |
+| `v02_filecopy_content_integrity` | Verificado na 4.5.1 | Integridade do conteúdo copiado sem comprometimento prévio de identidade ou chave ativa |
 
 A candidata acrescenta três controles de alcançabilidade aos oito lemas da
 tabela. `v02_ratchet_exec`, `v02_agent_exec` e `v02_filecopy_exec` perguntam
@@ -72,11 +70,23 @@ abertura e a aceitação de um canal reverso. As de cópia cobrem a conferência
 do resumo de um único upload. As operações de E/S do sistema ficam fora dos
 dois modelos de operação.
 
-Em 24 de novembro de 2026 (UTC), o Tamarin 1.10.0 concluiu a teoria
-principal com Maude 3.1 e 3.2. Retornou `falsified` para
-`v02_ratchet_forward_secrecy` e `v02_filecopy_content_integrity`. Os
-vereditos valem para as hipóteses do modelo simbólico. O comportamento
-dos binários Rust nessas condições continua em análise.
+Em 24 de novembro de 2026 (UTC), o Tamarin 1.10.0 concluiu a teoria da 4.5.0
+([registro histórico 4.5.0](tamarin/results-4.5.0-development.tsv)) retornando
+`falsified` para `v02_ratchet_forward_secrecy` e
+`v02_filecopy_content_integrity`. A análise dos contraexemplos perante o código
+Rust (`crates/evelin-crypto/src/aead.rs` e `crates/evelin-session/src/filecopy.rs`)
+confirmou ausência de hipóteses padrão de comprometimento nas fórmulas dos dois
+lemas — comprometimento prévio da identidade (`Reveal_Ltk`) antes do handshake e
+divulgação da chave de tráfego `c2s` ativa (`Reveal_Current_Epoch`) antes da
+verificação — sem defeito de protocolo ou implementação.
+
+Em 17 de dezembro de 2026 (UTC), os dois lemas foram corrigidos na 4.5.1 sem
+alterar regras do protocolo, preservando a exposição posterior de identidades e
+da chave pós-ratchet. Controles negativos confirmaram refutação quando o sigilo
+do ratchet ou a proteção AEAD da cópia são removidos. O Tamarin 1.10.0 com Maude
+3.2 (que emite aviso de versão) verificou os 15 lemas principais e os 6 lemas v2
+com saída 0. O resultado simbólico não verifica os binários Rust nem o apagamento
+físico de chaves.
 
 Os dois lemas de diagnóstico exigem que cliente e servidor sejam distintos e
 concluam o handshake com a mesma raiz de sessão. Em
@@ -95,7 +105,8 @@ sua criação anterior para a mesma parte, raiz de sessão e direção. As
 onze fórmulas anteriores e as transições do protocolo foram preservadas.
 [Medições individuais anteriores](tamarin/primary-lemmas-4.5.0-development.tsv).
 
-[Registro do Tamarin](tamarin/results-4.5.0-development.tsv).
+[Registro do Tamarin 4.5.1](tamarin/results-4.5.1-development.tsv) ·
+[Registro histórico 4.5.0](tamarin/results-4.5.0-development.tsv).
 
 ## Handshake principal no ProVerif
 
@@ -174,7 +185,7 @@ Q3 continuou retornando `true`: o observador da rede não conseguiu recuperar
 foi possível recuperar a mensagem com a chave correta, mas não com uma chave
 diferente. O teste considera uma cifra ideal; não verifica nonces dos registros,
 dados associados, troca de chaves de tráfego nem a implementação em Rust.
-[Resultados do Tamarin](tamarin/results-4.5.0-development.tsv) ·
+[Resultados do Tamarin 4.5.1](tamarin/results-4.5.1-development.tsv) ·
 [Resultados do ProVerif](proverif/results-4.5.0-development.tsv).
 
 ## Modelos de extensões retirados na v3.8

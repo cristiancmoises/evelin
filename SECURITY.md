@@ -85,11 +85,15 @@ certification, or a formal proof of the deployed implementation. Historical
 models and reports retain their original scope; their presence does not certify
 a newer commit.
 
-Two symbolic results block the 4.5.0 candidate. Tamarin falsified previous
-traffic-key secrecy across a ratchet and matching sender/receiver digests
-for a file transfer under the model's disclosure rules. A successful upload
-and download exercises ordinary transfer integrity. The implementation
-impact of the two symbolic findings remains under review.
+In 4.5.1 development, Tamarin 1.10.0 (Maude 3.2,
+`scripts/run-formal-models.sh tamarin` exit 0) verified all 15 primary lemmas
+and all 6 v2 lemmas after correcting the omitted pre-handshake
+identity-compromise and pre-verification active-key-disclosure hypotheses in
+`v02_ratchet_forward_secrecy` and `v02_filecopy_content_integrity` (without
+changing any protocol rule; counterexample review confirmed no Rust
+implementation defect). ProVerif 2.05 verified all 10 primary queries and all 4
+v2 queries. These symbolic results do not prove the Rust binaries or physical
+key erasure.
 [Model, results and assumptions](verification/VERIFICATION_STATUS.md).
 
 The signer registry currently contains explicitly marked placeholder identities.

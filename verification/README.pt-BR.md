@@ -64,18 +64,20 @@ diferente. O teste considera uma cifra ideal; não verifica nonces dos registros
 dados associados, troca de chaves de tráfego nem a implementação em Rust.
 Execute o controle com `python3 scripts/tests/test_proverif_cipher.py`.
 
-Em 24 de novembro de 2026 (UTC), o Tamarin 1.10.0 concluiu a teoria
-principal com Maude 3.1 e 3.2. Verificou nove propriedades originais, o
-lema auxiliar e os três lemas adicionais para pares com a mesma sessão. Refutou o sigilo da chave anterior à atualização e a integridade
-do conteúdo copiado nas condições do modelo.
+Em 17 de dezembro de 2026 (UTC), o Tamarin 1.10.0 com Maude 3.2 executou
+`scripts/run-formal-models.sh tamarin` (saída 0) e verificou todos os 15 lemas
+principais e os 6 lemas v2 após adicionar em `v02_ratchet_forward_secrecy` e
+`v02_filecopy_content_integrity` as hipóteses explícitas de não comprometimento
+prévio de identidades e não divulgação prévia da chave de tráfego ativa (sem
+alterar nenhuma regra do protocolo). A execução histórica da 4.5.0
+([results-4.5.0-development.tsv](tamarin/results-4.5.0-development.tsv)) havia
+refutado esses dois lemas sem tais hipóteses.
 
-Os dois testes confirmaram os seis lemas v2. Ao receber o primeiro
-registro autenticado, o cliente confirma uma aceitação anterior para as
-mesmas identidades, ofertas e chave direcional. Os testes de alcançabilidade
-também confirmaram dois cenários sem essa confirmação. O servidor pode
-ficar sem receber Finish ou pode verificá-lo e permanecer em silêncio.
+Os testes v2 confirmam que, ao receber o primeiro registro autenticado, o
+cliente confirma uma aceitação anterior para as mesmas identidades, ofertas e
+chave direcional, além dos dois cenários de alcançabilidade sem essa confirmação.
 
-[Resultados por modelo e hashes das entradas](tamarin/results-4.5.0-development.tsv).
+[Resultados por modelo e hashes das entradas (4.5.1)](tamarin/results-4.5.1-development.tsv).
 
 Antes da inclusão do lema auxiliar, as execuções individuais verificaram cinco propriedades. [Resultados, limites e hash do modelo](tamarin/primary-lemmas-4.5.0-development.tsv).
 

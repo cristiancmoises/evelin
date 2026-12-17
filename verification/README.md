@@ -43,16 +43,15 @@ Run:
 bash scripts/run-formal-models.sh tamarin
 ```
 
-On 2026-11-24 UTC, Tamarin 1.10.0 with Maude 3.2 and 3.1 loaded both candidate theories.
-The primary theory verified nine original protocol properties, the auxiliary
-lemma, and the three additional lemmas for a matched handshake. It falsified the ratchet forward-secrecy and file-copy content-integrity
-properties. Both runs
-verified all six v2 lemmas, including agreement on the server traffic key,
-identities and capability offers when the client receives the first
-authenticated record. The reachability lemmas also verified that Finish
-can remain undelivered and that an accepting server can remain silent.
+On 2026-12-17 UTC, Tamarin 1.10.0 with Maude 3.2 ran `scripts/run-formal-models.sh tamarin`
+(exit 0) and verified all 15 primary lemmas and all 6 v2 lemmas after updating
+`v02_ratchet_forward_secrecy` and `v02_filecopy_content_integrity` with explicit
+pre-handshake identity-compromise and pre-verification active-key-disclosure
+boundaries (without changing any protocol rule). The historical 4.5.0 run
+([results-4.5.0-development.tsv](tamarin/results-4.5.0-development.tsv)) had
+falsified those two lemmas under the omitted-hypothesis statements.
 
-[Per-model results and input hashes](tamarin/results-4.5.0-development.tsv).
+[Per-model 4.5.1 results and input hashes](tamarin/results-4.5.1-development.tsv).
 
 Earlier individual runs, before the auxiliary lemma was added, verified five properties.
 [Results, limits and model hash](tamarin/primary-lemmas-4.5.0-development.tsv).

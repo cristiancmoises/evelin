@@ -335,9 +335,11 @@ race. Non-Linux runtime and sandbox coverage remains target-specific.
 - [x] **Test:** `crates/evelin-crypto/src/aead.rs::tests::ratchet_rejects_old_key_for_new_records`
   checks that a cipher initialized with the old key rejects a record
   encrypted after the key change.
-- [ ] **Previous-key secrecy under the modeled disclosure rules.** The
-  4.5.0 candidate's Tamarin run returned `falsified` for
-  `v02_ratchet_forward_secrecy`. [Results](../verification/VERIFICATION_STATUS.md).
+- [x] **Previous-key secrecy under the modeled disclosure rules.** In 4.5.1
+  development, Tamarin 1.10.0 (Maude 3.2) verified
+  `v02_ratchet_forward_secrecy` (all 15 primary lemmas verified, exit 0) after
+  adding the standard pre-handshake identity-compromise boundary without
+  changing protocol rules. [Results](../verification/VERIFICATION_STATUS.md).
 
 ## H. Application-layer integrity
 
@@ -346,9 +348,11 @@ race. Non-Linux runtime and sandbox coverage remains target-specific.
 - [x] **Test:** `crates/evelin-session/tests/filecopy_e2e.rs::filecopy_upload_then_download_roundtrip_over_real_tcp`
 - [x] **Test:** `crates/evelin-session/tests/filecopy_resume_e2e.rs::resume_upload_completes_correctly`
   — final file is byte-identical to the source after resume.
-- [ ] **Matching digests under the modeled disclosure rules.** The
-  candidate's Tamarin run returned `falsified` for
-  `v02_filecopy_content_integrity`.
+- [x] **Matching digests under the modeled disclosure rules.** In 4.5.1
+  development, Tamarin 1.10.0 (Maude 3.2) verified
+  `v02_filecopy_content_integrity` (all 15 primary lemmas verified, exit 0)
+  under explicit pre-handshake identity-compromise and pre-verification active
+  `c2s` traffic-key disclosure boundaries.
 
 ### H2. Filecopy download integrity
 

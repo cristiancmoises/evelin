@@ -309,10 +309,11 @@ crosses 8 ratchet boundaries with 32 records, all round-trip.
 The symmetric ratchet introduces no fresh secret. Its intended protection
 concerns traffic from an earlier epoch after that epoch's key was erased.
 Recovery after exposure of a live traffic key requires a new authenticated
-session on recovered endpoints with trusted identities. In the 4.5.0
-candidate, Tamarin falsified the previous-key secrecy claim under the
-model's disclosure rules. The unit tests exercise key changes and record
-authentication. Physical erasure is outside their scope.
+session on recovered endpoints with trusted identities. In 4.5.1 development,
+Tamarin 1.10.0 (Maude 3.2) verified `v02_ratchet_forward_secrecy` under the
+model's pre-handshake identity-compromise boundary while permitting post-ratchet
+key and post-handshake identity disclosure. The unit tests exercise key changes
+and record authentication. Physical erasure is outside their scope.
 [Formal verification results](../verification/VERIFICATION_STATUS.md).
 
 ### 3.6 Replay / out-of-order injection

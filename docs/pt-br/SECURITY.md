@@ -95,13 +95,15 @@ independente, certificação FIPS ou prova formal da implementação implantada.
 Modelos e relatórios históricos mantêm seu escopo original; sua presença não
 certifica um commit mais recente.
 
-Dois resultados simbólicos impedem a liberação da candidata 4.5.0. Sob as
-hipóteses de exposição de chaves do modelo, o Tamarin refutou o sigilo da
-chave de tráfego anterior à atualização e a igualdade dos resumos calculados
-pelo remetente e pelo destinatário de um arquivo. Um upload seguido de
-download testa a integridade de uma transferência normal. O impacto dos
-dois resultados na implementação continua em análise. A atualização
-simétrica usa a chave existente, sem introduzir um novo segredo. Após a
+No desenvolvimento da 4.5.1, o Tamarin 1.10.0 (Maude 3.2,
+`scripts/run-formal-models.sh tamarin` com código de saída 0) verificou todos os
+15 lemas principais e os 6 lemas v2 após explicitar as hipóteses de não
+comprometimento prévio de identidades e não divulgação prévia da chave de
+tráfego ativa em `v02_ratchet_forward_secrecy` e
+`v02_filecopy_content_integrity` (sem alterar regras do protocolo; a análise dos
+contraexemplos confirmou ausência de defeito na implementação Rust). O ProVerif
+2.05 verificou todas as 10 consultas principais e as 4 consultas v2. A atualização
+simétrica usa a chave existente, sem introduzir um novo segredo; após a
 exposição de uma chave de tráfego ativa, a recuperação exige uma nova sessão
 autenticada em sistemas recuperados, com identidades confiáveis.
 [Modelo, resultados e hipóteses](../../verification/VERIFICATION_STATUS.pt-BR.md).

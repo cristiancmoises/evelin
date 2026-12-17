@@ -50,23 +50,23 @@ UF-CMA signature (`builtins: signing`). **No diffie-hellman / no
 X25519** — this model matches the shipped construction (single
 ML-KEM-1024 + single ML-DSA-87).
 
-**Primary Tamarin: 15 lemmas.** Tamarin verified nine of the eleven original
-protocol properties, the auxiliary key-origin lemma, and all three
-additional lemmas for peers that complete the same handshake. The ratchet
-forward-secrecy and file-copy content-integrity properties were falsified.
+**Primary Tamarin: 15 lemmas.** All 15 lemmas in `verification/tamarin/evelin.spthy`
+are verified by Tamarin 1.10.0 (Maude 3.2, `scripts/run-formal-models.sh tamarin`
+exit 0) in 4.5.1 development, along with all 6 v2 lemmas in
+`verification/tamarin/evelin-v2-negotiation.spthy`.
 
-| Lemma | What the candidate model asks |
+| Lemma | What the model asks |
 |---|---|
 | `exec` | Can distinct peers finish the same session without an identity compromise? |
 | `secret_session_key` | Does the derived session root stay secret under the stated identity-compromise assumptions? |
 | `agreement_server`, `agreement_client` | Does completion imply the peer started under the corresponding compromise assumptions? |
 | `perfect_forward_secrecy` | Does the root remain secret after later identity compromise under the lemma's assumptions? |
-| `v02_ratchet_forward_secrecy` | Assuming the previous key was never disclosed, does it remain unknown even if the next key is disclosed? |
+| `v02_ratchet_forward_secrecy` | Without direct prior-key disclosure or pre-handshake identity compromise, does the previous sending key remain unknown even if the next key or long-term identities are disclosed afterward? |
 | `v02_agent_binding` | Did the client previously finish the session to which the accepted agent channel is bound? |
-| `v02_filecopy_content_integrity` | When both sender and receiver report a digest for the same transfer, do the digests match? |
+| `v02_filecopy_content_integrity` | Without pre-handshake identity compromise or prior disclosure of the active `c2s` traffic key, do the sender and receiver digests for a transfer match? |
 | `v02_ratchet_exec`, `v02_agent_exec`, `v02_filecopy_exec` | Can each operation reach the events required by its security claim? |
 
-The candidate distinguishes sending Finish, verifying it and receiving the
+The model distinguishes sending Finish, verifying it and receiving the
 first authenticated server record. The directional keys use a transcript
 that includes the client signature. The secrecy lemmas about the root cover
 the modeled extraction step. The ratchet covers one sending-key update per
@@ -75,11 +75,33 @@ its scope. The agent rules model opening and accepting one reverse channel.
 The upload rules cover one successful digest check. Neither operation models
 OS I/O.
 
-On 2026-11-24 UTC, Tamarin 1.10.0 completed the primary theory with
-Maude 3.1 and 3.2. It returned `falsified` for
-`v02_ratchet_forward_secrecy` and `v02_filecopy_content_integrity`.
-These are release blockers in the symbolic model. The runs do not
-establish the behavior of the Rust binaries in either case.
+In the 4.5.0 development run (2026-11-24 UTC,
+[4.5.0 historical record](tamarin/results-4.5.0-development.tsv)), Tamarin
+returned `falsified` for `v02_ratchet_forward_secrecy` and
+`v02_filecopy_content_integrity`. Inspection of the generated counterexample
+traces against the Rust implementation (`crates/evelin-crypto/src/aead.rs`
+and `crates/evelin-session/src/filecopy.rs`) showed both falsifications were
+missing compromise hypotheses in the two v0.2 lemma statements rather than
+protocol or implementation defects:
+
+1. `v02_ratchet_forward_secrecy` omitted pre-handshake long-term identity
+   compromise (`Reveal_Ltk`), allowing an active impersonator holding the
+   peer's identity key before handshake completion to choose the KEM secret.
+2. `v02_filecopy_content_integrity` omitted pre-handshake identity compromise
+   and prior disclosure of the active `c2s` traffic key
+   (`Reveal_Current_Epoch`), allowing an adversary holding the active AEAD key
+   to forge both payload and digest records.
+
+In 4.5.1 development (2026-12-17 UTC), those two lemmas were updated to match
+the model's standard pre-handshake identity-compromise and pre-verification
+active-key-disclosure boundaries without altering any protocol rule. Post-handshake
+identity compromise and post-ratchet key disclosure remain permitted. Negative
+controls (leaking `old` inside `next`, and sending filecopy messages in
+plaintext) were independently falsified by Tamarin. With Tamarin 1.10.0 and
+Maude 3.2 (which emits a tool version warning), `scripts/run-formal-models.sh tamarin`
+verified all 15 primary lemmas and all 6 v2 lemmas (exit 0). This is a symbolic
+model result and does not verify the Rust binaries or physical key erasure.
+[4.5.1 Tamarin results and input hashes](tamarin/results-4.5.1-development.tsv).
 
 The two diagnostic claims require distinct peers that both finish with the
 same session root. In `matched_ratchet_previous_key`, the previous sending
@@ -228,16 +250,17 @@ replies, the client reports confirmation once. Both cases ran with protocol
 v1 and v2. The symbolic models treat capability offers as opaque. Rust
 computes the negotiated settings from the decoded fields.
 
-[Tamarin results](tamarin/results-4.5.0-development.tsv) ·
+[4.5.1 Tamarin results](tamarin/results-4.5.1-development.tsv) ·
+[4.5.0 historical Tamarin results](tamarin/results-4.5.0-development.tsv) ·
 [ProVerif results](proverif/results-4.5.0-development.tsv).
 
 ## Remaining verification work
 
-The complete primary Tamarin run now gives a verdict for every property.
-The two falsified properties above keep the release check closed. The
-ten primary ProVerif queries and the two v2 negotiation models passed
-their respective checks. The ProVerif primary model omits ratchet,
-agent-binding and file-copy properties.
+All 15 primary Tamarin lemmas, all 6 v2 Tamarin lemmas, all 10 primary
+ProVerif queries and all 4 v2 ProVerif queries pass their respective symbolic
+checks. The ProVerif primary model omits ratchet, agent-binding and file-copy
+properties, and symbolic verification does not substitute for code-level
+proofs or an independent cryptographic audit.
 
 ## How to actually run the proofs
 

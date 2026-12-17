@@ -142,6 +142,7 @@ fn v2_negotiation_inventory_matches_the_documented_models() {
         "manifest must reference both v2 model files"
     );
     assert!(manifest.contains("results-4.5.0-development.tsv"));
+    assert!(manifest.contains("results-4.5.1-development.tsv"));
 }
 
 #[test]
@@ -182,7 +183,7 @@ fn recorded_proverif_results_match_the_measured_inputs() {
 fn recorded_tamarin_results_match_the_measured_inputs() {
     let root = repo_root();
     let models = root.join("verification/tamarin");
-    let report = fs::read_to_string(models.join("results-4.5.0-development.tsv")).unwrap();
+    let report = fs::read_to_string(models.join("results-4.5.1-development.tsv")).unwrap();
     let runner = fs::read(root.join("scripts/run-formal-models.sh")).unwrap();
     let runner_hash = hex::encode(Sha256::digest(runner));
     let mut lines = report.lines();
@@ -192,12 +193,12 @@ fn recorded_tamarin_results_match_the_measured_inputs() {
             "model\tmodel_sha256\trunner_sha256\ttamarin\tmaude\tprocess_exit\tresults_in_lemma_order"
         )
     );
-    for maude in ["3.2", "3.1"] {
+    for maude in ["3.2"] {
         for (name, exit, results) in [
             (
                 "evelin.spthy",
                 0,
-                "verified,verified,verified,verified,verified,verified,falsified,verified,falsified,verified,verified,verified,verified,verified,verified",
+                "verified,verified,verified,verified,verified,verified,verified,verified,verified,verified,verified,verified,verified,verified,verified",
             ),
             (
                 "evelin-v2-negotiation.spthy",

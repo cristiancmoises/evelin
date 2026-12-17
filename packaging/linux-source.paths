@@ -28,6 +28,7 @@ verification/VERIFICATION_STATUS.pt-BR.md
 verification/tamarin/evelin.spthy
 verification/tamarin/evelin-v2-negotiation.spthy
 verification/tamarin/results-4.5.0-development.tsv
+verification/tamarin/results-4.5.1-development.tsv
 verification/proverif/evelin.pv
 verification/proverif/evelin-v2-negotiation.pv
 verification/proverif/results-4.5.0-development.tsv
