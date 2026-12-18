@@ -25,7 +25,9 @@ ExecStartPre=/usr/sbin/evelin-server --config /etc/evelin/server.toml --check
 # Native packages install this executable in /usr/sbin.
 ExecStart=/usr/sbin/evelin-server --config /etc/evelin/server.toml
 
-Restart=on-failure
+# systemd treats an exit on SIGTERM or SIGHUP as clean, so on-failure would
+# leave the server down after a stray signal. `systemctl stop` still stops it.
+Restart=always
 RestartSec=5
 
 # --- BEGIN sandbox -------------------------------------------------

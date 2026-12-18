@@ -492,7 +492,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 ExecStart=%h/.local/bin/evelin-server --config %h/.config/evelin/server.toml
-Restart=on-failure
+Restart=always
 RestartSec=5
 
 # Hardening — none of these are strictly required, but they're

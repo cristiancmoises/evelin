@@ -2,6 +2,15 @@
 
 All notable changes to Evelin are documented here.
 
+## Unreleased
+
+### Packaging
+
+- The packaged `evelin-server.service` and the server unit examples in the
+  docs now use `Restart=always`. systemd treats an exit on SIGTERM or SIGHUP
+  as clean, so `Restart=on-failure` left the server stopped after a stray
+  signal. `systemctl stop` still stops the service.
+
 ## v4.5.1 — 2026-12-18
 
 First published 4.5 release. The `v4.5.0` tag was pushed without release

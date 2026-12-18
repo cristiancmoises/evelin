@@ -158,7 +158,7 @@ Type=simple
 User=evelin
 Group=evelin
 ExecStart=/usr/local/bin/evelin-server --config /etc/evelin/server.toml
-Restart=on-failure
+Restart=always
 RestartSec=5
 
 # Hardening (in addition to Landlock, which the binary installs itself):
