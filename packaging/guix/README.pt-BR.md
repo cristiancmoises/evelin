@@ -6,8 +6,8 @@ Este empacotamento local exige revisão e atestações do mantenedor humano
 responsável, que continuam pendentes.
 
 `source.scm` prepara o pacote nativo de código-fonte do Evelin 4.5.0. O arquivo
-separado `evelin.scm` instala a versão pré-compilada existente `evelin-bin`
-4.4.0. Nenhuma receita representa aceitação no GNU Guix oficial. A receita de
+separado `evelin.scm` instala a versão pré-compilada publicada `evelin-bin`
+4.5.1. Nenhuma receita representa aceitação no GNU Guix oficial. A receita de
 código-fonte é uma candidata local, pendente de fonte congelada, resultados de
 compilação nativa e revisão humana.
 

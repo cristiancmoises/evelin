@@ -45,17 +45,17 @@ when desired. Run `evelin-client --version` and `evelin-server --version` from
 the chosen installation path. A user-level installation does not create a
 system service. Avoid overwriting files owned by your package manager.
 
-The GNU Guix `evelin-bin` recipe still pins the 4.4.0 binary archive; it has
-not been updated to the 4.5.1 `.zupt` format. To install that pinned 4.4.0
-package from this checkout with an explicit local archive:
+GNU Guix users can install the 4.5.1 binary package from this checkout. The
+recipe needs a channel that provides the `zupt` package. To use an already
+downloaded and verified archive instead of a download:
 
 ```sh
-EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.4.0-linux-x86_64-musl.tar.gz \
+EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.5.1-linux-x86_64-musl.zupt \
   guix package -f packaging/guix/evelin.scm
 ```
 
 The `evelin-bin` recipe checks the archive against the same pinned SHA-256
-before unpacking either a local file or a download. See the development
+and runs `zupt test` before extracting either a local file or a download. See the development
 [source package and Shepherd service](packaging/guix/README.md).
 
 ## Build the development source
