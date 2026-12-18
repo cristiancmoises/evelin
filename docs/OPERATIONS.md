@@ -195,6 +195,31 @@ For `bind = "0.0.0.0:22"` (the OpenSSH port), keep
 `CAP_NET_BIND_SERVICE`. For high ports (≥1024), drop those
 capability lines entirely.
 
+### Long-running work and server restarts
+
+One `evelin-server` process carries every connection and holds
+each session's PTY. When it exits or restarts, every open shell
+ends. Processes started from a session also run inside
+`evelin-server.service`, so with the default
+`KillMode=control-group` systemd stops them too, including
+`nohup`, `setsid` and terminal-multiplexer servers. They also count
+toward the unit's memory accounting.
+
+To keep work running across a server restart, start it in its own
+systemd unit from the session:
+
+```bash
+# A transient service; inspect it with: systemctl status backup-job
+sudo systemd-run --unit=backup-job --collect /usr/local/bin/backup.sh
+
+# A detached process in its own scope, e.g. a tmux server
+sudo systemd-run --scope --unit=work-tmux tmux new -d -s work
+```
+
+Reconnect after the restart and reattach (`tmux attach -t work`).
+Evelin's own session cleanup and resource limits do not apply to
+work started this way.
+
 ## 7. Run the agent
 
 `~/.config/systemd/user/evelin-agent.service` (per-user
