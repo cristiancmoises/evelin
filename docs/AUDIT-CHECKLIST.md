@@ -22,7 +22,7 @@ Convention:
 - **Gap:** no enforcement mechanism currently. Document and
   decide.
 
-## 4.5.0 development regression map
+## 4.5.0 regression map
 
 These entries identify executed or executable checks, not independent review,
 cryptographic certification or proof of all interleavings. Final release evidence

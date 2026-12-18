@@ -396,7 +396,7 @@ file copy and shell remain disabled without an explicit policy; connection
 and channel limits apply even when their section is omitted.
 
 ```toml
-# 4.5.0 development limits; both must be nonzero and within the semaphore range.
+# Limits added in 4.5.0; both must be nonzero and within the semaphore range.
 [limits]
 max_connections         = 64    # includes handshakes
 max_concurrent_channels = 64    # pending, established and orderly-draining

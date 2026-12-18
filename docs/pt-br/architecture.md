@@ -11,7 +11,7 @@ v1, escrita contra a versão de fio `0x01`).
 
 ## Layout do workspace
 
-Esta página descreve a 4.5.0 em desenvolvimento (NÃO LANÇADA); a estável é 4.4.0.
+Esta página descreve o Evelin 4.5.1.
 O workspace Cargo tem 21 crates membros sob `crates/`:
 
 | Crate | Papel |
@@ -144,7 +144,7 @@ implementado em `crates/evelin-server/src/main.rs`:
    janelas explícitas de controle de fluxo na especificação v1; a
    contrapressão é fornecida pelo mpsc limitado por canal entre o demux e o
    consumidor de cada canal, acumulando-se de volta no TCP.
-   No desenvolvimento da 4.5.0, `Mux::spawn` admite até 64 canais locais e do
+   Desde a 4.5.0, `Mux::spawn` admite até 64 canais locais e do
    par somados. Aberturas pendentes, canais estabelecidos e workers que drenam
    Close ordenado mantêm seus slots de admissão. A admissão precede a alocação
    de filas/workers; aberturas locais excedentes retornam `WouldBlock`, e
@@ -363,7 +363,7 @@ um produtor AF_UNIX local fixado. O receptor valida bytes e formato, sincroniza
 o inode parcial e troca confirmação de commit vinculada a um novo desafio
 antes de publicar sem substituição. Veja [exportações fixas](fixed-export.md).
 
-## Cancelamento e integração nativa Linux (4.5.0 em desenvolvimento)
+## Cancelamento e integração nativa Linux (desde a 4.5.0)
 
 O encerramento do mux fecha receptores e aberturas pendentes; aberturas canceladas
 fecham após respostas tardias. Cancelar send/flush de registros inutiliza o

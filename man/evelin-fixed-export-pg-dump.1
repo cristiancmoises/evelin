@@ -1,5 +1,5 @@
 .\" SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
-.TH EVELIN-FIXED-EXPORT-PG-DUMP 1 "September 2026" "Evelin 4.5.0" "User Commands"
+.TH EVELIN-FIXED-EXPORT-PG-DUMP 1 "December 2026" "Evelin 4.5.1" "User Commands"
 .SH NAME
 evelin-fixed-export-pg-dump \- produce a fixed PostgreSQL export over a local socket
 .SH SYNOPSIS
@@ -57,7 +57,7 @@ empties the connection's cgroup. Package installation does not provision
 this socket service or database role.
 .PP
 The inherited helper syscall filter must permit the target's actual poll or
-ppoll syscall used by the 4.5.0 development liveness check. Preserve other
+ppoll syscall used by the liveness check added in 4.5.0. Preserve other
 restrictions. Verify the actual socket unit's MaxConnections independently:
 server export-slot release does not prove helper exit or prevent producer overlap
 during cleanup.

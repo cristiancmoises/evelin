@@ -9,7 +9,7 @@ implementation and does not interoperate with SSH servers or clients.
 
 | | |
 |---|---|
-| **Current version** | 4.5.0 — [release notes](CHANGELOG.md) |
+| **Current version** | 4.5.1 — [release notes](CHANGELOG.md) |
 | **License** | AGPL-3.0-or-later or commercial agreement ([NOTICE](NOTICE)) |
 | **Website** | <https://evelin.securityops.co> |
 | **Source** | [git.securityops.com.br](https://git.securityops.com.br/cristiancmoises/evelin) (primary) · [Codeberg](https://codeberg.org/berkeley/evelin) · [GitHub](https://github.com/cristiancmoises/evelin-mirror) |
@@ -43,8 +43,15 @@ implementation and does not interoperate with SSH servers or clients.
 - **Bindings** — a C ABI with SDKs for Rust, Go, Python, Node, Java, .NET,
   Ruby, Swift, OCaml, Elixir and Guile (see [`sdk/`](sdk)).
 
-## What's new in 4.5.0
+## What's new in 4.5
 
+4.5.1 is the first published 4.5 release. The `v4.5.0` tag has no release
+assets; 4.5.1 contains every 4.5.0 change plus the items in the
+[changelog](CHANGELOG.md).
+
+- Tamarin 1.10.0 verifies all 15 primary and all 6 v2 lemmas after the 4.5.0
+  falsifications were traced to missing compromise bounds. These are symbolic
+  models, not a proof of the Rust binaries.
 - Protocol v2 keeps the advertised frame limit when a peer omits its frame
   capability; oversized records fail closed.
 - Record reception survives async cancellation; a failed or cancelled write
@@ -72,11 +79,11 @@ From 4.5.0 on, archives are `.zupt` containers holding a single `.tar`;
 check the checksum, then extract in two steps:
 
 ```sh
-sha256sum -c evelin-v4.5.0-linux-x86_64-musl.zupt.sha256
-zupt test evelin-v4.5.0-linux-x86_64-musl.zupt
+sha256sum -c evelin-v4.5.1-linux-x86_64-musl.zupt.sha256
+zupt test evelin-v4.5.1-linux-x86_64-musl.zupt
 dir=$(mktemp -d)
-zupt extract --output "$dir" evelin-v4.5.0-linux-x86_64-musl.zupt
-tar --no-same-owner -xf "$dir/evelin-v4.5.0-linux-x86_64-musl.tar" -C "$dir"
+zupt extract --output "$dir" evelin-v4.5.1-linux-x86_64-musl.zupt
+tar --no-same-owner -xf "$dir/evelin-v4.5.1-linux-x86_64-musl.tar" -C "$dir"
 ```
 
 A checksum detects corruption; it does not authenticate the publisher. Obtain
@@ -100,7 +107,7 @@ Requires Rust 1.87 or newer; `rust-toolchain.toml` pins the tested 1.93.0.
 ```sh
 git clone https://git.securityops.com.br/cristiancmoises/evelin.git
 cd evelin
-git checkout v4.5.0
+git checkout v4.5.1
 cargo build --locked --release --workspace
 cargo test  --locked --release --workspace
 ```

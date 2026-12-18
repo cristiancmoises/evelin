@@ -1,5 +1,5 @@
 .\" SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
-.TH EVELIN-FIXED-EXPORT-FORGEJO-TAR 1 "September 2026" "Evelin 4.5.0" "User Commands"
+.TH EVELIN-FIXED-EXPORT-FORGEJO-TAR 1 "December 2026" "Evelin 4.5.1" "User Commands"
 .SH NAME
 evelin-fixed-export-forgejo-tar \- produce a fixed Forgejo archive over a local socket
 .SH SYNOPSIS
@@ -51,7 +51,7 @@ socket. The descriptor limit must allow at least 32 descriptors. Installation
 does not configure the producer service or grant access to Forgejo data.
 .PP
 The inherited helper syscall filter must permit the target's actual poll or
-ppoll syscall used by the 4.5.0 development liveness check. Preserve other
+ppoll syscall used by the liveness check added in 4.5.0. Preserve other
 restrictions. Verify the actual socket unit's MaxConnections and per-connection
 cgroup cleanup independently; server export-slot release does not prove helper
 exit or prevent overlapping helper work.

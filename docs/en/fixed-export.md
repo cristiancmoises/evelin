@@ -145,14 +145,14 @@ also terminates its producer process group. Keep filesystem access read-only
 and restricted to the selected producer's needs.
 
 Review the helper's inherited syscall filter for the target's actual `poll` or
-`ppoll` syscall: the 4.5.0 development liveness check needs it. Preserve the
+`ppoll` syscall: the liveness check added in 4.5.0 needs it. Preserve the
 other restrictions rather than disabling the filter globally. Independently
 configure and verify the actual socket unit's `MaxConnections` and per-connection
 service cleanup. The server's `[fixed_export].max_concurrent` controls server
 admission; releasing its slot does not prove helper exit or prevent overlap
 with a producer still cleaning up.
 
-### Backend disconnect checkpoints (4.5.0 development)
+### Backend disconnect checkpoints (since 4.5.0)
 
 The helper's liveness check uses a zero-timeout poll with no requested events
 to observe full `HUP` or `ERR`. It does not read or peek at input, request

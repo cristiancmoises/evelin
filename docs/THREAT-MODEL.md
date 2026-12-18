@@ -201,7 +201,7 @@ Evelin does not attempt to defend against:
   inside the tunnel. We do not pad records or add cover
   traffic.
 - Denial of service. A peer can send junk on the wire to fill the AEAD's
-  verify path. The 4.5.0 development source enforces `[limits] max_connections`
+  verify path. Since 4.5.0, Evelin enforces `[limits] max_connections`
   and a per-connection `max_concurrent_channels` quota (both default 64).
   Pending, established and orderly-draining mux channels retain admission
   slots. A separate budget with the same configured count is shared by inbound

@@ -1,4 +1,4 @@
-# Empacotamento do Evelin — 4.5.0 em desenvolvimento
+# Empacotamento do Evelin — 4.5.1
 
 [English](README.md) · [Builds por plataforma](../docs/pt-br/PLATFORM_BUILDS.md)
 

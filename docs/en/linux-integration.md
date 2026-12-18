@@ -1,4 +1,4 @@
-# Evelin Linux integration (4.5.0 development)
+# Evelin Linux integration (since 4.5.0)
 
 [Português brasileiro](../pt-br/linux-integration.md) · [CLI reference](../../crates/evelin-linux/README.md)
 

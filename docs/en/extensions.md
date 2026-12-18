@@ -1,7 +1,7 @@
 # Extensions and capability negotiation
 
 This page describes Evelin's extension architecture exactly as it exists in
-the 4.5.0 development (UNRELEASED) source tree; the stable release remains 4.4.0. Two separate things in the codebase have, at
+Evelin 4.5.1. Two separate things in the codebase have, at
 different times, been called "extensions"; this document keeps them
 distinct because they are wired very differently:
 
@@ -206,7 +206,7 @@ KiB to the on-wire exponent (`[14, 20]`); anything outside the supported set
 returns `None` and is rejected. `max_frame_kib` is only meaningful with
 `max_protocol_version = 2`; it is ignored on v1 connections.
 
-The unreleased 4.5.0 candidate corrects the missing-entry case. Older v2
+Since 4.5.0, Evelin corrects the missing-entry case. Older v2
 implementations could omit their frame entry and continue using a larger
 default despite the other peer's smaller advertisement. Such oversized
 records are now rejected; this can terminate an incompatible v2 connection.

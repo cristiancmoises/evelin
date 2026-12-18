@@ -3,8 +3,7 @@
 # Extensões e negociação de capacidades
 
 Esta página descreve a arquitetura de extensões do Evelin exatamente como
-ela existe na árvore de código-fonte da 4.5.0 em desenvolvimento (NÃO LANÇADA);
-a versão estável continua na 4.4.0. Duas coisas distintas na base
+ela existe no Evelin 4.5.1. Duas coisas distintas na base
 de código foram, em momentos diferentes, chamadas de "extensões"; este
 documento as mantém separadas porque elas são conectadas de formas bem
 diferentes:
@@ -221,7 +220,7 @@ validada na inicialização sem arredondamento silencioso.
 rejeitada. `max_frame_kib` só é significativo com `max_protocol_version = 2`;
 ele é ignorado em conexões v1.
 
-O candidato 4.5.0, ainda não publicado, corrige o caso de entrada ausente.
+Desde a 4.5.0, o Evelin corrige o caso de entrada ausente.
 Implementações v2 antigas podiam omitir a entrada de frame e continuar
 usando um padrão maior, apesar do anúncio menor do outro par. Esses records
 maiores agora são rejeitados, o que pode encerrar uma conexão v2 incompatível.

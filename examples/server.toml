@@ -13,7 +13,7 @@ authorized_keys = "/etc/evelin/authorized_keys"
 log_format = "json"
 log_level  = "info"
 
-# 4.5.0 development: finite channel and handler admission.
+# Since 4.5.0: finite channel and handler admission.
 # Both defaults are 64; zero and values outside the semaphore range are invalid.
 # Both channel directions share one quota for pending, established and
 # orderly-draining channels. The same value sets a separate per-connection

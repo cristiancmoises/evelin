@@ -85,7 +85,7 @@ log_level  = "info"
   `info`. The filter follows `tracing-subscriber` syntax, so values like
   `evelin=debug,hyper=warn` also work.
 
-### `[limits]` (4.5.0 development)
+### `[limits]` (since 4.5.0)
 
 ```toml
 [limits]
@@ -438,7 +438,7 @@ announced length on the original open file. If it reaches EOF early, the
 transfer fails and the previous destination stays in place. Use a snapshot
 or an idle file when changes within that byte range also matter.
 
-To resume an interrupted upload in the 4.5.0 candidate, use the same local
+To resume an interrupted upload (since 4.5.0), use the same local
 regular file and remote filename. Choose the number of leading bytes already
 saved in the server's partial file. For example, if the first MiB is present
 for `report.bin`:

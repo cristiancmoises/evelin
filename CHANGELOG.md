@@ -2,7 +2,10 @@
 
 All notable changes to Evelin are documented here.
 
-## v4.5.1 — unreleased
+## v4.5.1 — 2026-12-18
+
+First published 4.5 release. The `v4.5.0` tag was pushed without release
+assets; 4.5.1 includes every 4.5.0 change listed below.
 
 ### Formal verification
 

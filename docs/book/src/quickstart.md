@@ -40,8 +40,8 @@ evelin-client --config ~/.config/evelin/client.toml exec uptime
 ```
 
 Normal output belongs to the remote command. Use `-v` for connection diagnostics
-on stderr. In the 4.5.0 development client, sending `Finish` and receiving the
-first authenticated server record are reported separately.
+on stderr. Since 4.5.0, the client reports sending `Finish` and receiving the
+first authenticated server record separately.
 
 ## Copy a file
 

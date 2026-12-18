@@ -11,7 +11,7 @@ implementação de SSH e não interopera com servidores ou clientes SSH.
 
 | | |
 |---|---|
-| **Versão atual** | 4.5.0 — [notas de versão](CHANGELOG.md) |
+| **Versão atual** | 4.5.1 — [notas de versão](CHANGELOG.md) |
 | **Licença** | AGPL-3.0-or-later ou contrato comercial ([NOTICE](NOTICE)) |
 | **Site** | <https://evelin.securityops.co> |
 | **Código-fonte** | [git.securityops.com.br](https://git.securityops.com.br/cristiancmoises/evelin) (principal) · [Codeberg](https://codeberg.org/berkeley/evelin) · [GitHub](https://github.com/cristiancmoises/evelin-mirror) |
@@ -46,8 +46,15 @@ implementação de SSH e não interopera com servidores ou clientes SSH.
 - **Bindings** — ABI C com SDKs para Rust, Go, Python, Node, Java, .NET, Ruby,
   Swift, OCaml, Elixir e Guile (veja [`sdk/`](sdk)).
 
-## Novidades da 4.5.0
+## Novidades da 4.5
 
+A 4.5.1 é a primeira versão 4.5 publicada. A tag `v4.5.0` não tem artefatos
+de release; a 4.5.1 contém todas as mudanças da 4.5.0 e os itens do
+[changelog](CHANGELOG.md).
+
+- O Tamarin 1.10.0 verifica todos os 15 lemas principais e os 6 lemas v2,
+  depois que as falsificações da 4.5.0 foram atribuídas a limites de
+  comprometimento ausentes. São modelos simbólicos, não uma prova dos binários Rust.
 - O protocolo v2 mantém o limite de quadro anunciado quando o par omite essa
   capacidade; registros grandes demais falham de forma fechada.
 - A recepção de registros sobrevive ao cancelamento assíncrono; uma escrita
@@ -79,11 +86,11 @@ A partir da 4.5.0, os arquivos são contêineres `.zupt` com um único `.tar`.
 Confira o checksum e extraia em duas etapas:
 
 ```sh
-sha256sum -c evelin-v4.5.0-linux-x86_64-musl.zupt.sha256
-zupt test evelin-v4.5.0-linux-x86_64-musl.zupt
+sha256sum -c evelin-v4.5.1-linux-x86_64-musl.zupt.sha256
+zupt test evelin-v4.5.1-linux-x86_64-musl.zupt
 dir=$(mktemp -d)
-zupt extract --output "$dir" evelin-v4.5.0-linux-x86_64-musl.zupt
-tar --no-same-owner -xf "$dir/evelin-v4.5.0-linux-x86_64-musl.tar" -C "$dir"
+zupt extract --output "$dir" evelin-v4.5.1-linux-x86_64-musl.zupt
+tar --no-same-owner -xf "$dir/evelin-v4.5.1-linux-x86_64-musl.tar" -C "$dir"
 ```
 
 O checksum detecta corrupção; sozinho, não autentica quem publicou. Obtenha os
@@ -107,7 +114,7 @@ testada, 1.93.0.
 ```sh
 git clone https://git.securityops.com.br/cristiancmoises/evelin.git
 cd evelin
-git checkout v4.5.0
+git checkout v4.5.1
 cargo build --locked --release --workspace
 cargo test  --locked --release --workspace
 ```

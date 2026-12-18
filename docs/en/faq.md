@@ -1,7 +1,6 @@
 # Frequently asked questions
 
-These answers describe **4.5.0 development (UNRELEASED)** as of 2026-09-06.
-The published stable download remains **4.4.0**. See the current
+These answers describe **Evelin 4.5.1**. See the current
 [security policy](../../SECURITY.md) for assurance limits.
 
 ## General
@@ -124,7 +123,7 @@ Stable 4.4.0 provides Linux, Android, FreeBSD, macOS and Windows artifacts with
 different command sets and validation limits. A cross-compiled binary is not
 proof of runtime testing or equivalent sandbox support. Linux fixed exports
 are platform-specific. See the [platform matrix](../PLATFORM_BUILDS.md) for
-exact availability and the status of 4.5.0 development builds.
+exact availability and the validation status of each 4.5.1 build.
 
 ### Is Evelin already accepted into distribution repositories?
 

@@ -98,7 +98,7 @@ log_level  = "info"
   `info`. O filtro segue a sintaxe do `tracing-subscriber`, então valores como
   `evelin=debug,hyper=warn` também funcionam.
 
-### `[limits]` (desenvolvimento da 4.5.0)
+### `[limits]` (desde a 4.5.0)
 
 ```toml
 [limits]
@@ -466,7 +466,7 @@ a cópia falha e o destino anterior é preservado. Use um snapshot ou um
 arquivo sem gravações em andamento quando o conteúdo desse intervalo
 também precisar permanecer estável.
 
-Para retomar um upload interrompido na candidata 4.5.0, use o mesmo arquivo
+Para retomar um upload interrompido (desde a 4.5.0), use o mesmo arquivo
 regular de origem e o mesmo nome no servidor. Informe quantos bytes iniciais
 já foram gravados no arquivo parcial. Por exemplo, se o primeiro MiB de
 `report.bin` já estiver no servidor:

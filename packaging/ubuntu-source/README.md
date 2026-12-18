@@ -14,8 +14,9 @@ lifecycle passed, including authenticated exec/copy/PTY operations and state
 preservation through reinstall, removal and upgrade from historical 4.4 packages.
 Later source and lockfile changes still need a fresh native build and lifecycle test.
 No Ubuntu archive acceptance, signed source upload or public release is claimed.
-The upstream candidate is 4.5.0; the local package revision is
-`4.5.0-0ubuntu1~development1` and remains `UNRELEASED`. Hardware-backed PKCS#11
+The upstream version is 4.5.1; the local package revision is
+`4.5.1-0ubuntu1~development1` and remains `UNRELEASED`. The r13 results above
+predate 4.5.1. Hardware-backed PKCS#11
 coverage and the broader release review remain separate validation gates.
 
 Use a disposable Ubuntu 26.04 amd64 builder with these native inputs:

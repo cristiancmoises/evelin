@@ -1,7 +1,6 @@
 # Getting started with Evelin
 
-This guide describes 4.5.0 development (UNRELEASED). Stable downloads remain
-4.4.0; development behavior is identified below.
+This guide describes Evelin 4.5.1.
 
 Evelin is a post-quantum secure tunnel: a self-hosted, SSH-style
 service that carries commands, shells, and file copies over an
@@ -105,7 +104,7 @@ its `server_fingerprint` (Step 5). You can also recover it later from
 the server's startup log (Step 4).
 
 Identity-key files must be mode `0600` — the loader refuses to read
-anything broader. The 4.5.0 candidate also requires a regular, singly linked
+anything broader. Since 4.5.0, Evelin also requires a regular, singly linked
 file on Unix, refuses a symbolic link in the final path component, and reads at
 most 16 KiB from the descriptor it validated. Keep the containing directory
 writable only by the account that controls the identity:
@@ -234,7 +233,7 @@ clients will be accepted — revisit Step 3.
 
 ### Optional structured audit log
 
-For a Linux instance with shell disabled, 4.5.0 development requires an existing
+For a Linux instance with shell disabled, Evelin 4.5.0 and later require an existing
 dedicated directory when `[audit_log].path` is set. Before upgrading an audited
 server that stores logs alongside configuration, keys, state or console logs,
 move its audit files to a separate directory and update the path. For the

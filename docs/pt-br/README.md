@@ -1,7 +1,6 @@
-# Documentação do Evelin 4.5.0 em desenvolvimento
+# Documentação do Evelin 4.5.1
 
-A 4.5.0 **NÃO FOI LANÇADA**. Os links estáveis continuam na 4.4.0 até que
-a nova versão e seus artefatos sejam verificados e publicados.
+Esta documentação descreve o Evelin 4.5.1, a primeira versão 4.5 publicada.
 
 Esta é a documentação em português brasileiro. Em caso de divergência, a
 [versão em inglês](../README.md) prevalece.

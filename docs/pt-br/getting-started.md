@@ -2,8 +2,7 @@
 
 # Primeiros passos com o Evelin
 
-Este guia descreve a 4.5.0 em desenvolvimento (NÃO LANÇADA). O download
-estável continua na 4.4.0; comportamentos em desenvolvimento são indicados abaixo.
+Este guia descreve o Evelin 4.5.1.
 
 O Evelin é um túnel seguro pós-quântico: um serviço auto-hospedado, no
 estilo do SSH, que transporta comandos, shells e cópias de arquivos por
@@ -107,7 +106,7 @@ fingerprint: 7f494dead0d59a99c2f8b1e74c2a3c4f1e2d3a4b5c6d7e8f9012345678901234
 partir do log de inicialização do servidor (Passo 4).
 
 Os arquivos de chave de identidade devem ter modo `0600` — o carregador
-se recusa a ler qualquer coisa mais ampla. O candidato 4.5.0 também exige no
+se recusa a ler qualquer coisa mais ampla. Desde a 4.5.0, o Evelin também exige no
 Unix um arquivo regular com um único hardlink, recusa link simbólico no
 componente final do caminho e lê no máximo 16 KiB do descritor validado.
 Permita escrita no diretório somente à conta que controla a identidade:
@@ -237,7 +236,7 @@ ausente, nenhum cliente será aceito — revisite o Passo 3.
 
 ### Log estruturado de auditoria opcional
 
-Em uma instância Linux com shell desabilitado, o desenvolvimento 4.5.0 exige um
+Em uma instância Linux com shell desabilitado, o Evelin 4.5.0 e posteriores exigem um
 diretório dedicado já existente quando `[audit_log].path` está definido. Antes
 de atualizar um servidor que guarda auditoria junto de configuração, chaves,
 estado ou logs de console, transfira os arquivos de auditoria para um diretório

@@ -2,22 +2,23 @@
 
 [English](INSTALL.md)
 
-A árvore de código descreve a **4.5.0 em desenvolvimento (NÃO LANÇADA)**. A
-versão estável publicada é a **4.4.0**. Builds e testes de pacotes de
-desenvolvimento não publicam uma versão nem comprovam aceitação em uma distribuição.
+Este guia descreve o Evelin **4.5.1**. Os builds e testes de pacotes descritos
+aqui não comprovam aceitação em uma distribuição.
 
 ## Instalar a versão estável
 
 Escolha um arquivo para sua plataforma no
-[lançamento v4.4.0](https://github.com/cristiancmoises/evelin/releases/tag/v4.4.0).
+[lançamento v4.5.1](https://git.securityops.com.br/cristiancmoises/evelin/releases/tag/v4.5.1).
 Consulte a [matriz de plataformas](docs/pt-br/PLATFORM_BUILDS.md) para saber
 quais componentes existem e distinguir compilação cruzada de execução validada.
-Para Linux x86-64, baixe o arquivo musl e seu manifesto de checksums:
+A partir da 4.5.0, os arquivos de lançamento são contêineres `.zupt` com um
+único `.tar`. Para Linux x86-64, baixe o arquivo musl e o manifesto de checksums:
 
 ```sh
-curl -fLO https://github.com/cristiancmoises/evelin/releases/download/v4.4.0/evelin-v4.4.0-linux-x86_64-musl.tar.gz
-curl -fLO https://github.com/cristiancmoises/evelin/releases/download/v4.4.0/SHA256SUMS-v4.4.0
-sha256sum --check --ignore-missing SHA256SUMS-v4.4.0
+base=https://git.securityops.com.br/cristiancmoises/evelin/releases/download/v4.5.1
+curl -fLO "$base/evelin-v4.5.1-linux-x86_64-musl.zupt"
+curl -fLO "$base/SHA256SUMS-v4.5.1"
+sha256sum --check --ignore-missing SHA256SUMS-v4.5.1
 ```
 
 Continue apenas se o arquivo baixado aparecer como `OK`. O checksum detecta
@@ -29,13 +30,14 @@ de sua lista de artefatos.
 Quando a versão oferecer um conjunto de assinaturas, confira todo o diretório
 de downloads com o manifesto assinado. [Verificação dos arquivos assinados](packaging/README.pt-BR.md#verificar-os-arquivos-assinados-da-versão).
 
-Inspecione e extraia o arquivo em um diretório novo, depois inspecione `bin/`:
+Teste e extraia o arquivo em um diretório novo, depois inspecione `bin/`:
 
 ```sh
-tar -tzf evelin-v4.4.0-linux-x86_64-musl.tar.gz
-mkdir evelin-4.4.0-unpacked
-tar -xzf evelin-v4.4.0-linux-x86_64-musl.tar.gz -C evelin-4.4.0-unpacked
-find evelin-4.4.0-unpacked -maxdepth 3 -type f
+zupt test evelin-v4.5.1-linux-x86_64-musl.zupt
+dir=$(mktemp -d)
+zupt extract --output "$dir" evelin-v4.5.1-linux-x86_64-musl.zupt
+tar --no-same-owner -xf "$dir/evelin-v4.5.1-linux-x86_64-musl.tar" -C "$dir"
+find "$dir" -maxdepth 3 -type f
 ```
 
 Instale os comandos necessários em um diretório do `PATH`, como
@@ -44,8 +46,9 @@ desejar. Execute `evelin-client --version` e `evelin-server --version` pelos
 caminhos escolhidos. Uma instalação por usuário não cria um serviço de sistema.
 Evite substituir arquivos que pertencem ao gerenciador de pacotes.
 
-No GNU Guix, instale o pacote binário estável a partir deste checkout usando
-um arquivo local explícito:
+A receita `evelin-bin` do GNU Guix ainda fixa o arquivo binário da 4.4.0; ela
+não foi atualizada para o formato `.zupt` da 4.5.1. Para instalar esse pacote
+4.4.0 fixado a partir deste checkout usando um arquivo local explícito:
 
 ```sh
 EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.4.0-linux-x86_64-musl.tar.gz \
@@ -121,7 +124,7 @@ ambientes Guix. Não altere as permissões do store nem enfraqueça a verificaç
 
 ## Log estruturado de auditoria opcional
 
-O servidor de desenvolvimento 4.5.0 altera a validação do caminho de auditoria em
+Desde a 4.5.0, o servidor altera a validação do caminho de auditoria em
 instâncias Linux com shell desabilitado. Se `[audit_log].path` estiver configurado,
 o diretório pai já deve existir, ser dedicado, pertencer a root ou à conta do
 serviço e não permitir escrita pelo grupo/outros; recomenda-se modo `0700`.
@@ -194,7 +197,7 @@ o proprietário, o grupo e as permissões desejados. Em seguida, valide o arquiv
 com `--check` do servidor anterior. O teste dos pacotes foi executado em um
 contêiner Fedora sem uma instância do systemd em execução.
 
-O servidor em desenvolvimento da 4.5.0 adiciona
+Desde a 4.5.0, o servidor adiciona
 `[limits].max_concurrent_channels` (padrão 64) e rejeita limites de conexão/canal
 iguais a zero ou fora do intervalo aceito. Servidores anteriores rejeitam a
 nova chave como desconhecida. Se ela for adicionada na atualização, restaure a

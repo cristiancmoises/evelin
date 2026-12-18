@@ -1,7 +1,6 @@
 # Perguntas frequentes
 
-Estas respostas descrevem a **4.5.0 em desenvolvimento (NÃO LANÇADA)** em
-2026-09-06. O download estável publicado continua sendo a **4.4.0**. Consulte a
+Estas respostas descrevem o **Evelin 4.5.1**. Consulte a
 [política de segurança](SECURITY.md) para os limites das garantias.
 
 ## Geral
@@ -125,7 +124,7 @@ A estável 4.4.0 fornece artefatos Linux, Android, FreeBSD, macOS e Windows com
 conjuntos de comandos e limites de validação diferentes. Compilar para outra
 plataforma não comprova execução testada nem sandbox equivalente. Exportações
 fixas são específicas do Linux. Veja a [matriz de plataformas](PLATFORM_BUILDS.md)
-para disponibilidade exata e status dos builds da 4.5.0 em desenvolvimento.
+para disponibilidade exata e status de validação de cada build da 4.5.1.
 
 ### O Evelin já foi aceito nos repositórios das distribuições?
 

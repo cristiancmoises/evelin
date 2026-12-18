@@ -1,4 +1,4 @@
-.Dd September 6, 2026
+.Dd December 18, 2026
 .Dt EVELIN.CONF 5
 .Os
 .Sh NAME
@@ -7,11 +7,10 @@
 .Sh SYNOPSIS
 .Pa /etc/evelin/server.toml
 .Sh DESCRIPTION
-This manual describes the Evelin 4.5.0 development source (unreleased).
-The published stable release is 4.4.0.
+This manual describes Evelin 4.5.1.
 .Pp
 The server reads TOML from the path passed with --config. Unknown fields are
-rejected. This page summarizes common settings in the 4.5.0 development source;
+rejected. This page summarizes common settings in Evelin 4.5.1;
 crates/evelin-config/src/lib.rs defines the complete schema. Use absolute paths
 for service-managed files; relative paths depend on the working directory.
 .Sh DIRECTIVES
@@ -108,7 +107,7 @@ Omitting path disables the separate audit file. max_bytes defaults to 52428800;
 keep_rotated to 7. honeypot defaults to false; enabling it records presented
 fingerprints in handshake-failure events instead of redacting them.
 .Pp
-In 4.5.0 development, a Linux server with shell disabled requires path to name
+Since 4.5.0, a Linux server with shell disabled requires path to name
 a file in an existing dedicated directory. The directory must be owned by root
 or the service UID and must not be group/other writable; mode 0700 is recommended.
 Its canonical ancestors have the same ownership/write restrictions, except

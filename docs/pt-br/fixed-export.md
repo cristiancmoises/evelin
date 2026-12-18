@@ -148,7 +148,7 @@ auxiliar PostgreSQL também encerra o grupo de processos do produtor. Mantenha
 o acesso ao sistema de arquivos somente para leitura e restrito ao necessário.
 
 Revise o filtro de syscalls herdado pelo auxiliar para permitir a chamada real
-`poll` ou `ppoll` daquele alvo: a verificação de atividade no desenvolvimento da
+`poll` ou `ppoll` daquele alvo: a verificação de atividade adicionada na
 4.5.0 precisa dela. Preserve as demais restrições em vez de desabilitar o filtro
 globalmente. Configure e verifique separadamente o `MaxConnections` da unidade
 de socket real e a limpeza do serviço por conexão. O
@@ -156,7 +156,7 @@ de socket real e a limpeza do serviço por conexão. O
 não comprova a saída do auxiliar nem impede sobreposição com um produtor ainda
 em limpeza.
 
-### Checkpoints de desconexão do backend (desenvolvimento da 4.5.0)
+### Checkpoints de desconexão do backend (desde a 4.5.0)
 
 A verificação de atividade do auxiliar usa poll com timeout zero e sem eventos
 solicitados para observar `HUP` completo ou `ERR`. Ela não lê nem inspeciona a

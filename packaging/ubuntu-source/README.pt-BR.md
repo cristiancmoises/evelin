@@ -14,8 +14,9 @@ de vida systemd em Ubuntu 26.04.1 descartável, incluindo exec/copy/PTY autentic
 e preservação de estado em reinstalação, remoção e atualização de pacotes 4.4
 históricos. As alterações posteriores nas fontes e no Cargo.lock ainda precisam de nova
 compilação nativa e de um teste de ciclo de vida. Não há alegação de aceitação no arquivo Ubuntu, upload-fonte assinado
-ou lançamento público. O candidato upstream é 4.5.0; a revisão local
-`4.5.0-0ubuntu1~development1` permanece `UNRELEASED`. Cobertura PKCS#11 com hardware
+ou lançamento público. A versão upstream é 4.5.1; a revisão local
+`4.5.1-0ubuntu1~development1` permanece `UNRELEASED`. Os resultados da r13
+acima são anteriores à 4.5.1. Cobertura PKCS#11 com hardware
 e a revisão geral do lançamento continuam como etapas separadas de validação.
 
 Use um builder Ubuntu 26.04 amd64 descartável com estas entradas nativas:
