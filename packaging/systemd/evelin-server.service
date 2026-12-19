@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
 # Stock least-privilege service. Provision a unique identity and reviewed
-# configuration before enabling. Keep /etc/evelin root:evelin 0750,
-# identity.key evelin:evelin 0600, and config/authorized_keys root:evelin 0640.
+# configuration before enabling. Keep /etc/evelin root:evelin 0750, the
+# identity key named by server.toml evelin:evelin 0600, and
+# config/authorized_keys root:evelin 0640.
 # Operator management privileges belong in local units/drop-ins; package
 # upgrades must preserve those overrides. See docs/en/getting-started.md.
 
@@ -10,8 +11,9 @@ Description=Evelin post-quantum tunnel server
 Documentation=https://evelin.securityops.co
 After=network-online.target
 Wants=network-online.target
+# server.toml may name any identity_key path; ExecStartPre --check reports
+# a missing or unreadable key instead of systemd skipping the unit.
 ConditionPathExists=/etc/evelin/server.toml
-ConditionPathExists=/etc/evelin/identity.key
 
 [Service]
 Type=simple

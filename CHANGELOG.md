@@ -10,6 +10,12 @@ All notable changes to Evelin are documented here.
   docs now use `Restart=always`. systemd treats an exit on SIGTERM or SIGHUP
   as clean, so `Restart=on-failure` left the server stopped after a stray
   signal. `systemctl stop` still stops the service.
+- `evelin-server.service` no longer requires `/etc/evelin/identity.key`. The
+  getting-started guides use `/etc/evelin/server.key`. In 4.5.0 and 4.5.1,
+  systemd skipped the unit without an error when the key had another name,
+  and an upgrade from 4.4.0 with such a key left the server stopped. The unit
+  still requires `/etc/evelin/server.toml`, and `ExecStartPre --check` reports
+  a missing or unreadable key. Native packages 4.5.1-2 carry this unit.
 
 ## v4.5.1 — 2026-12-18
 
