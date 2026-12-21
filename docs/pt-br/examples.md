@@ -280,9 +280,9 @@ especificamente a configuração do servidor).
   chave de verificação ML-DSA-87 codificada do servidor." O comentário sugere
   duas formas de obtê-lo: lê-lo do log de inicialização do servidor (o campo
   `server_fingerprint` na linha "evelin server listening"), ou da chave de
-  identidade do lado do servidor. Para descobrir o fingerprint de um servidor
-  pela rede, `evelin-keyscan` é a ferramenta documentada — veja
-  [Descobrir o fingerprint de um servidor](#descobrir-o-fingerprint-de-um-servidor).
+  identidade do lado do servidor. O comando local `evelin-keyscan --identity`
+  está descrito abaixo.
+  [Descobrir o fingerprint de um servidor](#descobrir-o-fingerprint-de-um-servidor)
 - **`log_format`** — `text` por padrão no cliente; logs sempre vão para stderr.
 - **`log_level`** — mantido no cliente por compatibilidade; use `-v`/`-q` ou
   `RUST_LOG` para selecionar o nível do console.
@@ -361,33 +361,22 @@ seu modo: `chmod 600 ~/.config/evelin/id.evelin`.
 
 ### Descobrir o fingerprint de um servidor
 
-O `evelin-keyscan` se conecta a um servidor e reporta sua chave de host. O
-endereço é um argumento posicional `host:port`.
+O operador do servidor pode ler o fingerprint da chave de identidade local
+sem frase secreta configurada no `server.toml`. O endereço é um rótulo na saída.
 
 ```sh
-# Default (text) output:
-evelin-keyscan evelin.example.com:2200
-
-# Human-friendly output:
-evelin-keyscan --format pretty evelin.example.com:2200
-
-# known-hosts format:
-evelin-keyscan --format known-hosts evelin.example.com:2200
-
-# Longer connect + read timeout (default is 10 seconds):
-evelin-keyscan --timeout 30 evelin.example.com:2200
+evelin-keyscan --identity /etc/evelin/server.key evelin.example.com:2200
 ```
 
-Flags de `evelin-keyscan(1)`: `--format <FORMAT>` aceita `text` (o padrão),
-`pretty` e `known-hosts`; `--timeout <TIMEOUT>` é o timeout de conexão + leitura
-em segundos (padrão `10`).
+Envie o fingerprint ao operador do cliente por um canal autenticado. Use
+`--format pretty` para uma saída legível ou `--format known-hosts` para uma
+entrada com esse endereço. O log de inicialização também informa o fingerprint,
+inclusive para identidades abertas por outros modos compatíveis.
 
-> **Ressalva de segurança.** Um fingerprint obtido por varredura pela rede é
-> apenas tão confiável quanto o caminho de rede até o servidor — o keyscan lhe
-> dá a chave que o par *apresenta*, não uma prova de quem ele é. O repositório
-> aconselha consistentemente obter o fingerprint do servidor fora de banda
-> (telefone, papel, e-mail assinado) e compará-lo com o que você escaneia antes
-> de confiar nele.
+A consulta de rede legada usa uma identidade temporária de cliente. Servidores
+que exigem uma identidade autorizada encerram a conexão antes de informar o
+fingerprint. Verifique por um canal independente qualquer fingerprint observado
+pela rede antes de fixá-lo.
 
 ### Executar um comando remoto
 

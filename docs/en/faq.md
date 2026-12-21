@@ -55,9 +55,10 @@ See [architecture](architecture.md) and the
 ### Is there automatic trust on first use?
 
 No. Verify the server fingerprint independently and pin it in the client
-configuration or known-hosts store before connecting. `evelin-keyscan` only
-reports the identity observed on the network; it does not authenticate that
-observation. The server authorizes client fingerprints through `authorized_keys`.
+configuration or known-hosts store before connecting. The server operator can
+get the fingerprint locally with `evelin-keyscan --identity` or from the server's
+startup log and share it through an authenticated channel. The server authorizes
+client fingerprints through `authorized_keys`.
 Fingerprints are SHA-256 of the encoded ML-DSA-87 public key, rendered as 64
 hexadecimal characters. See [getting started](getting-started.md).
 

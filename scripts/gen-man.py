@@ -27,7 +27,7 @@ BINS = [
     ("evelin-server",          "8", "evelin post-quantum SSH-replacement daemon"),
     ("evelin-client",          "1", "evelin post-quantum client"),
     ("evelin-keygen",          "1", "generate evelin identity keys"),
-    ("evelin-keyscan",         "1", "scan and pin a peer's host key"),
+    ("evelin-keyscan",         "1", "display a server public-key fingerprint"),
     ("evelin-agent",           "1", "evelin authentication agent"),
     ("evelin-multisig-verify", "1", "verify a multi-signed evelin release artifact"),
 ]

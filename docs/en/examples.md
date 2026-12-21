@@ -257,9 +257,9 @@ The client config keys are described here from the example file's own comments
   example comment describes it as "the SHA-256 of the server's encoded
   ML-DSA-87 verifying key." The comment suggests two ways to obtain it: read it
   from the server's startup log (the `server_fingerprint` field on the
-  "evelin server listening" line), or from the server-side identity key. For
-  discovering a server's fingerprint over the network, `evelin-keyscan` is the
-  documented tool — see [Discover a server's fingerprint](#discover-a-servers-fingerprint).
+  "evelin server listening" line), or from the server-side identity key. The
+  local `evelin-keyscan --identity` command is described below.
+  [Discover a server's fingerprint](#discover-a-servers-fingerprint)
 - **`log_format`** — `text` by default for the client; logs always go to stderr.
 - **`log_level`** — retained in client config for compatibility; use `-v`/`-q`
   or `RUST_LOG` to select the console level.
@@ -336,32 +336,22 @@ mode: `chmod 600 ~/.config/evelin/id.evelin`.
 
 ### Discover a server's fingerprint
 
-`evelin-keyscan` connects to a server and reports its host key. The address is a
-positional `host:port` argument.
+The server operator can read the fingerprint from the local unencrypted
+identity file configured in `server.toml`. The address is an output label.
 
 ```sh
-# Default (text) output:
-evelin-keyscan evelin.example.com:2200
-
-# Human-friendly output:
-evelin-keyscan --format pretty evelin.example.com:2200
-
-# known-hosts format:
-evelin-keyscan --format known-hosts evelin.example.com:2200
-
-# Longer connect + read timeout (default is 10 seconds):
-evelin-keyscan --timeout 30 evelin.example.com:2200
+evelin-keyscan --identity /etc/evelin/server.key evelin.example.com:2200
 ```
 
-Flags from `evelin-keyscan(1)`: `--format <FORMAT>` accepts `text` (the
-default), `pretty`, and `known-hosts`; `--timeout <TIMEOUT>` is the connect +
-read timeout in seconds (default `10`).
+Send the fingerprint to the client operator through an authenticated channel.
+Use `--format pretty` for readable output or `--format known-hosts` for an
+entry labeled with that address. The server startup log also reports its
+fingerprint, including for identities opened through other supported modes.
 
-> **Security caveat.** A fingerprint scanned over the network is only as
-> trustworthy as the network path to the server — keyscan gives you the key the
-> peer *presents*, not proof of who it is. The repo consistently advises
-> obtaining the server fingerprint out-of-band (phone, paper, signed email) and
-> comparing it to what you scan before you trust it.
+The legacy network probe uses a temporary client identity. Servers that
+require an authorized identity close the connection before reporting their
+fingerprint. Any fingerprint observed by a network probe needs independent
+verification before pinning.
 
 ### Run a remote command
 

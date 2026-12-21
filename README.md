@@ -157,7 +157,7 @@ is covered in [getting started](docs/en/getting-started.md).
 | `evelin-client` | Exec, shell, copy, fixed export, forwarding, SOCKS, jump and proxy-command |
 | `evelin-keygen` | Generate identity keys |
 | `evelin-agent` | Hold unlocked keys in memory |
-| `evelin-keyscan` | Retrieve server fingerprints for independent verification |
+| `evelin-keyscan` | Read the fingerprint of a local server identity |
 | `evelin-multisig-verify` | Verify release signatures |
 | `evelin-sandbox-probe`, `evelin-seccomp-probe` | Inspect host sandbox support |
 | `evelin-fixed-export-pg-dump` | PostgreSQL export backend (Linux) |

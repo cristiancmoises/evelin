@@ -3,25 +3,36 @@
 .Os
 .Sh NAME
 .Nm evelin-keyscan
-.Nd observe an Evelin server public-key fingerprint
+.Nd display an Evelin server public-key fingerprint
 .Sh SYNOPSIS
 .Nm
+.Op Fl Fl identity Ar file
 .Op Fl Fl format Ar format
 .Op Fl Fl timeout Ar seconds
 .Ar host:port
 .Sh DESCRIPTION
 This manual describes Evelin 4.5.1.
 .Pp
-Connect to a server and print the public identity observed during its
-handshake. This observation is unauthenticated and does not establish trust.
-Compare the fingerprint through an independent authenticated channel before
-adding it to a client pin or known-hosts file.
+Use
+.Fl Fl identity
+on the server to read the fingerprint from its local unencrypted identity
+file. The host address is used only as a label in this mode.
+Share the fingerprint with the client operator over an authenticated channel.
+.Pp
+Without
+.Fl Fl identity ,
+the legacy network probe tries to observe the public identity during the
+handshake. Servers that require an authorized client identity may close the
+connection before reporting their fingerprint. Verify a network observation
+over an independent authenticated channel before using it as a pin.
 .Sh OPTIONS
 .Bl -tag -width Ds
+.It Fl Fl identity Ar file
+Read the local server identity file and print its public fingerprint.
 .It Fl Fl format Ar text|pretty|known-hosts
 Output format; default text.
 .It Fl Fl timeout Ar seconds
-Connection and read timeout; default 10 seconds.
+Network connection and read timeout; default 10 seconds.
 .It Fl h , Fl Fl help
 Print help.
 .It Fl V , Fl Fl version

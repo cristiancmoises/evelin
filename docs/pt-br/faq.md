@@ -55,8 +55,9 @@ distribuído continua realizando seu handshake autenticado. Dados de aplicação
 ### Existe confiança automática no primeiro uso?
 
 Não. Verifique a fingerprint do servidor independentemente e fixe-a na
-configuração do cliente ou no known-hosts antes de conectar. `evelin-keyscan`
-apenas informa a identidade observada na rede; não autentica essa observação.
+configuração do cliente ou no known-hosts antes de conectar. O operador do servidor
+pode obter o fingerprint com `evelin-keyscan --identity` ou no log de inicialização
+e compartilhá-lo por um canal autenticado.
 O servidor autoriza fingerprints de clientes por `authorized_keys`. A fingerprint
 é o SHA-256 da chave pública ML-DSA-87 codificada, com 64 caracteres hexadecimais.
 Veja [primeiros passos](getting-started.md).

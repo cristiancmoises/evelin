@@ -165,7 +165,7 @@ ajustar o filtro. A configuração do servidor está em
 | `evelin-client` | Exec, shell, cópia, exportação fixa, encaminhamento, SOCKS, jump e proxy-command |
 | `evelin-keygen` | Gera chaves de identidade |
 | `evelin-agent` | Mantém chaves desbloqueadas em memória |
-| `evelin-keyscan` | Obtém impressões digitais de servidores para verificação independente |
+| `evelin-keyscan` | Lê o fingerprint da identidade local do servidor |
 | `evelin-multisig-verify` | Verifica assinaturas de release |
 | `evelin-sandbox-probe`, `evelin-seccomp-probe` | Inspecionam o suporte a sandbox do host |
 | `evelin-fixed-export-pg-dump` | Backend de exportação PostgreSQL (Linux) |

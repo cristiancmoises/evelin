@@ -1,55 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial
-//
-// evelin-keyscan: connect to an Evelin server, run *just* the
-// first half of the handshake, extract the server's identity
-// fingerprint, and print it. Does not complete the handshake;
-// the connection is dropped right after the server's
-// HelloServer arrives.
-//
-// Equivalent of `ssh-keyscan` — useful for first-contact when
-// you don't yet have the server fingerprint to pin in
-// `client.toml` and you need a way to learn it without
-// authenticating.
-//
-// Usage:
-//   evelin-keyscan host:port
-//
-// Output formats (selected with --format):
-//
-//   text  (default):  bare 64-char hex fingerprint
-//   pretty        :   pretty multi-line summary
-//   known-hosts   :   "host:port  evelin-pk  <fingerprint>"
-//                     suitable to append to ~/.config/evelin/known_hosts
-//
-// SECURITY NOTE: this is first-contact discovery, identical in
-// trust model to `ssh-keyscan`. The fingerprint you learn this
-// way *was not authenticated*. An active attacker on the path
-// can MITM you. Always cross-check the fingerprint via a second
-// channel (the operator reads it to you, displays it on a
-// status page, etc.) before pinning.
 
 #![forbid(unsafe_code)]
 
+use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::{Parser, ValueEnum};
 use evelin_core::{Error, Result};
 use evelin_crypto::sig;
 use evelin_handshake::{ClientHandshake, HELLO_SERVER_LEN};
+use evelin_keys::load_identity_file;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 #[derive(Debug, Parser)]
 #[command(name = "evelin-keyscan", version)]
 struct Args {
-    /// host:port to scan.
+    /// Server host:port. With --identity, used only as an output label.
     addr: String,
+
+    /// Read the fingerprint from this local unencrypted server identity file.
+    #[arg(long, value_name = "FILE")]
+    identity: Option<PathBuf>,
 
     /// Output format.
     #[arg(long, default_value = "text")]
     format: Format,
 
-    /// Connection + read timeout in seconds.
+    /// Network connection and read timeout in seconds.
     #[arg(long, default_value_t = 10)]
     timeout: u64,
 }
@@ -63,14 +42,47 @@ enum Format {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(Error::Io)?;
-    rt.block_on(run(args))
+    let fingerprint = if let Some(identity) = &args.identity {
+        if args.addr.is_empty()
+            || args
+                .addr
+                .chars()
+                .any(|character| character.is_whitespace() || character.is_control())
+        {
+            return Err(Error::Config(
+                "server address label must be a nonempty single field".into(),
+            ));
+        }
+        load_identity_file(identity)?.public_key().fingerprint()
+    } else {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(Error::Io)?
+            .block_on(observe_remote(&args))?
+    };
+
+    let fingerprint = hex::encode(fingerprint);
+    match args.format {
+        Format::Text => println!("{fingerprint}"),
+        Format::Pretty => {
+            println!("host:        {}", args.addr);
+            println!("fingerprint: {fingerprint}");
+            println!();
+            if args.identity.is_some() {
+                println!("Share this fingerprint through an authenticated channel.");
+            } else {
+                println!("VERIFY THIS via a second channel before pinning.");
+            }
+            println!("To pin, set in client.toml:");
+            println!(r#"  server_fingerprint = "{fingerprint}""#);
+        }
+        Format::KnownHosts => println!("{}  evelin-pk  {fingerprint}", args.addr),
+    }
+    Ok(())
 }
 
-async fn run(args: Args) -> Result<()> {
+async fn observe_remote(args: &Args) -> Result<[u8; 32]> {
     let timeout = Duration::from_secs(args.timeout);
 
     // Use a *throwaway* identity for this connection. We only
@@ -93,31 +105,19 @@ async fn run(args: Args) -> Result<()> {
     let mut hs_buf = vec![0u8; HELLO_SERVER_LEN];
     tokio::time::timeout(timeout, sock.read_exact(&mut hs_buf))
         .await
-        .map_err(|_| Error::Config(format!("read timeout: {}", args.addr)))??;
+        .map_err(|_| Error::Config(format!("read timeout: {}", args.addr)))?
+        .map_err(|error| {
+            if error.kind() == ErrorKind::UnexpectedEof {
+                Error::Io(std::io::Error::new(
+                    ErrorKind::UnexpectedEof,
+                    "server closed before sending its identity; ask the operator for the fingerprint",
+                ))
+            } else {
+                Error::Io(error)
+            }
+        })?;
 
-    // Decode the HelloServer to extract the server's identity
-    // public key. We do NOT verify the server's signature —
-    // there's no way to verify it without already trusting the
-    // public key, which is precisely what we're trying to learn.
+    // This observation does not authenticate the peer.
     let hs = evelin_handshake::messages::HelloServer::decode(&hs_buf, false)?;
-    let fp = hs.id_pk.fingerprint();
-    let fp_hex = hex::encode(fp);
-
-    match args.format {
-        Format::Text => println!("{fp_hex}"),
-        Format::Pretty => {
-            println!("host:        {}", args.addr);
-            println!("fingerprint: {fp_hex}");
-            println!();
-            println!("VERIFY THIS via a second channel before pinning.");
-            println!("To pin, set in client.toml:");
-            println!("  server_fingerprint = \"{fp_hex}\"");
-        }
-        Format::KnownHosts => {
-            println!("{}  evelin-pk  {fp_hex}", args.addr);
-        }
-    }
-
-    drop(sock); // close the half-finished handshake politely
-    Ok(())
+    Ok(hs.id_pk.fingerprint())
 }

@@ -291,8 +291,8 @@ Onde eles divergem:
   ausente é tratado como vazio). A comparação de fingerprint é em tempo
   constante. Você adiciona entradas explicitamente com
   `evelin-client trust --addr ... --fingerprint ...`, após obter o fingerprint
-  fora de banda; o `evelin-keyscan` pode descobrir o que um servidor apresenta.
-  Jump hosts são consultados no mesmo `known_hosts` — não há um armazenamento
+  do operador por um canal autenticado. O operador pode obtê-lo localmente
+  com `evelin-keyscan --identity`. Jump hosts são consultados no mesmo `known_hosts` — não há um armazenamento
   de confiança separado para eles.
 - **Agente.** O `evelin-agent` mantém chaves de identidade desbloqueadas em
   memória e assina sobre um socket Unix, expondo seu protocolo de fio como uma

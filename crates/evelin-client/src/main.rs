@@ -344,9 +344,7 @@ enum Cmd {
         #[arg(long)]
         addr: String,
 
-        /// 64-char hex fingerprint to associate. Get it via
-        /// `evelin-keyscan`, then verify out of band before
-        /// running this command.
+        /// 64-char hex fingerprint verified through an authenticated channel.
         #[arg(long)]
         fingerprint: String,
 
@@ -796,8 +794,8 @@ fn prepare_compatibility_connection_security(
                 .ok_or_else(|| {
                     Error::Config(format!(
                         "no fingerprint pinned and {server_addr} not in {}.\n  \
-                     Discover the server's fingerprint with:\n    \
-                     evelin-keyscan {server_addr}\n  \
+                     Obtain the server fingerprint from its operator through an \
+                     authenticated channel.\n  \
                      Then add it with:\n    \
                      evelin-client trust --addr {server_addr} \
                      --fingerprint <hex>\n  \
@@ -817,8 +815,8 @@ fn prepare_compatibility_connection_security(
                 .ok_or_else(|| {
                     Error::Config(format!(
                         "jump host {jump_addr} not in {}.\n  \
-                         Discover its fingerprint with `evelin-keyscan` and \
-                         trust it first.",
+                         Obtain its fingerprint from the operator through an \
+                         authenticated channel, then pin it.",
                         known_hosts_path.display()
                     ))
                 })?

@@ -272,8 +272,8 @@ Where they diverge:
   header is refused, an absent file is treated as empty). The fingerprint
   comparison is constant-time. You add entries explicitly with
   `evelin-client trust --addr ... --fingerprint ...`, after obtaining the
-  fingerprint out-of-band; `evelin-keyscan` can discover what a server
-  presents. Jump hosts are looked up in the same `known_hosts` — there is no
+  fingerprint from the operator through an authenticated channel. The operator
+  can derive it with `evelin-keyscan --identity`. Jump hosts are looked up in the same `known_hosts` — there is no
   separate trust store for them.
 - **Agent.** `evelin-agent` holds unlocked identity keys in memory and signs
   over a Unix socket, exposing its wire protocol as a library so the client

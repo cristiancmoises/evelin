@@ -4,6 +4,12 @@ All notable changes to Evelin are documented here.
 
 ## Unreleased
 
+### Client tools
+
+- `evelin-keyscan --identity` prints the fingerprint of a local unencrypted
+  server identity. First-contact guidance now directs clients to obtain the
+  fingerprint from their operator through an authenticated channel.
+
 ### Packaging
 
 - The packaged `evelin-server.service` and the server unit examples in the
