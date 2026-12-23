@@ -2,7 +2,7 @@
 ;;; Install the checksummed static release into a rollback-capable Guix profile:
 ;;;   guix package -f packaging/guix/evelin.scm
 ;;; For an already downloaded and verified archive:
-;;;   EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.5.1-linux-x86_64-musl.zupt \
+;;;   EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.5.2-linux-x86_64-musl.zupt \
 ;;;     guix package -f packaging/guix/evelin.scm
 ;;; Requires a channel that provides the `zupt' package.
 
@@ -15,11 +15,11 @@
              ((guix licenses) #:prefix license:))
 
 (define %archive-sha256
-  (base32 "0q1x9n1kyi7vw8ygkbazfa5yydps97hj8cw3dfjjz03xm7dgcxx7"))
+  (base32 "1b836ilwd0h7bykdn35db6vlb8z1n8v5pky00xpd0bkqmq9909kn"))
 
 (package
   (name "evelin-bin")
-  (version "4.5.1")
+  (version "4.5.2")
   (source
    (if (getenv "EVELIN_RELEASE_ARCHIVE")
        (local-file (getenv "EVELIN_RELEASE_ARCHIVE"))

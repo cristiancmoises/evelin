@@ -45,12 +45,12 @@ when desired. Run `evelin-client --version` and `evelin-server --version` from
 the chosen installation path. A user-level installation does not create a
 system service. Avoid overwriting files owned by your package manager.
 
-GNU Guix users can install the 4.5.1 binary package from this checkout. The
+GNU Guix users can install the 4.5.2 binary package from this checkout. The
 recipe needs a channel that provides the `zupt` package. To use an already
 downloaded and verified archive instead of a download:
 
 ```sh
-EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.5.1-linux-x86_64-musl.zupt \
+EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.5.2-linux-x86_64-musl.zupt \
   guix package -f packaging/guix/evelin.scm
 ```
 

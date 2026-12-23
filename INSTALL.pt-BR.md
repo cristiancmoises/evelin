@@ -46,12 +46,12 @@ desejar. Execute `evelin-client --version` e `evelin-server --version` pelos
 caminhos escolhidos. Uma instalação por usuário não cria um serviço de sistema.
 Evite substituir arquivos que pertencem ao gerenciador de pacotes.
 
-No GNU Guix, instale o pacote binário 4.5.1 a partir deste checkout. A receita
+No GNU Guix, instale o pacote binário 4.5.2 a partir deste checkout. A receita
 exige um canal que forneça o pacote `zupt`. Para usar um arquivo já baixado e
 verificado em vez do download:
 
 ```sh
-EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.5.1-linux-x86_64-musl.zupt \
+EVELIN_RELEASE_ARCHIVE=/absolute/path/evelin-v4.5.2-linux-x86_64-musl.zupt \
   guix package -f packaging/guix/evelin.scm
 ```
 

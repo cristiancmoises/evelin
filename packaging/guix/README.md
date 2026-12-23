@@ -6,7 +6,7 @@ This local packaging work requires responsible human maintainer review and
 attestations, which remain pending.
 
 `source.scm` prepares the native Evelin 4.5.0 source package. The separate
-`evelin.scm` installs the published `evelin-bin` 4.5.1 prebuilt release. Neither
+`evelin.scm` installs the published `evelin-bin` 4.5.2 prebuilt release. Neither
 recipe represents acceptance into official GNU Guix. The source recipe is a
 local candidate pending a frozen source, native build results and human review.
 
