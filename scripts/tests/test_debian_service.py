@@ -192,9 +192,12 @@ class DebianServiceTests(unittest.TestCase):
         self.hook = self.root / "postinst"
         self.hook.write_text(source)
 
-    def invoke(self, failure: str = "") -> subprocess.CompletedProcess[str]:
+    def invoke(
+        self, failure: str = "", previous: str = ""
+    ) -> subprocess.CompletedProcess[str]:
+        arguments = ["configure", previous] if previous else ["configure"]
         result = subprocess.run(
-            [self.shell, str(self.hook), "configure"],
+            [self.shell, str(self.hook), *arguments],
             env={
                 "PATH": str(self.bin),
                 "HOME": str(self.root),
@@ -320,6 +323,34 @@ class DebianServiceTests(unittest.TestCase):
                 self.assertTrue(self.state.is_symlink())
                 self.assertEqual(target.stat(), before)
                 self.assertEqual(sentinel.read_bytes(), b"synthetic symlinked state")
+
+    def unpacked_config(self) -> None:
+        # dpkg creates the directory while unpacking the example conffile.
+        self.config.mkdir(mode=0o755)
+        self.config.chmod(0o755)
+        (self.config / "server.example.toml").write_bytes(b"packaged example")
+
+    def test_first_configure_restricts_directory_created_by_unpack(self) -> None:
+        self.prepare(HOOKS[0], user=False, group=False)
+        self.unpacked_config()
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(stat.S_IMODE(self.config.stat().st_mode), 0o750)
+        self.assertIn(
+            {"command": "chown", "args": ["root:evelin", str(self.config)]},
+            self.calls("chown"),
+        )
+
+    def test_upgrade_configure_keeps_existing_directory_mode(self) -> None:
+        self.prepare(HOOKS[0], user=True, group=True)
+        self.unpacked_config()
+        result = self.invoke(previous="4.5.1-1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(stat.S_IMODE(self.config.stat().st_mode), 0o755)
+        self.assertNotIn(
+            {"command": "chown", "args": ["root:evelin", str(self.config)]},
+            self.calls("chown"),
+        )
 
     def test_group_creation_failure_stops_before_account_or_state_changes(self) -> None:
         for hook in HOOKS:

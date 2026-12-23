@@ -22,6 +22,22 @@ case "$1" in
             install -d -o evelin -g evelin -m 0750 /var/lib/evelin
         fi
 
+        # dpkg creates /etc/evelin as 0755 root:root while unpacking the example
+        # conffile. On first configuration, restrict it when it holds nothing
+        # else; a directory with operator files keeps its owner and mode.
+        if [ -z "${2:-}" ] && [ -d /etc/evelin ] && [ ! -L /etc/evelin ]; then
+            packaged_only=yes
+            for entry in /etc/evelin/* /etc/evelin/.[!.]* /etc/evelin/..?*; do
+                if [ -e "$entry" ] || [ -L "$entry" ]; then
+                    [ "$entry" = /etc/evelin/server.example.toml ] || packaged_only=no
+                fi
+            done
+            if [ "$packaged_only" = yes ]; then
+                chown root:evelin /etc/evelin
+                chmod 750 /etc/evelin
+            fi
+        fi
+
         # Ensure config dir exists with the right ownership.
         if [ ! -d /etc/evelin ]; then
             mkdir -p /etc/evelin
