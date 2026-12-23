@@ -1,4 +1,4 @@
-# Builds por plataforma do Evelin — 4.5.1
+# Builds por plataforma do Evelin — 4.5.2
 
 [English](../PLATFORM_BUILDS.md) · [Arquivos publicados 4.4.0](https://github.com/cristiancmoises/evelin/releases/tag/v4.4.0)
 

@@ -11,7 +11,7 @@ v1, escrita contra a versão de fio `0x01`).
 
 ## Layout do workspace
 
-Esta página descreve o Evelin 4.5.1.
+Esta página descreve o Evelin 4.5.2.
 O workspace Cargo tem 21 crates membros sob `crates/`:
 
 | Crate | Papel |

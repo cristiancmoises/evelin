@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Evelin-Commercial -->
 
-# Evelin 4.5.1 documentation
+# Evelin 4.5.2 documentation
 
-This documentation describes Evelin 4.5.1, the first published 4.5 release.
+This documentation describes Evelin 4.5.2, the current 4.5 release.
 
 English is the canonical documentation language. A Brazilian-Portuguese
 mirror of the user guides lives in [`pt-br/`](pt-br/) (secondary — where

@@ -1,6 +1,6 @@
 # Getting started with Evelin
 
-This guide describes Evelin 4.5.1.
+This guide describes Evelin 4.5.2.
 
 Evelin is a post-quantum secure tunnel: a self-hosted, SSH-style
 service that carries commands, shells, and file copies over an

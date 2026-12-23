@@ -2,7 +2,7 @@
 
 # Primeiros passos com o Evelin
 
-Este guia descreve o Evelin 4.5.1.
+Este guia descreve o Evelin 4.5.2.
 
 O Evelin é um túnel seguro pós-quântico: um serviço auto-hospedado, no
 estilo do SSH, que transporta comandos, shells e cópias de arquivos por

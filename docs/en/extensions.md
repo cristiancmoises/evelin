@@ -1,7 +1,7 @@
 # Extensions and capability negotiation
 
 This page describes Evelin's extension architecture exactly as it exists in
-Evelin 4.5.1. Two separate things in the codebase have, at
+Evelin 4.5.2. Two separate things in the codebase have, at
 different times, been called "extensions"; this document keeps them
 distinct because they are wired very differently:
 

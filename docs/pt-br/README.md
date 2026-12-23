@@ -1,6 +1,6 @@
-# Documentação do Evelin 4.5.1
+# Documentação do Evelin 4.5.2
 
-Esta documentação descreve o Evelin 4.5.1, a primeira versão 4.5 publicada.
+Esta documentação descreve o Evelin 4.5.2, a versão 4.5 atual.
 
 Esta é a documentação em português brasileiro. Em caso de divergência, a
 [versão em inglês](../README.md) prevalece.

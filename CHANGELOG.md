@@ -2,7 +2,10 @@
 
 All notable changes to Evelin are documented here.
 
-## Unreleased
+## v4.5.2 — 2026-12-23
+
+Patch release for packaging and client-tool issues found after 4.5.1. The
+protocol, wire format and configuration format are unchanged.
 
 ### Client tools
 
@@ -21,7 +24,21 @@ All notable changes to Evelin are documented here.
   systemd skipped the unit without an error when the key had another name,
   and an upgrade from 4.4.0 with such a key left the server stopped. The unit
   still requires `/etc/evelin/server.toml`, and `ExecStartPre --check` reports
-  a missing or unreadable key. Native packages 4.5.1-2 carry this unit.
+  a missing or unreadable key. The 4.5.2 native packages carry this unit.
+- The `evelin-server` Debian package now restricts `/etc/evelin` to
+  `0750 root:evelin` on first installation. dpkg created the directory as
+  `0755 root:root` while unpacking the example configuration, so the
+  intended mode was never applied; files inside were already `0640`.
+  Directories that hold operator files and upgraded installations keep
+  their owner and mode.
+- The Guix `evelin-bin` recipe installs the published musl `.zupt` release
+  after checking its pinned SHA-256 and running `zupt test`.
+
+### Documentation
+
+- The operations guides explain that sessions and their processes run inside
+  `evelin-server.service`, so a server exit ends them, and show how to start
+  long-running work in its own unit with `systemd-run`.
 
 ## v4.5.1 — 2026-12-18
 

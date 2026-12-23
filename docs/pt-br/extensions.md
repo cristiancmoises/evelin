@@ -3,7 +3,7 @@
 # Extensões e negociação de capacidades
 
 Esta página descreve a arquitetura de extensões do Evelin exatamente como
-ela existe no Evelin 4.5.1. Duas coisas distintas na base
+ela existe no Evelin 4.5.2. Duas coisas distintas na base
 de código foram, em momentos diferentes, chamadas de "extensões"; este
 documento as mantém separadas porque elas são conectadas de formas bem
 diferentes:

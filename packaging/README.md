@@ -1,4 +1,4 @@
-# Evelin packaging — 4.5.1
+# Evelin packaging — 4.5.2
 
 [Português brasileiro](README.pt-BR.md) · [Platform builds](../docs/PLATFORM_BUILDS.md)
 

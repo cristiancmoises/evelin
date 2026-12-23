@@ -2,23 +2,23 @@
 
 [English](INSTALL.md)
 
-Este guia descreve o Evelin **4.5.1**. Os builds e testes de pacotes descritos
+Este guia descreve o Evelin **4.5.2**. Os builds e testes de pacotes descritos
 aqui não comprovam aceitação em uma distribuição.
 
 ## Instalar a versão estável
 
 Escolha um arquivo para sua plataforma no
-[lançamento v4.5.1](https://git.securityops.com.br/cristiancmoises/evelin/releases/tag/v4.5.1).
+[lançamento v4.5.2](https://git.securityops.com.br/cristiancmoises/evelin/releases/tag/v4.5.2).
 Consulte a [matriz de plataformas](docs/pt-br/PLATFORM_BUILDS.md) para saber
 quais componentes existem e distinguir compilação cruzada de execução validada.
 A partir da 4.5.0, os arquivos de lançamento são contêineres `.zupt` com um
 único `.tar`. Para Linux x86-64, baixe o arquivo musl e o manifesto de checksums:
 
 ```sh
-base=https://git.securityops.com.br/cristiancmoises/evelin/releases/download/v4.5.1
-curl -fLO "$base/evelin-v4.5.1-linux-x86_64-musl.zupt"
-curl -fLO "$base/SHA256SUMS-v4.5.1"
-sha256sum --check --ignore-missing SHA256SUMS-v4.5.1
+base=https://git.securityops.com.br/cristiancmoises/evelin/releases/download/v4.5.2
+curl -fLO "$base/evelin-v4.5.2-linux-x86_64-musl.zupt"
+curl -fLO "$base/SHA256SUMS-v4.5.2"
+sha256sum --check --ignore-missing SHA256SUMS-v4.5.2
 ```
 
 Continue apenas se o arquivo baixado aparecer como `OK`. O checksum detecta
@@ -33,10 +33,10 @@ de downloads com o manifesto assinado. [Verificação dos arquivos assinados](pa
 Teste e extraia o arquivo em um diretório novo, depois inspecione `bin/`:
 
 ```sh
-zupt test evelin-v4.5.1-linux-x86_64-musl.zupt
+zupt test evelin-v4.5.2-linux-x86_64-musl.zupt
 dir=$(mktemp -d)
-zupt extract --output "$dir" evelin-v4.5.1-linux-x86_64-musl.zupt
-tar --no-same-owner -xf "$dir/evelin-v4.5.1-linux-x86_64-musl.tar" -C "$dir"
+zupt extract --output "$dir" evelin-v4.5.2-linux-x86_64-musl.zupt
+tar --no-same-owner -xf "$dir/evelin-v4.5.2-linux-x86_64-musl.tar" -C "$dir"
 find "$dir" -maxdepth 3 -type f
 ```
 

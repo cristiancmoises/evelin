@@ -2,23 +2,23 @@
 
 [Português brasileiro](INSTALL.pt-BR.md)
 
-This guide describes Evelin **4.5.1**. Package builds and test results described
+This guide describes Evelin **4.5.2**. Package builds and test results described
 here do not establish acceptance into a distribution.
 
 ## Install the stable release
 
 Choose an archive for your platform from the
-[v4.5.1 release](https://git.securityops.com.br/cristiancmoises/evelin/releases/tag/v4.5.1).
+[v4.5.2 release](https://git.securityops.com.br/cristiancmoises/evelin/releases/tag/v4.5.2).
 Read the [platform matrix](docs/PLATFORM_BUILDS.md) for component availability
 and the difference between cross-compilation and runtime validation.
 From 4.5.0 on, release archives are `.zupt` containers holding a single `.tar`.
 For Linux x86-64, download the musl archive and the checksum manifest:
 
 ```sh
-base=https://git.securityops.com.br/cristiancmoises/evelin/releases/download/v4.5.1
-curl -fLO "$base/evelin-v4.5.1-linux-x86_64-musl.zupt"
-curl -fLO "$base/SHA256SUMS-v4.5.1"
-sha256sum --check --ignore-missing SHA256SUMS-v4.5.1
+base=https://git.securityops.com.br/cristiancmoises/evelin/releases/download/v4.5.2
+curl -fLO "$base/evelin-v4.5.2-linux-x86_64-musl.zupt"
+curl -fLO "$base/SHA256SUMS-v4.5.2"
+sha256sum --check --ignore-missing SHA256SUMS-v4.5.2
 ```
 
 Continue only if the downloaded archive is reported `OK`. A checksum detects
@@ -32,10 +32,10 @@ directory against its signed manifest. [Signed release verification](packaging/R
 Test and extract the archive into a new directory, then inspect `bin/`:
 
 ```sh
-zupt test evelin-v4.5.1-linux-x86_64-musl.zupt
+zupt test evelin-v4.5.2-linux-x86_64-musl.zupt
 dir=$(mktemp -d)
-zupt extract --output "$dir" evelin-v4.5.1-linux-x86_64-musl.zupt
-tar --no-same-owner -xf "$dir/evelin-v4.5.1-linux-x86_64-musl.tar" -C "$dir"
+zupt extract --output "$dir" evelin-v4.5.2-linux-x86_64-musl.zupt
+tar --no-same-owner -xf "$dir/evelin-v4.5.2-linux-x86_64-musl.tar" -C "$dir"
 find "$dir" -maxdepth 3 -type f
 ```
 

@@ -1,4 +1,4 @@
-evelin (4.5.1-0ubuntu1~development1) UNRELEASED; urgency=medium
+evelin (4.5.2-0ubuntu1~development1) UNRELEASED; urgency=medium
 
   * Prepare a local Ubuntu 26.04 amd64 source-native development profile.
   * Reuse project Debian lifecycle scripts and full offline workspace tests.

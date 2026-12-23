@@ -9,7 +9,7 @@ written against wire version `0x01`).
 
 ## Workspace layout
 
-This page describes Evelin 4.5.1.
+This page describes Evelin 4.5.2.
 The Cargo workspace has 21 member crates under `crates/`:
 
 | Crate | Role |
